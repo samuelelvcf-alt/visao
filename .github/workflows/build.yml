@@ -24,9 +24,9 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release create "v${{ github.run_number }}" Visao.ipa --title "Visão ${{ github.run_number }}" --notes "Baixe o Visao.ipa e instale pelo Sideloadly." || true
   simulador:
-    strategy: { fail-fast: false, matrix: { mac: [macos-latest, macos-15] } }
+    strategy: { fail-fast: false, matrix: { mac: [macos-latest, macos-15, macos-15-intel] } }
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen coreutils && xcodegen generate
@@ -36,8 +36,8 @@ jobs:
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']][-1])")
           echo "ID=$ID" >> $GITHUB_ENV
           xcrun simctl boot "$ID" || true
-          gtimeout 420 xcodebuild -project Visao.xcodeproj -scheme Visao -destination "id=$ID" -derivedDataPath buildsim build-for-testing > simulador.log 2>&1 || { grep "error:" simulador.log | sort -u; exit 1; }
-          gtimeout 420 xcodebuild -project Visao.xcodeproj -scheme Visao -destination "id=$ID" -derivedDataPath buildsim test-without-building >> simulador.log 2>&1 || echo "TESTES: falhou ou demorou demais" >> simulador.log
+          gtimeout 900 xcodebuild -project Visao.xcodeproj -scheme Visao -destination "id=$ID" -derivedDataPath buildsim build-for-testing > simulador.log 2>&1 || { grep "error:" simulador.log | sort -u; exit 1; }
+          gtimeout 900 xcodebuild -project Visao.xcodeproj -scheme Visao -destination "id=$ID" -derivedDataPath buildsim test-without-building >> simulador.log 2>&1 || echo "TESTES: falhou ou demorou demais" >> simulador.log
       - name: Fotos da tela
         run: |
           mkdir -p fotos
