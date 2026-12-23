@@ -177,7 +177,8 @@ final class VisaoTests: XCTestCase {
         w.type("oi"); w.type("!"); w.backspace()
         XCTAssertEqual(js(w, "document.getElementById('a').value") as? String, "oi")
         w.click(at: w.convert(CGPoint(x: 200, y: 330), from: w.web))
-        XCTAssertEqual(js(w, "document.getElementById('b').textContent") as? String, "9")
+        let where_ = js(w, "JSON.stringify([visualViewport.scale, visualViewport.offsetLeft, visualViewport.offsetTop, scrollX, scrollY, document.elementFromPoint(200, 330)?.id])") ?? "-"
+        XCTAssertEqual(js(w, "document.getElementById('b').textContent") as? String, "9", "vista: \(where_), zoom \(w.web.scrollView.zoomScale), desvio \(w.web.scrollView.contentOffset)")
         win.isHidden = true
     }
     func testYouTubeCarrega() throws {

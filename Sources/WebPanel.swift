@@ -44,6 +44,9 @@ final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate, WKScriptMessage
     private static let noKeyboardJS = """
     (function(){
       let touched = 0;
+      // sem o zoom automático do iPhone ao tocar num campo: ele tirava os cliques do lugar
+      const still = () => { for (const m of document.querySelectorAll('meta[name=viewport]')) if (!/maximum-scale/.test(m.content)) m.content += ', maximum-scale=1'; };
+      document.addEventListener('DOMContentLoaded', still); window.addEventListener('load', still);
       const field = e => e && e.nodeType === 1 && (e.isContentEditable || e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|range|file|color|image|reset)$/.test(e.type)));
       const mark = e => { if (field(e) && e.getAttribute('inputmode') !== 'none') e.setAttribute('inputmode', 'none'); };
       for (const t of ['pointerdown', 'touchstart', 'mousedown']) document.addEventListener(t, v => { touched = Date.now(); v.composedPath().slice(0, 4).forEach(mark); }, true);
@@ -72,6 +75,7 @@ final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate, WKScriptMessage
 
     private static let clickJS = """
     (function(x, y){
+      const vv = window.visualViewport; if (vv) { x += vv.offsetLeft; y += vv.offsetTop; }
       let d = document, e = d.elementFromPoint(x, y), fx = x, fy = y;
       for (let i = 0; e && i < 8; i++) {
         if (e.shadowRoot) { const n = e.shadowRoot.elementFromPoint(fx, fy); if (n && n !== e) { e = n; continue; } }
@@ -124,7 +128,7 @@ final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate, WKScriptMessage
         let q = css(p), z = max(web.scrollView.zoomScale, 0.01)
         // rola a lista que estiver debaixo do dedo; se não houver, rola a página
         web.evaluateJavaScript("""
-        (function(x, y, d){ let e = document.elementFromPoint(x, y);
+        (function(x, y, d){ const vv = window.visualViewport; if (vv) { x += vv.offsetLeft; y += vv.offsetTop; } let e = document.elementFromPoint(x, y);
           while (e && e !== document.body && e !== document.documentElement) {
             const s = getComputedStyle(e).overflowY;
             if ((s === 'auto' || s === 'scroll') && e.scrollHeight > e.clientHeight + 4) { e.scrollTop += d; return; }
