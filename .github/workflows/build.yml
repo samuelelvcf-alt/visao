@@ -6,7 +6,7 @@ permissions: { contents: write }
 concurrency: { group: app, cancel-in-progress: true }
 jobs:
   iphone:
-    strategy: { fail-fast: false, matrix: { mac: [macos-latest, macos-15, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { mac: [macos-latest, macos-15] } }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 20
     steps:
@@ -24,7 +24,7 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release create "v${{ github.run_number }}" Visao.ipa --title "Visão ${{ github.run_number }}" --notes "Baixe o Visao.ipa e instale pelo Sideloadly." || true
   simulador:
-    strategy: { fail-fast: false, matrix: { mac: [macos-latest, macos-15, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { mac: [macos-latest, macos-15] } }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 45
     steps:
@@ -42,9 +42,9 @@ jobs:
         run: |
           mkdir -p fotos
           gtimeout 120 xcrun simctl install "$ID" buildsim/Build/Products/Debug-iphonesimulator/Visao.app
-          for c in "controle 0" "controle 1" "menu 0" "menu 1" "youtube 1" "teclado 1" "ajustes 0" "multiverso 0" "rachando 0" "rachando 1" "mundo1 0" "mundo2 1" "mundo3 0" "mundo4 0" "mundo5 0" "mundo6 0" "mundo7 0" "mundo8 0" "pingpong 0" "luta 0"; do set -- $c
+          for c in "multiverso 0" "sono 0" "sono 1" "sonocama 0" "sonochuva 0" "sono11 0" "sono11 1" "sono12 0" "sono13 0" "sono14-4 0" "sono14-13 0" "sono14-70 0" "sono15 0" "sono16 0" "sono17 0" "sono18 0" "sono19 0" "menu 0" "youtube 1" "luta 0"; do set -- $c
             gtimeout 20 xcrun simctl terminate "$ID" br.samuel.visao 2>/dev/null || true
-            gtimeout 40 xcrun simctl launch "$ID" br.samuel.visao -demo $1 -vr $2 || true; sleep 12
+            gtimeout 40 xcrun simctl launch "$ID" br.samuel.visao -demo $1 -vr $2 || true; sleep 8
             gtimeout 40 xcrun simctl io "$ID" screenshot "fotos/$1-$2.png" || true; done
       - if: always()
         run: bash resultado.sh simulador "${{ github.sha }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"

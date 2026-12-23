@@ -190,4 +190,61 @@ final class VisaoTests: XCTestCase {
         XCTAssertGreaterThan(n, 40)
         win.isHidden = true
     }
+
+    // MARK: sono
+
+    /// Câmera olhando para f, com o topo da cabeça em u.
+    private func look(_ f: SIMD3<Float>, _ u: SIMD3<Float>) -> simd_float4x4 {
+        simd_float4x4(SIMD4(simd_cross(f, u), 0), SIMD4(u, 0), SIMD4(-f, 0), SIMD4(0, 0, 0, 1))
+    }
+    func testPesDaCamaDeitadoOuSentado() {
+        // pés para -z nos dois casos
+        for c in [look(SIMD3(0, 1, 0), SIMD3(0, 0, 1)), look(SIMD3(0, 0, -1), SIMD3(0, 1, 0))] {
+            var b = Bed()
+            b.mark(c, below: nil)
+            XCTAssertEqual(Bed.feet(c).z, -1, accuracy: 0.01)
+            XCTAssertEqual(b.frame.local(SIMD3(0, 0, -1)).z, -1, accuracy: 0.01)
+        }
+        var b = Bed()
+        b.mark(look(SIMD3(0, 1, 0), SIMD3(0, 0, 1)), below: 0.24)
+        XCTAssertEqual(b.height, 0.24, accuracy: 0.001)
+        XCTAssertEqual(b.away(.zero), 0, accuracy: 0.001)
+        XCTAssertGreaterThan(b.away(SIMD3(2.5, 0, 0)), 0.4)
+    }
+    func testCamaDecolaDevagarESemTranco() {
+        XCTAssertEqual(SleepState.height(0), 0); XCTAssertEqual(SleepState.distance(0), 0)
+        var h: Float = 0, v: Float = 0
+        for i in 1...1800 {
+            let t = Float(i) / 30, n = SleepState.height(t), w = (n - h) * 30
+            XCTAssertGreaterThanOrEqual(n, h); XCTAssertLessThan(abs(w - v), 0.2)
+            h = n; v = w
+        }
+        XCTAssertGreaterThan(h, 110)
+        XCTAssertLessThan(SleepState.height(12), 2) // ainda dentro do quarto
+    }
+    func testNoiteApagaSozinha() {
+        var n = SleepState()
+        n.minutes = 15
+        n.begin()
+        var over = false, s = 0, last: Float = 2
+        while !over && s < 2000 { XCTAssertLessThanOrEqual(n.brightness, last + 0.001); last = n.brightness; over = n.update(dt: 1, light: 20, look: 0); s += 1 }
+        XCTAssertEqual(s, 900, accuracy: 2); XCTAssertEqual(n.brightness, 0, accuracy: 0.03); XCTAssertEqual(n.virtual, 1, accuracy: 0.01)
+        n.minutes = 30
+    }
+    func testAbaSonoTemTudoEChuvaPergunta() {
+        var went: [Int] = []
+        let p = SleepPanel(SleepPanel.Actions(go: { went.append($0) }, minutes: { 30 }, nextMinutes: {}, bed: { Bed() }, change: { _ in }, mark: {}))
+        let r = CGRect(x: 14 + 100, y: Panel.top + 100, width: 0, height: 0)
+        p.button(at: r.origin)?.fire()
+        RunLoop.main.run(until: Date() + 0.2)
+        XCTAssertEqual(p.pageName, "chuva")
+        p.button(at: CGPoint(x: 800, y: Panel.top + 100))?.fire()
+        XCTAssertEqual(went, [SleepPlace.rain])
+    }
+    func testJanelaNaFrenteDeQuemEstaDeitado() {
+        Pose.headUp = SIMD3(0, 0, 1)
+        let p = Pose.facing(.zero, at: SIMD3(0, 0.8, 0))
+        XCTAssertEqual(p.up.z, 1, accuracy: 0.01); XCTAssertEqual(p.normal.y, -1, accuracy: 0.01)
+        Pose.headUp = SIMD3(0, 1, 0)
+    }
 }

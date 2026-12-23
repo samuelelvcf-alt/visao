@@ -20,6 +20,8 @@ final class CameraRenderer {
     private(set) var quality: CGFloat = 1
     private static let levels: [CGFloat] = [0.5, 0.62, 0.78, 1, 1.25]
     private var level = 3
+    /// Dormindo, poupa a placa de vídeo para o iPhone esquentar menos.
+    var saving = false { didSet { if saving, level > 2 { level = 2; quality = Self.levels[2]; counted = 0 } } }
     private var average = 0.0, counted = 0, changedAt = 0.0
     private var inFlight = 0
     /// Falso quando a placa de vídeo ainda está ocupada: melhor pular um quadro do que travar.
@@ -31,7 +33,7 @@ final class CameraRenderer {
         let now = CACurrentMediaTime()
         guard counted > 30, now - changedAt > 1.5 else { return }
         let old = level
-        if average > 13, level > 0 { level -= 1 } else if level < Self.levels.count - 1, now - changedAt > 6 {
+        if average > 13, level > 0 { level -= 1 } else if level < (saving ? 2 : Self.levels.count - 1), now - changedAt > 6 {
             let r = Double(Self.levels[level + 1] / Self.levels[level])
             if average * r * r < 9.5 { level += 1 }
         }
@@ -87,6 +89,7 @@ final class CameraRenderer {
     #define UA , constant vec4* U
     #define UP , U
     #define CA , texture2d<float> yT, texture2d<float> cT
+    #define CP , yT, cT
     #define CAM(p) rgb(yT, cT, p)
     #define atan2_ atan2
     static float mod_(float a, float b) { return a - b * floor(a / b); }

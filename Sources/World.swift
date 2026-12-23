@@ -48,11 +48,14 @@ struct WorldState {
     var isActive: Bool { env != 0 || hole.w > 0 }
     /// O quarto não aparece mais atrás das janelas.
     var isImmersed: Bool { env != 0 && (mix > 0.5 || crack > 0.55) }
+    var isSleep: Bool { env > 10 }
     var wantsHand: Bool { phase == .waitingHand || phase == .growing }
 
     mutating func go(to e: Int, frame f: LocalFrame) {
         env = e; frame = f; mix = 0; crack = 0; hole = .zero; grow = 0
         phase = e == 1 ? .waitingHand : .dissolving
+        // a cama voadora começa dentro do quarto e decola dele
+        if e == SleepPlace.fly { mix = 1; phase = .still }
         if e == 1 { env = 1 }
     }
     mutating func leave() { if env != 0 { phase = .leaving; if mix < 1 && crack > 0 { mix = 1 }; crack = 0; hole = .zero } }
@@ -64,7 +67,7 @@ struct WorldState {
         switch phase {
         case .still: break
         case .dissolving:
-            mix = min(1, mix + dt / 2.6)
+            mix = min(1, mix + dt / (env > 10 ? 6 : 2.6))
             if mix >= 1 { phase = .still }
         case .leaving:
             mix = max(0, mix - dt / 1.6)
@@ -156,8 +159,15 @@ final class Sound {
     }
 
     private static func scenery(_ e: Int) -> [Float] {
-        let len = 16.0
-        var l = 0.0, m = 0.0
+        let len = e > 10 ? 36.0 : 16.0
+        var l = 0.0, m = 0.0, deep = 0.0, drop = 0.0
+        /// grilos: três toques curtos e uma pausa
+        func cricket(_ t: Double, _ hz: Double, _ every: Double) -> Double {
+            let q: Double = t.truncatingRemainder(dividingBy: every)
+            guard q < 0.36 else { return 0 }
+            let r: Double = q.truncatingRemainder(dividingBy: 0.12)
+            return r < 0.07 ? wave(hz, t) * sin(r / 0.07 * Double.pi) : 0
+        }
         // sobe e desce devagar, de 0 a 1, e volta certinho no fim
         func swell(_ n: Double, _ t: Double) -> Double { 0.5 + 0.5 * wave(n / len, t) }
         let birds: [(Double, Double)] = [(1.0, 2900), (1.3, 3300), (5.2, 2500), (5.4, 2500), (5.6, 2700), (9.7, 3600), (12.4, 3000), (12.65, 3400)]
@@ -184,6 +194,27 @@ final class Sound {
             case 4: v = l * 2.2 * (0.15 + 0.7 * swell(1, t) + 0.15 * swell(3, t))
             case 6: v = l * 2.4 + wave(55, t) * 0.12 * swell(2, t)
             case 7: v = l * 1.7 * (0.4 + 0.6 * swell(2, t))
+            case 11, 16: // água calminha e noite
+                let a: Double = pow(swell(5, t), 3)
+                let b: Double = pow(swell(8, t + 2), 4)
+                v = l * (0.55 + 0.9 * a)
+                v += m * (0.012 + 0.05 * a + 0.045 * b)
+                v += cricket(t, 3900, 2.4) * 0.007
+            case 12: // chuva na água, com um trovão bem longe
+                deep += (w - deep) * 0.006
+                if Double.random(in: 0...1) < 0.006 { drop = Double.random(in: 0.2...0.7) }
+                drop *= 0.985
+                v = m * 0.30 + w * 0.045 + l * 1.1
+                v += drop * w * 0.35
+                let q: Double = t - 19
+                if q > 0 && q < 9 { v += deep * 9 * sin(q / 9 * Double.pi) * (0.6 + 0.4 * wave(0.7, q)) }
+            case 14, 15: v = l * (1.0 + 0.7 * swell(2, t) + 0.4 * swell(5, t))
+            case 17: v = l * 1.9 + wave(48, t) * 0.10 * swell(2, t) + wave(72, t) * 0.05 * swell(3, t)
+            case 18: v = l * (0.5 + 0.8 * swell(2, t)) + cricket(t, 3600, 4.0) * 0.006
+            case 19:
+                v = l * 0.6 + m * 0.02 * swell(2, t)
+                v += cricket(t, 4200, 1.5) * 0.012
+                v += cricket(t + 0.8, 3700, 2.25) * 0.010
             case 8: v = l * 1.9 + wave(60, t) * 0.05
             default: // espaço
                 v = wave(55, t)
@@ -210,6 +241,8 @@ final class Sound {
             p?.play()
         }
     }
+    /// Abaixa o som aos poucos, junto com a imagem.
+    func fade(_ v: Float, over s: Double) { queue.async { self.ambient?.setVolume(v, fadeDuration: s) } }
     func ambience(_ e: Int) {
         queue.async {
             guard e != self.ambientID else { return }
@@ -219,13 +252,15 @@ final class Sound {
             p.numberOfLoops = -1
             p.volume = 0
             p.play()
-            p.setVolume(0.8, fadeDuration: 3)
+            p.setVolume(e > 10 ? 0.6 : 0.8, fadeDuration: 3)
             self.ambient = p
         }
     }
 }
 
 final class PlacesPanel: Panel {
+    /// Número combinado para abrir a aba Sono.
+    static let sleep = 100
     init(go: @escaping (Int) -> Void) {
         super.init(appID: "multiverso", title: "Multiverso", size: CGSize(width: 1040, height: 700), width: 0.62)
         let w = (content.bounds.width - 60) / 4, h: CGFloat = 214
@@ -244,8 +279,12 @@ final class PlacesPanel: Panel {
             b.addSubview(l)
             content.addSubview(b)
         }
+        let half = (content.bounds.width - 36) / 2
+        let sleep = VButton(symbol: "bed.double.fill", text: "Sono", size: 25, base: AppInfo.c(0x3B4A8C)) { go(PlacesPanel.sleep) }
+        sleep.frame = CGRect(x: 12, y: 2 * (h + 12) + 8, width: half, height: 70)
+        content.addSubview(sleep)
         let back = VButton(symbol: "house.fill", text: "Voltar para o meu quarto", size: 25) { go(0) }
-        back.frame = CGRect(x: 12, y: 2 * (h + 12) + 8, width: content.bounds.width - 24, height: 70)
+        back.frame = CGRect(x: 24 + half, y: 2 * (h + 12) + 8, width: half, height: 70)
         content.addSubview(back)
     }
     required init?(coder: NSCoder) { fatalError() }

@@ -15,11 +15,14 @@ struct Pose {
     var up: SIMD3<Float>
     var normal: SIMD3<Float>
 
+    /// Deitado, "em pé" não existe: vale o lado de cima da cabeça.
+    static var headUp = SIMD3<Float>(0, 1, 0)
+
     /// Janela em pé, virada para quem olha.
     static func facing(_ eye: SIMD3<Float>, at p: SIMD3<Float>) -> Pose {
         var n = eye - p
         n = simd_length(n) < 1e-4 ? SIMD3(0, 0, 1) : simd_normalize(n)
-        var r = simd_cross(SIMD3<Float>(0, 1, 0), n)
+        var r = simd_cross(abs(n.y) > 0.75 ? headUp : SIMD3<Float>(0, 1, 0), n)
         r = simd_length(r) < 1e-3 ? SIMD3(1, 0, 0) : simd_normalize(r)
         return Pose(position: p, right: r, up: simd_normalize(simd_cross(n, r)), normal: n)
     }

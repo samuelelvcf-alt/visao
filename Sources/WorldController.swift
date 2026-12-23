@@ -1,5 +1,6 @@
 import ARKit
 import AVFoundation
+import CoreMotion
 import UIKit
 
 /// Um olho: câmera no fundo, janelas no meio, mão por cima.
@@ -87,6 +88,15 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private var score: ScorePanel?
     private var gameHands: [GameHand] = []
     private var openPalm: SIMD3<Float>?
+    // sono
+    private var bed = Bed()
+    private var night = SleepState()
+    private var light: Float?
+    private var marking = 0
+    private var resting: UIView?
+    private let motion = CMMotionManager()
+    private var motionToWorld: simd_quatf?
+    private var goodEye: SIMD3<Float>?
     private var handDepth: Float = 0.5
     private var lastTime = 0.0
     private let started = CACurrentMediaTime()
@@ -174,13 +184,18 @@ final class WorldController: UIViewController, ARSessionDelegate {
         RemoteInput.shared.start(in: view)
         UIApplication.shared.isIdleTimerDisabled = true
         if demo != nil || !ARWorldTrackingConfiguration.isSupported { startDemo(); return }
+        session.run(configuration(), options: [.resetTracking, .removeExistingAnchors])
+        say("Mexa o iPhone devagar para ele conhecer o quarto", 5)
+    }
+
+    private func configuration() -> ARWorldTrackingConfiguration {
         let c = ARWorldTrackingConfiguration()
         c.worldAlignment = .gravity
+        c.planeDetection = [.horizontal] // para achar a altura da cama
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
             c.frameSemantics.insert(.personSegmentationWithDepth)
         }
-        session.run(c, options: [.resetTracking, .removeExistingAnchors])
-        say("Mexa o iPhone devagar para ele conhecer o quarto", 5)
+        return c
     }
 
     override func viewDidLayoutSubviews() {
@@ -218,6 +233,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     @objc private func hideToast() { UIView.animate(withDuration: 0.4) { self.toast.alpha = 0 } }
     @objc private func quit() {
         session.pause()
+        motion.stopDeviceMotionUpdates()
         link?.invalidate()
         Sound.shared.ambience(0)
         RemoteInput.shared.stop()
@@ -267,6 +283,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
     /// Direção do olhar, sem inclinar demais para cima ou para baixo.
     private func gaze(yaw: Float = 0, pitch: Float = 0) -> SIMD3<Float> {
         let f = -camera.columns.2.xyz
+        // deitado: as janelas ficam na frente do rosto, no teto
+        if abs(f.y) > 0.75 { return simd_normalize((f * cos(yaw) - camera.columns.0.xyz * sin(yaw)) * cos(pitch) + camera.columns.1.xyz * sin(pitch)) }
         let y = atan2(-f.x, -f.z) + yaw
         let p = max(-0.7, min(0.7, asin(max(-1, min(1, f.y))))) + pitch
         return SIMD3(-sin(y) * cos(p), sin(p), -cos(y) * cos(p))
@@ -309,6 +327,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             switch a.id {
             case "fotos": p = PhotosPanel()
             case "multiverso": p = PlacesPanel { [weak self] in self?.travel($0) }
+            case "sono": p = sleepPanel()
             case "relogio": p = ClockPanel()
             case "ajustes": p = SettingsPanel(toggleMode: { [weak self] in self?.toggleMode() })
             default:
@@ -335,8 +354,12 @@ final class WorldController: UIViewController, ARSessionDelegate {
     }
 
     private func travel(_ e: Int) {
-        if let p = panels.first(where: { $0.appID == "multiverso" }) { close(p) }
-        if e == 0 { world.leave(); Sound.shared.ambience(0); return }
+        for p in panels where p.appID == "multiverso" || p.appID == "sono" { close(p) }
+        marking += 1
+        if e == PlacesPanel.sleep { openSleep(); return }
+        if e == 0 { stopNight(); world.leave(); Sound.shared.ambience(0); return }
+        if e > 10 { goSleep(e); return }
+        stopNight()
         world.go(to: e, frame: here)
         if e == 1 {
             Sound.shared.ambience(0)
@@ -345,6 +368,138 @@ final class WorldController: UIViewController, ARSessionDelegate {
             Sound.shared.ambience(e)
             hint("Fique no lugar: você não vê os móveis. Se andar, o quarto reaparece", 5)
         }
+    }
+
+    // MARK: sono
+
+    private func openSleep() { open(AppInfo(id: "sono", name: "Sono", symbol: "bed.double.fill", color: Style.accent)) }
+    private func sleepPanel() -> SleepPanel {
+        SleepPanel(SleepPanel.Actions(
+            go: { [weak self] in self?.travel($0) },
+            minutes: { [weak self] in self?.night.minutes ?? 30 },
+            nextMinutes: { [weak self] in
+                guard let self else { return }
+                let o = SleepState.options, i = o.firstIndex(of: self.night.minutes) ?? 0
+                self.night.minutes = o[(i + 1) % o.count]
+                self.night.extend()
+            },
+            bed: { [weak self] in self?.bed ?? Bed() },
+            change: { [weak self] f in
+                guard let self else { return }
+                f(&self.bed)
+                if self.world.isSleep { self.world.frame = self.bed.frame }
+            },
+            mark: { [weak self] in
+                guard let self else { return }
+                for p in self.panels where p.appID == "sono" { self.close(p) }
+                self.markBed { [weak self] in
+                    guard let self else { return }
+                    if self.world.isSleep { self.world.frame = self.bed.frame }
+                    self.openSleep()
+                }
+            }))
+    }
+
+    /// Dá tempo de deitar e guarda onde a cama está.
+    private func markBed(_ done: @escaping () -> Void) {
+        marking += 1
+        let turn = marking
+        hint("Deite no lugar de dormir e olhe para cima. Marco a sua cama em 8 segundos", 7.5)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            guard let self, self.marking == turn else { return }
+            let q = ARRaycastQuery(origin: self.eye, direction: SIMD3(0, -1, 0), allowing: .existingPlaneGeometry, alignment: .horizontal)
+            let below = self.demo == nil ? self.session.raycast(q).map { self.eye.y - $0.worldTransform.columns.3.y }.filter { $0 > 0.12 }.min() : nil
+            self.bed.mark(self.camera, below: below)
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            done()
+        }
+    }
+
+    private func goSleep(_ e: Int) {
+        if bed.marked && bed.away(eye) < 0.2 { enterNight(e) } else { markBed { [weak self] in self?.enterNight(e) } }
+    }
+    private func enterNight(_ e: Int) {
+        if let s = score { close(s) }
+        night.begin()
+        world.go(to: e, frame: bed.frame)
+        renderer?.saving = true
+        startMotion()
+        Sound.shared.ambience(e)
+        hint("Boa noite. Apaga sozinho em \(night.minutes) minutos", 5)
+    }
+    private func stopNight() {
+        renderer?.saving = false
+        motion.stopDeviceMotionUpdates()
+        motionToWorld = nil; goodEye = nil
+    }
+    /// Toque no ar, fora das janelas: brilho na água, estrela cadente, vaga-lumes acendendo.
+    private func sleepTouch() {
+        guard world.isSleep, night.time - night.touchedAt > 1.5 else { return }
+        night.touchedAt = night.time
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+    }
+
+    /// Fim da noite: desliga câmera, imagem e som, e deixa o iPhone bloquear a tela.
+    private func rest() {
+        guard resting == nil else { return }
+        session.pause()
+        stopNight()
+        Sound.shared.ambience(0)
+        for p in panels { close(p) }
+        world.jump(crack: nil)
+        world.leave()
+        let v = UIView(frame: view.bounds)
+        v.backgroundColor = .black
+        v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        v.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(wake)))
+        view.addSubview(v)
+        resting = v
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+    @objc private func wake() {
+        guard let v = resting else { return }
+        v.removeFromSuperview()
+        resting = nil
+        lastEye = nil
+        placed = false
+        bed.marked = false
+        UIApplication.shared.isIdleTimerDisabled = true
+        if demo == nil { session.run(configuration(), options: [.resetTracking, .removeExistingAnchors]) }
+    }
+
+    private func startMotion() {
+        guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
+        motion.deviceMotionUpdateInterval = 1.0 / 100
+        motion.startDeviceMotionUpdates(using: .xArbitraryZVertical)
+    }
+    /// No escuro o ARKit se perde: segura o lugar da cabeça e usa o giroscópio para o giro.
+    private func steadyInTheDark(_ tracking: ARCamera.TrackingState) {
+        guard world.isSleep else { return }
+        var q: simd_quatf?
+        if let a = motion.deviceMotion?.attitude.quaternion {
+            // eixos da câmera (tela deitada) nos eixos do aparelho
+            let axes = simd_float3x3(SIMD3(0, -1, 0), SIMD3(1, 0, 0), SIMD3(0, 0, 1))
+            q = simd_quatf(ix: Float(a.x), iy: Float(a.y), iz: Float(a.z), r: Float(a.w)) * simd_quatf(axes)
+        }
+        if case .normal = tracking {
+            goodEye = eye
+            if let q { motionToWorld = simd_quatf(simd_float3x3(camera.columns.0.xyz, camera.columns.1.xyz, camera.columns.2.xyz)) * q.inverse }
+            return
+        }
+        if let q, let m = motionToWorld {
+            let r = simd_float3x3((m * q).normalized)
+            for i in 0..<3 { camera[i] = SIMD4(r[i], 0) }
+        }
+        if let g = goodEye { camera.columns.3 = SIMD4(g, 1) }
+    }
+    private func nightStep(_ dt: Float) {
+        guard world.isSleep, world.phase != .leaving else { return }
+        let hot = ProcessInfo.processInfo.thermalState
+        if hot == .serious || hot == .critical { night.hurry() } // esquentou demais: apaga antes
+        let before = night.left
+        let over = night.update(dt: dt, light: light, look: bed.look)
+        if before > 40, night.left <= 40 { Sound.shared.fade(0, over: 38) }
+        if over { rest() }
     }
 
     private func startGame(_ a: AppInfo) {
@@ -367,6 +522,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         lastTime = now
         let was = world.phase
         remoteStep(dt)
+        nightStep(dt)
         if !world.wantsHand { remotePalm = false }
         world.update(dt: dt, palm: openPalm ?? (remotePalm ? eye - camera.columns.2.xyz * 0.55 - camera.columns.1.xyz * 0.12 : nil))
         if was != .cracking && world.phase == .cracking {
@@ -390,6 +546,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private var remoteOn: Bool { RemoteInput.shared.isActive || demo == "controle" }
 
     private func remotePress() {
+        if resting != nil { wake(); return }
         if world.wantsHand { remotePalm = true; return }
         let d = -camera.columns.2.xyz
         if let c = carried { drop(c.panel); return }
@@ -405,6 +562,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             }
             if game == nil { front(p); p.click(at: q); return }
         }
+        sleepTouch()
         if var b = game as? BoxGame { b.punch(from: gameFrame.local(eye), toward: gameFrame.localDir(d)); game = b }
     }
     private func drop(_ p: Panel) { p.gripHot = false; carried = nil }
@@ -440,7 +598,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let w = Float(imageSize.width), h = Float(imageSize.height), cam = imageRect(e, i)
         let o = eye + camera.columns.0.xyz * off
         _ = k
-        var u = [SIMD4<Float>](repeating: .zero, count: 20)
+        var u = [SIMD4<Float>](repeating: .zero, count: 24)
         u[0] = SIMD4(Float(-r.minX / r.width), Float(-r.minY / r.height), Float(b.width / r.width), Float(b.height / r.height))
         u[1] = SIMD4(intrinsics[0][0] / w, intrinsics[1][1] / h, intrinsics[2][0] / w, intrinsics[2][1] / h)
         u[2] = SIMD4(Float((r.minX - cam.minX) / r.width), 0, 0, Float(CACurrentMediaTime() - started))
@@ -451,6 +609,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         u[9] = world.frame.data
         u[10] = gameFrame.data
         for (n, d) in (game?.data ?? []).enumerated() where n < 8 { u[11 + n] = d }
+        if world.isSleep { for (n, d) in night.data(bed, env: world.env, mix: world.mix).enumerated() { u[19 + n] = d } }
         return u
     }
 
@@ -466,6 +625,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
         front(k)
         // um pouco mais perto e abaixo da janela, inclinado para o rosto
         let v = w.pose.position - eye, d = simd_length(v)
+        if abs(v.y) > d * 0.75 {
+            k.pose = .facing(eye, at: eye + simd_normalize(v / max(d, 0.01) - Pose.headUp * 0.45) * min(0.62, d * 0.78))
+            return
+        }
         let y = atan2(-v.x, -v.z), p = asin(max(-1, min(1, v.y / max(d, 0.01)))) - 0.42
         k.pose = .facing(eye, at: eye + SIMD3(-sin(y) * cos(p), sin(p), -cos(y) * cos(p)) * min(0.62, d * 0.78))
     }
@@ -476,6 +639,9 @@ final class WorldController: UIViewController, ARSessionDelegate {
         camera = frame.camera.transform
         intrinsics = frame.camera.intrinsics
         imageSize = frame.camera.imageResolution
+        light = frame.lightEstimate.map { Float($0.ambientIntensity) }
+        steadyInTheDark(frame.camera.trackingState)
+        Pose.headUp = camera.columns.1.xyz
         if !placed, case .normal = frame.camera.trackingState { placed = true; showMenu() }
         tracker.process(frame.capturedImage, time: frame.timestamp, camera: camera, intrinsics: intrinsics)
         if frame.timestamp - handSeen > 0.25 { lostHand() }
@@ -493,6 +659,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     }
 
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
+        if world.isSleep { return }
         switch camera.trackingState {
         case .limited(.insufficientFeatures): say("Pouca luz ou parede lisa: aponte para um lugar com mais detalhes")
         case .limited(.excessiveMotion): say("Mais devagar")
@@ -506,6 +673,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func shiftWorld(_ d: SIMD3<Float>) {
         for p in panels { p.pose.position += d }
         world.frame.origin += d
+        bed.frame.origin += d
         gameFrame.origin += d
     }
 
@@ -734,7 +902,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let dir = simd_normalize(w - o), hd = simd_length(w - o)
         switch grab {
         case nil:
-            guard let (p, _, q) = pick(o, dir), !p.isChromeless else { grab = .nothing; return }
+            guard let (p, _, q) = pick(o, dir), !p.isChromeless else { grab = .nothing; sleepTouch(); return }
             front(p)
             if p.isGrip(q) {
                 p.gripHot = true
@@ -800,6 +968,19 @@ final class WorldController: UIViewController, ARSessionDelegate {
         switch demo {
         case "youtube", "teclado": open(AppInfo.all[0])
         case "rachando": world.go(to: 1, frame: here); world.jump(crack: 0.36, hole: SIMD4(0.10, -0.05, -0.75, 0.042))
+        case let d? where d.hasPrefix("sono"):
+            // sono, sonocama, sonochuva ou sono<lugar>-<segundos>
+            let n = d.dropFirst(4).split(separator: "-").compactMap { Int($0) }
+            if let e = n.first {
+                bed.mark(camera, below: 0.4)
+                night.begin()
+                world.go(to: e, frame: bed.frame); world.jump(crack: nil)
+                if n.count > 1 { night.jump(Float(n[1])) }
+            } else {
+                openSleep()
+                if d == "sonocama" { (panels.last as? SleepPanel)?.bedPage() }
+                if d == "sonochuva" { (panels.last as? SleepPanel)?.rainChoice() }
+            }
         case let d? where d.hasPrefix("mundo"): world.go(to: Int(d.dropFirst(5)) ?? 1, frame: here); world.jump(crack: nil)
         case let d? where AppInfo.all.contains { $0.id == d }: open(AppInfo.all.first { $0.id == d }!)
         default: showMenu()
