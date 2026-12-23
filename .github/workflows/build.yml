@@ -1,0 +1,36 @@
+name: Montar o app
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate && xcodebuild -version
+      - name: Montar para o iPhone (sem assinatura)
+        run: |
+          set -o pipefail
+          xcodebuild -project Visao.xcodeproj -scheme Visao -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee device.log | grep -E "error:|warning: unused|BUILD" || { grep -E "error:" device.log; exit 1; }
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Visao.app Payload/ && zip -qry Visao.ipa Payload
+      - name: Testes e fotos da tela no simulador
+        run: |
+          set -o pipefail
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']][-1])")
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID"
+          xcodebuild -project Visao.xcodeproj -scheme Visao -destination "id=$ID" -derivedDataPath buildsim test | tee sim.log | grep -E "error:|Test Case|TEST|BUILD"
+          xcrun simctl install "$ID" buildsim/Build/Products/Debug-iphonesimulator/Visao.app
+          mkdir -p fotos
+          for c in "menu 0" "menu 1" "youtube 0" "youtube 1" "teclado 1" "ajustes 0" "jogos 0"; do set -- $c
+            xcrun simctl terminate "$ID" br.samuel.visao || true
+            xcrun simctl launch "$ID" br.samuel.visao -demo $1 -vr $2; sleep 14
+            xcrun simctl io "$ID" screenshot "fotos/$1-$2.png"; done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: resultado, path: "fotos/*\n*.log\nVisao.ipa", if-no-files-found: ignore }
+      - name: Publicar para baixar
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "v${{ github.run_number }}" Visao.ipa fotos/*.png --title "Visão ${{ github.run_number }}" --notes "Baixe o Visao.ipa e instale pelo Sideloadly."
