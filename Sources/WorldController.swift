@@ -270,12 +270,12 @@ final class WorldController: UIViewController, ARSessionDelegate {
     }
 
     private func showMenu() {
-        if let m = panels.first(where: { $0.appID == "menu" }) { place(m, 0.55); front(m); return }
+        if let m = panels.first(where: { $0.appID == "menu" }) { place(m, vr ? 0.62 : 0.86); front(m); return }
         let m = MenuPanel(open: { [weak self] in self?.open($0) }, close: { [weak self] in
             if let self, let m = self.panels.first(where: { $0.appID == "menu" }) { self.close(m) }
         })
         add(m)
-        place(m, 0.55)
+        place(m, vr ? 0.62 : 0.86)
     }
 
     private func open(_ a: AppInfo) {
@@ -297,7 +297,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             }
             add(p)
         }
-        place(p, 0.62)
+        place(p, 0.86)
     }
 
     private var here: LocalFrame { let f = gaze(); return LocalFrame(origin: eye, yaw: atan2(-f.x, -f.z)) }
@@ -394,7 +394,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         // um pouco mais perto e abaixo da janela, inclinado para o rosto
         let v = w.pose.position - eye, d = simd_length(v)
         let y = atan2(-v.x, -v.z), p = asin(max(-1, min(1, v.y / max(d, 0.01)))) - 0.42
-        k.pose = .facing(eye, at: eye + SIMD3(-sin(y) * cos(p), sin(p), -cos(y) * cos(p)) * min(0.46, d * 0.8))
+        k.pose = .facing(eye, at: eye + SIMD3(-sin(y) * cos(p), sin(p), -cos(y) * cos(p)) * min(0.62, d * 0.78))
     }
 
     // MARK: quadro a quadro

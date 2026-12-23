@@ -244,7 +244,7 @@ final class Settings {
         Item(key: "ipd", name: "Distância entre os olhos", base: 63, step: 1, range: 52...74) { "\(Int($0)) mm" },
         Item(key: "lens", name: "Aproximar as duas imagens", base: 5, step: 1, range: -8...14) { "\(Int($0)) mm" },
         Item(key: "zoom", name: "Tamanho da imagem no óculos", base: 100, step: 5, range: 60...140) { "\(Int($0))%" },
-        Item(key: "conv", name: "Ponto de encontro do 3D", base: 60, step: 5, range: 35...200) { "\(Int($0)) cm" }
+        Item(key: "conv", name: "Ponto de encontro do 3D", base: 80, step: 5, range: 35...200) { "\(Int($0)) cm" }
     ]
     func get(_ k: String) -> Float { d.object(forKey: k) as? Float ?? items.first { $0.key == k }?.base ?? 0 }
     func bump(_ i: Item, _ dir: Float) { d.set(min(i.range.upperBound, max(i.range.lowerBound, get(i.key) + dir * i.step)), forKey: i.key) }
