@@ -147,7 +147,7 @@ struct BoxGame: Game {
     var data: [SIMD4<Float>] {
         [SIMD4(body, flash), SIMD4(gloves.0, glow.0), SIMD4(gloves.1, glow.1), SIMD4(head, 0), SIMD4(fist?.position ?? .zero, fist == nil ? 0 : 1)]
     }
-    /// Um soco nessa direção (da mão ou do botão do controle).
+    /// Um soco nessa direção (da mão).
     mutating func punch(from eye: SIMD3<Float>, toward d: SIMD3<Float>) {
         if case .down = move { return }
         guard cooldown <= 0 else { return }

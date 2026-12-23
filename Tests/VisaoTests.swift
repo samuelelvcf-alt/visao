@@ -96,11 +96,6 @@ final class VisaoTests: XCTestCase {
         XCTAssertEqual(f.localDir(SIMD3(-sin(0.7), 0, -cos(0.7))).z, -1, accuracy: 1e-5)
     }
 
-    func testLetrasDoControleBarato() {
-        XCTAssertEqual(ICade.read("h"), .press); XCTAssertEqual(ICade.read("r"), .release)
-        XCTAssertEqual(ICade.read("w"), .stick(x: nil, y: 1)); XCTAssertEqual(ICade.read("e"), .stick(x: nil, y: 0))
-        XCTAssertEqual(ICade.read("l"), .menu); XCTAssertNil(ICade.read("v"))
-    }
     func testBotaoSocaParaOndeAPessoaOlha() {
         var hit = BoxGame(), miss = BoxGame()
         hit.punch(from: .zero, toward: simd_normalize(SIMD3(0, 0.1, -1)))
