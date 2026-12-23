@@ -241,6 +241,7 @@ final class Settings {
     let items: [Item] = [
         Item(key: "push", name: "Quanto afundar o dedo", base: 28, step: 4, range: 12...60) { "\(Int($0)) mm" },
         Item(key: "hand", name: "Distância da mão", base: 100, step: 5, range: 60...150) { "\(Int($0))%" },
+        Item(key: "reach", name: "Até onde vale a minha mão", base: 75, step: 5, range: 40...120) { "\(Int($0)) cm" },
         Item(key: "ipd", name: "Distância entre os olhos", base: 63, step: 1, range: 52...74) { "\(Int($0)) mm" },
         Item(key: "lens", name: "Aproximar as duas imagens", base: 5, step: 1, range: -8...14) { "\(Int($0)) mm" },
         Item(key: "zoom", name: "Tamanho da imagem no óculos", base: 100, step: 5, range: 60...140) { "\(Int($0))%" },
@@ -259,7 +260,7 @@ final class SettingsPanel: Panel {
     private weak var volumeButton: VButton?
     private let signal = UILabel()
     init(toggleMode: @escaping () -> Void) {
-        super.init(appID: "ajustes", title: "Ajustes", size: CGSize(width: 860, height: 910), width: 0.5)
+        super.init(appID: "ajustes", title: "Ajustes", size: CGSize(width: 860, height: 940), width: 0.46)
         let s = Settings.shared, w = content.bounds.width
         for (i, it) in s.items.enumerated() {
             let y = CGFloat(i) * 78 + 6

@@ -80,9 +80,64 @@ struct HandSample {
         return (a + b) / 2
     }
 
+    /// 1 = dedos para cima na imagem, -1 = mão pendurada.
+    var up: Float {
+        guard let a = points[.wrist], let b = points[.middleMCP] ?? points[.indexMCP], simd_length(a - b) > 1 else { return 0 }
+        return (a.y - b.y) / simd_length(a - b)
+    }
+
     var palm: SIMD2<Float>? {
         guard let a = points[.wrist], let b = points[.middleMCP] else { return nil }
         return a * 0.35 + b * 0.65
+    }
+}
+
+/// Escolhe quais mãos são da pessoa que está usando o app e ignora as de quem passa.
+struct HandOwner {
+    struct Candidate {
+        var position: SIMD3<Float>
+        /// Distância da câmera, em metros.
+        var depth: Float
+        /// 1 = dedos para cima, -1 = mão pendurada.
+        var up: Float
+    }
+    private struct Track { var position: SIMD3<Float>; var time: Double; var count: Int }
+    private var mine: [Track] = []
+    private var waiting: [Track] = []
+
+    mutating func reset() { mine = []; waiting = [] }
+
+    private static func near(_ t: Track, _ c: Candidate, _ now: Double) -> Float? {
+        let d = simd_length(t.position - c.position)
+        return d < 0.10 + 2.5 * Float(min(0.2, now - t.time)) ? d : nil
+    }
+
+    /// Índices das mãos da pessoa. A mão que já estava em uso tem prioridade sobre qualquer outra.
+    mutating func pick(_ all: [Candidate], time now: Double, reach: Float, limit: Int) -> [Int] {
+        mine.removeAll { now - $0.time > 0.4 }
+        waiting.removeAll { now - $0.time > 0.25 }
+        var used = Set<Int>(), out: [Int] = []
+        for i in mine.indices {
+            let best = all.indices.filter { !used.contains($0) && all[$0].depth < reach * 1.2 }
+                .compactMap { k in Self.near(mine[i], all[k], now).map { (k, $0) } }.min { $0.1 < $1.1 }
+            guard let (k, _) = best else { continue }
+            used.insert(k); out.append(k)
+            mine[i] = Track(position: all[k].position, time: now, count: 0)
+        }
+        // mão nova: precisa estar ao alcance, levantada, e aparecer três vezes seguidas
+        var next: [Track] = []
+        for k in all.indices.sorted(by: { all[$0].depth < all[$1].depth }) where !used.contains(k) {
+            let c = all[k]
+            guard c.depth < reach, c.up > -0.45 else { continue }
+            let n = (waiting.filter { Self.near($0, c, now) != nil }.map(\.count).max() ?? 0) + 1
+            if n >= 3, mine.count < limit {
+                mine.append(Track(position: c.position, time: now, count: 0))
+                out.append(k)
+            } else { next.append(Track(position: c.position, time: now, count: n)) }
+        }
+        waiting = next
+        if mine.count > limit { mine = Array(mine.prefix(limit)) }
+        return Array(out.prefix(limit))
     }
 }
 
@@ -91,7 +146,7 @@ final class HandTracker {
     private let queue = DispatchQueue(label: "maos", qos: .userInteractive)
     private let request: VNDetectHumanHandPoseRequest = {
         let r = VNDetectHumanHandPoseRequest()
-        r.maximumHandCount = 2
+        r.maximumHandCount = 4
         return r
     }()
     private var busy = false

@@ -70,7 +70,7 @@ final class CameraRenderer {
         constexpr sampler n(filter::nearest, address::clamp_to_edge);
         float d = z.sample(n, in.uv).r;
         // só o que está perto (a mão); gente mais longe no quarto fica atrás das janelas
-        float k = a.sample(l, in.uv).r * (1 - smoothstep(0.95, 1.15, d));
+        float k = a.sample(l, in.uv).r;
         // e só em volta das mãos que o app encontrou, para não entrar pedaço do quarto
         float near = 0;
         for (int i = 0; i < 2; i++) {
@@ -78,7 +78,7 @@ final class CameraRenderer {
             if (q.y < 0.01) continue;
             float2 pa = (in.uv - s.xy) * float2(q.z, 1); float2 ba = (s.zw - s.xy) * float2(q.z, 1);
             float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
-            near = max(near, q.y * (1 - smoothstep(q.x * 0.85, q.x * 1.15, length(pa - ba * h))));
+            near = max(near, q.y * (1 - smoothstep(abs(q.w), abs(q.w) + 0.2, d)) * (1 - smoothstep(q.x * 0.85, q.x * 1.15, length(pa - ba * h))));
         }
         k *= near;
         return float4(rgb(y, c, in.uv) * k, k);

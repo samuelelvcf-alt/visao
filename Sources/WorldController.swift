@@ -67,6 +67,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private var push = PushDetector()
     private var pushTarget: ObjectIdentifier?
     private var pointedAt = -1.0
+    private var owner = HandOwner()
     private var locked: VButton?
     private var cutouts = [SIMD4<Float>](repeating: .zero, count: 4)
     private var lastEye: SIMD3<Float>?
@@ -513,12 +514,12 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let w = Float(imageSize.width), h = Float(imageSize.height)
         for i in 0..<2 {
             guard i < all.count, let wrist = all[i].points[.wrist], let palm = all[i].palm, let ppm = all[i].pixelsPerMeter, simd_length(palm - wrist) > 1 else {
-                cutouts[i * 2 + 1].w = 0
+                cutouts[i * 2 + 1].w = -abs(cutouts[i * 2 + 1].w) // sumiu: apaga aos poucos no mesmo lugar
                 continue
             }
             let d = simd_normalize(palm - wrist), a = palm + d * ppm * 0.07, b = wrist - d * ppm * 0.30
             cutouts[i * 2] = SIMD4(a.x / w, a.y / h, b.x / w, b.y / h)
-            cutouts[i * 2 + 1] = SIMD4(ppm * 0.125 / h, cutouts[i * 2 + 1].y, w / h, 1)
+            cutouts[i * 2 + 1] = SIMD4(ppm * 0.125 / h, cutouts[i * 2 + 1].y, w / h, max(0.8, (all[i].depth(handScale: Settings.shared.get("hand") / 100) ?? 0.5) + 0.35))
         }
     }
     /// O recorte aparece e some aos poucos, sem piscar.
@@ -656,18 +657,15 @@ final class WorldController: UIViewController, ARSessionDelegate {
 
     private func hands(_ all: [HandSample]) {
         let scale = Settings.shared.get("hand") / 100
-        let ok = all.filter { $0.depth(handScale: scale) != nil }
-        updateCutouts(ok)
-        gameHands = game == nil ? [] : ok.compactMap { h in
+        // só entra a mão de quem está usando; as de quem passa ficam de fora de tudo
+        let seen = all.compactMap { h -> (hand: HandSample, at: HandOwner.Candidate)? in
             guard let c = h.palm, let z = h.depth(handScale: scale) else { return nil }
-            return GameHand(position: gameFrame.local(h.world(c, depth: z)), time: h.time, open: h.isOpen)
+            return (h, HandOwner.Candidate(position: h.world(c, depth: z), depth: z, up: h.up))
         }
-        // continua com a mesma mão de antes
-        let last = hand?.palm
-        handle(ok.min { a, b in
-            guard let l = last, let p = a.palm, let q = b.palm else { return false }
-            return simd_length(p - l) < simd_length(q - l)
-        })
+        let mine = owner.pick(seen.map(\.at), time: all.first?.time ?? handSeen, reach: Settings.shared.get("reach") / 100, limit: game == nil ? 1 : 2).map { seen[$0] }
+        updateCutouts(mine.map(\.hand))
+        gameHands = game == nil ? [] : mine.map { GameHand(position: gameFrame.local($0.at.position), time: $0.hand.time, open: $0.hand.isOpen) }
+        handle(mine.first?.hand)
     }
 
     private func handle(_ s: HandSample?) {

@@ -125,4 +125,27 @@ final class VisaoTests: XCTestCase {
         let edge = p.convert(CGPoint(x: 74, y: 30), from: b)
         XCTAssertNil(p.button(at: edge)); XCTAssertTrue(p.aimedButton(at: edge, holding: nil) === b)
     }
+
+    private func hand(_ x: Float, _ z: Float, up: Float = 0.8) -> HandOwner.Candidate { .init(position: SIMD3(x, 0, -z), depth: z, up: up) }
+
+    func testMaoDeQuemEstaLongeNaoConta() {
+        var o = HandOwner()
+        for i in 0..<30 { XCTAssertEqual(o.pick([hand(0.3, 1.6)], time: Double(i) / 30, reach: 0.75, limit: 1), []) }
+    }
+    func testMinhaMaoContinuaMesmoSeOutraPassaNaFrente() {
+        var o = HandOwner(), last: [Int] = []
+        for i in 0..<10 { last = o.pick([hand(0, 0.45)], time: Double(i) / 30, reach: 0.75, limit: 1) }
+        XCTAssertEqual(last, [0])
+        // outra mão, até mais perto da câmera, atravessa a imagem
+        for i in 10..<40 { XCTAssertEqual(o.pick([hand(0.6 - Float(i) * 0.008, 0.35), hand(0, 0.45)], time: Double(i) / 30, reach: 0.75, limit: 1), [1]) }
+    }
+    func testMaoPenduradaDeQuemPassaNaoEntra() {
+        var o = HandOwner()
+        for i in 0..<30 { XCTAssertEqual(o.pick([hand(0.2, 0.6, up: -0.9)], time: Double(i) / 30, reach: 0.75, limit: 1), []) }
+    }
+    func testMaoRapidaContinuaSendoMinha() {
+        var o = HandOwner(), n = 0
+        for i in 0..<30 { n += o.pick([hand(Float(i) * 0.05, 0.45)], time: Double(i) / 30, reach: 0.75, limit: 1).count }
+        XCTAssertEqual(n, 28)
+    }
 }
