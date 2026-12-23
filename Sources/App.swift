@@ -36,7 +36,8 @@ final class StartController: UIViewController {
         Indicador apontado e afundar o dedo: clica.
         Pinça na barra de baixo: move a janela.
         Pinça no meio da janela: rola a página.
-        No óculos, dois toques na tela voltam ao modo na mão.
+        Controle: mire com a cabeça e aperte o botão para clicar.
+        No óculos, segure o dedo na tela para voltar ao modo na mão.
         """
         func button(_ t: String, _ main: Bool, _ s: Selector) -> UIButton {
             var c = UIButton.Configuration.filled()

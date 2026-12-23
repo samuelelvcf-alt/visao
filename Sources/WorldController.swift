@@ -87,6 +87,12 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private let started = CACurrentMediaTime()
     private weak var hintPanel: HintPanel?
 
+    // controle: a mira fica no centro da visão
+    private var aim: SIMD3<Float>?
+    private var carried: (panel: Panel, offset: SIMD3<Float>, dist: Float, since: Double)?
+    private var remotePalm = false
+    private var stickSwiped = false
+
     private var openSince: Double?, openAt = SIMD2<Float>(), openDone = false, openProgress: Float = 0
 
     private let toast = UILabel()
@@ -135,9 +141,11 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         hud.spacing = 8
         view.addSubview(hud)
-        // no óculos: dois toques na tela trazem de volta o modo na mão
-        let tap = UITapGestureRecognizer(target: self, action: #selector(doubleTap))
-        tap.numberOfTapsRequired = 2
+        // no óculos: segurar o dedo na tela volta ao modo na mão; um toque clica na mira
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(holdTouch(_:)))
+        hold.minimumPressDuration = 1.2
+        view.addGestureRecognizer(hold)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapTouch))
         tap.cancelsTouchesInView = false
         view.addGestureRecognizer(tap)
         for g in [UIPanGestureRecognizer(target: self, action: #selector(dragTouch(_:)))] {
@@ -149,11 +157,16 @@ final class WorldController: UIViewController, ARSessionDelegate {
         try? AVAudioSession.sharedInstance().setActive(true)
         tracker.onResult = { [weak self] in self?.hands($0) }
         session.delegate = self
+        let remote = RemoteInput.shared
+        remote.onPress = { [weak self] in self?.remotePress() }
+        remote.onRelease = { [weak self] in self?.remoteRelease() }
+        remote.onMenu = { [weak self] in self?.remoteMenu() }
         applyMode()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        RemoteInput.shared.start(in: view)
         UIApplication.shared.isIdleTimerDisabled = true
         if demo != nil || !ARWorldTrackingConfiguration.isSupported { startDemo(); return }
         let c = ARWorldTrackingConfiguration()
@@ -181,6 +194,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
 
     private func applyMode() {
         right.isHidden = !vr
+        left.isUserInteractionEnabled = !vr
         hud.isHidden = vr
         toast.isHidden = vr
         for (_, m) in mirrors { m.removeFromSuperview() }
@@ -200,13 +214,15 @@ final class WorldController: UIViewController, ARSessionDelegate {
         session.pause()
         link?.invalidate()
         Sound.shared.ambience(0)
+        RemoteInput.shared.stop()
         panels.forEach { $0.willClose() }
         UIApplication.shared.isIdleTimerDisabled = false
         dismiss(animated: false)
     }
     @objc private func menuButton() { showMenu() }
     @objc private func toggleMode() { vr.toggle(); applyMode() }
-    @objc private func doubleTap() { if vr { toggleMode() } }
+    @objc private func holdTouch(_ g: UILongPressGestureRecognizer) { if vr && g.state == .began { toggleMode() } }
+    @objc private func tapTouch() { if vr { RemoteInput.shared.tap("toque na tela") } }
 
     // MARK: janelas
 
@@ -344,14 +360,16 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let dt = Float(min(0.05, max(0, now - lastTime)))
         lastTime = now
         let was = world.phase
-        world.update(dt: dt, palm: openPalm)
+        remoteStep(dt)
+        if !world.wantsHand { remotePalm = false }
+        world.update(dt: dt, palm: openPalm ?? (remotePalm ? eye - camera.columns.2.xyz * 0.55 - camera.columns.1.xyz * 0.12 : nil))
         if was != .cracking && world.phase == .cracking {
             Sound.shared.play("rachando")
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
         }
         if was == .cracking && world.phase == .still { Sound.shared.ambience(1); UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
         guard var g = game else { return }
-        g.update(dt: dt, eye: gameFrame.local(eye), hands: gameHands)
+        g.update(dt: dt, eye: gameFrame.local(eye), hands: gameHands.isEmpty && remoteOn && g is PongGame ? [GameHand(position: gameFrame.local(eye - camera.columns.2.xyz * 0.45), time: now, open: false)] : gameHands)
         for e in g.events {
             Sound.shared.play(e)
             if e == "bola" || e == "soco" || e == "dor" { UIImpactFeedbackGenerator(style: e == "bola" ? .light : .heavy).impactOccurred() }
@@ -359,6 +377,55 @@ final class WorldController: UIViewController, ARSessionDelegate {
         g.events = []
         game = g
         score?.show(g.score)
+    }
+
+    // MARK: controle
+
+    private var remoteOn: Bool { RemoteInput.shared.isActive || demo == "controle" }
+
+    private func remotePress() {
+        if world.wantsHand { remotePalm = true; return }
+        let d = -camera.columns.2.xyz
+        if let c = carried { drop(c.panel); return }
+        // o placar continua clicável durante o jogo
+        if let (p, _, q) = pick(eye, d) {
+            if let b = p.button(at: q) { front(p); b.fire(); return }
+            if p.isGrip(q) {
+                front(p)
+                p.gripHot = true
+                let v = p.pose.position - eye, l = max(0.1, simd_length(v))
+                carried = (p, v / l - d, l, CACurrentMediaTime())
+                return
+            }
+            if game == nil { click(p, q); return }
+        }
+        if var b = game as? BoxGame { b.punch(from: gameFrame.local(eye), toward: gameFrame.localDir(d)); game = b }
+    }
+    private func drop(_ p: Panel) { p.gripHot = false; carried = nil }
+    /// Segurou o botão: solta ao largar. Só tocou: carrega até o próximo toque.
+    private func remoteRelease() { if let c = carried, CACurrentMediaTime() - c.since > 0.4 { drop(c.panel) } }
+    private func remoteMenu() {
+        if let s = score { close(s) }
+        showMenu()
+    }
+
+    private func remoteStep(_ dt: Float) {
+        guard remoteOn else { aim = nil; return }
+        let d = -camera.columns.2.xyz, hit = pick(eye, d), s = RemoteInput.shared.stick
+        var far: Float = 1.2
+        if let (p, _, _) = hit { far = simd_dot(p.pose.position - eye, p.pose.normal) / simd_dot(d, p.pose.normal) }
+        aim = eye + d * far
+        if var c = carried {
+            guard panels.contains(where: { $0 === c.panel }) else { carried = nil; return }
+            c.dist = max(0.3, min(4, c.dist * (1 + s.y * dt)))
+            carried = c
+            c.panel.pose = .facing(eye, at: eye + simd_normalize(d + c.offset) * c.dist)
+            return
+        }
+        if hand == nil { hot = hit.flatMap { $0.0.button(at: $0.2) } }
+        guard let (p, _, q) = hit else { return }
+        if abs(s.y) > 0.25 { p.scroll(by: CGFloat(s.y * dt * 900), at: q) }
+        if abs(s.x) > 0.6 { if !stickSwiped { stickSwiped = true; p.swipe(s.x > 0 ? -200 : 200) } } else if abs(s.x) < 0.3 { stickSwiped = false }
     }
 
     private func worldData(_ e: EyeView, _ i: Int) -> [SIMD4<Float>] {
@@ -478,6 +545,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
                 } else { v.alpha = 0 }
             }
             drawMarks(e, handRect(e, i))
+            drawAim(e, l, off)
         }
     }
 
@@ -507,6 +575,19 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         e.ring.path = ring
         e.dot.path = dot
+    }
+
+    /// Mira do controle, na mesma profundidade da janela.
+    private func drawAim(_ e: EyeView, _ l: EyeLens, _ off: Float) {
+        guard cursor == nil, openProgress < 0.05, let a = aim else { return }
+        let v = a - (eye + camera.columns.0.xyz * off)
+        let z = -simd_dot(v, camera.columns.2.xyz)
+        guard z > 0.05 else { return }
+        let x = CGFloat(l.cx + l.f * simd_dot(v, camera.columns.0.xyz) / z), y = CGFloat(l.cy - l.f * simd_dot(v, camera.columns.1.xyz) / z)
+        let r: CGFloat = hot != nil ? 13 : 9
+        e.ring.strokeColor = (hot != nil || carried != nil ? Style.accent : UIColor.white).cgColor
+        e.ring.path = CGPath(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r), transform: nil)
+        e.dot.path = CGPath(ellipseIn: CGRect(x: x - 3, y: y - 3, width: 6, height: 6), transform: nil)
     }
 
     /// Ponto do quarto → ponto na imagem da câmera.

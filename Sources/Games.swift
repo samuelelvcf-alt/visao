@@ -147,6 +147,18 @@ struct BoxGame: Game {
     var data: [SIMD4<Float>] {
         [SIMD4(body, flash), SIMD4(gloves.0, glow.0), SIMD4(gloves.1, glow.1), SIMD4(head, 0), SIMD4(fist?.position ?? .zero, fist == nil ? 0 : 1)]
     }
+    /// Um soco nessa direção (da mão ou do botão do controle).
+    mutating func punch(from eye: SIMD3<Float>, toward d: SIMD3<Float>) {
+        if case .down = move { return }
+        guard cooldown <= 0 else { return }
+        cooldown = 0.32
+        let onHead = Self.gap(head, eye, d) < 0.20
+        guard onHead || Self.gap(body + SIMD3(0, -0.36, 0), eye, d) < 0.27 else { return }
+        foe -= onHead ? 8 : 5; flash = 1; stagger = 1
+        events.append("soco"); say(onHead ? "Na cabeça!" : "No corpo!")
+        if case .windup = move { move = .guarding(1.1) }
+        if foe <= 0 { text = "Nocaute! Você venceu"; textTime = 9; move = .down(6); events.append("sino") }
+    }
     private mutating func say(_ s: String) { text = s; textTime = 1.1 }
     private static func gap(_ p: SIMD3<Float>, _ o: SIMD3<Float>, _ d: SIMD3<Float>) -> Float { let v = p - o; return simd_length(v - d * simd_dot(v, d)) }
 
@@ -174,15 +186,9 @@ struct BoxGame: Game {
         if cooldown <= 0, let h = front, !h.open, let a = trail.first, h.time - a.time > 0.05 {
             let go = a.position.z - h.position.z
             if go > 0.085, go / Float(h.time - a.time) > 0.65 {
-                cooldown = 0.32; trail = []
-                let d = simd_normalize(h.position - eye)
-                let onHead = Self.gap(head, eye, d) < 0.20
-                if onHead || Self.gap(body + SIMD3(0, -0.36, 0), eye, d) < 0.27 {
-                    foe -= onHead ? 8 : 5; flash = 1; stagger = 1
-                    events.append("soco"); say(onHead ? "Na cabeça!" : "No corpo!")
-                    if case .windup = move { move = .guarding(1.1) }
-                    if foe <= 0 { text = "Nocaute! Você venceu"; textTime = 9; move = .down(6); events.append("sino"); return }
-                }
+                trail = []
+                punch(from: eye, toward: simd_normalize(h.position - eye))
+                if case .down = move { return }
             }
         }
         // robô balança e fica de frente

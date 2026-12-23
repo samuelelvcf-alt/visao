@@ -249,13 +249,17 @@ final class Settings {
     func get(_ k: String) -> Float { d.object(forKey: k) as? Float ?? items.first { $0.key == k }?.base ?? 0 }
     func bump(_ i: Item, _ dir: Float) { d.set(min(i.range.upperBound, max(i.range.lowerBound, get(i.key) + dir * i.step)), forKey: i.key) }
     func reset() { items.forEach { d.removeObject(forKey: $0.key) } }
+    /// Botão de volume (do controle ou do iPhone) serve de clique.
+    var volumeClicks: Bool { get { d.object(forKey: "volume") as? Bool ?? true } set { d.set(newValue, forKey: "volume") } }
     var skeleton: Bool { get { d.object(forKey: "skeleton") as? Bool ?? true } set { d.set(newValue, forKey: "skeleton") } }
 }
 
 final class SettingsPanel: Panel {
     private var values: [UILabel] = []
+    private weak var volumeButton: VButton?
+    private let signal = UILabel()
     init(toggleMode: @escaping () -> Void) {
-        super.init(appID: "ajustes", title: "Ajustes", size: CGSize(width: 860, height: 760), width: 0.5)
+        super.init(appID: "ajustes", title: "Ajustes", size: CGSize(width: 860, height: 910), width: 0.5)
         let s = Settings.shared, w = content.bounds.width
         for (i, it) in s.items.enumerated() {
             let y = CGFloat(i) * 78 + 6
@@ -275,11 +279,22 @@ final class SettingsPanel: Panel {
                   VButton(text: "Desenho da mão", size: 23) { s.skeleton.toggle() },
                   VButton(text: "Voltar ao padrão", size: 23) { [weak self] in s.reset(); self?.refresh() }]
         for (i, b) in bs.enumerated() { b.frame = CGRect(x: 12 + CGFloat(i) * (bw + 12), y: y, width: bw, height: 72); content.addSubview(b) }
+        let vol = VButton(text: "", size: 23) { [weak self] in s.volumeClicks.toggle(); self?.refresh() }
+        vol.frame = CGRect(x: 12, y: y + 84, width: w - 24, height: 64)
+        content.addSubview(vol)
+        volumeButton = vol
+        signal.frame = CGRect(x: 16, y: y + 156, width: w - 32, height: 50)
+        signal.textColor = .white; signal.font = Style.font(24); signal.textAlignment = .center
+        signal.adjustsFontSizeToFitWidth = true
+        content.addSubview(signal)
+        RemoteInput.shared.onSignal = { [weak self] in self?.refresh() }
         refresh()
     }
     required init?(coder: NSCoder) { fatalError() }
     private func refresh() {
         let s = Settings.shared
         for (l, i) in zip(values, s.items) { l.text = i.show(s.get(i.key)) }
+        volumeButton?.label.text = s.volumeClicks ? "Botão de volume clica: ligado" : "Botão de volume clica: desligado"
+        signal.text = "Teste do controle. Último sinal: \(RemoteInput.shared.lastSignal)"
     }
 }
