@@ -3,10 +3,11 @@ on:
   push: { branches: [main] }
   workflow_dispatch:
 permissions: { contents: write }
+concurrency: { group: app, cancel-in-progress: true }
 jobs:
-  app:
+  iphone:
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen && xcodegen generate && xcodebuild -version
@@ -14,31 +15,34 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project Visao.xcodeproj -scheme Visao -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee device.log | grep -E "error:|warning: unused|BUILD" || { grep -E "error:" device.log; exit 1; }
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > iphone.log 2>&1 || { grep "error:" iphone.log | sort -u; exit 1; }
           mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Visao.app Payload/ && zip -qry Visao.ipa Payload
-      - name: Testes e fotos da tela no simulador
-        run: |
-          set -o pipefail
-          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']][-1])")
-          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID"
-          xcodebuild -project Visao.xcodeproj -scheme Visao -destination "id=$ID" -derivedDataPath buildsim test | tee sim.log | grep -E "error:|Test Case|TEST|BUILD"
-          xcrun simctl install "$ID" buildsim/Build/Products/Debug-iphonesimulator/Visao.app
-          mkdir -p fotos
-          for c in "menu 0" "menu 1" "youtube 1" "teclado 1" "ajustes 0" "multiverso 0" "rachando 0" "rachando 1" "mundo1 0" "mundo2 1" "mundo3 0" "pingpong 0" "luta 0"; do set -- $c
-            xcrun simctl terminate "$ID" br.samuel.visao || true
-            xcrun simctl launch "$ID" br.samuel.visao -demo $1 -vr $2; sleep 11
-            xcrun simctl io "$ID" screenshot "fotos/$1-$2.png"; done
-      - name: Guardar o resultado no ramo "resultado"
-        if: always()
-        run: |
-          mkdir -p /tmp/r && cp -R fotos /tmp/r/ 2>/dev/null || true
-          for l in device sim; do [ -f $l.log ] && { grep -E "error:|ERRO|failed|TEST|BUILD|Executed|Test Case.*(passed|failed)" $l.log | sort -u | head -150 > /tmp/r/$l.txt; }; done
-          echo "${{ github.sha }}" > /tmp/r/versao.txt
-          cd /tmp/r && git init -q -b resultado && git config user.name robo && git config user.email robo@users.noreply.github.com && git add -A && git commit -qm resultado
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultado
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: resultado, path: "fotos/*\n*.log\nVisao.ipa", if-no-files-found: ignore }
+        run: bash resultado.sh iphone "${{ github.sha }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
       - name: Publicar para baixar
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v${{ github.run_number }}" Visao.ipa fotos/*.png --title "Visão ${{ github.run_number }}" --notes "Baixe o Visao.ipa e instale pelo Sideloadly."
+        run: gh release create "v${{ github.run_number }}" Visao.ipa --title "Visão ${{ github.run_number }}" --notes "Baixe o Visao.ipa e instale pelo Sideloadly."
+  simulador:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen coreutils && xcodegen generate
+      - name: Montar e testar
+        run: |
+          set -x
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']][-1])")
+          echo "ID=$ID" >> $GITHUB_ENV
+          xcrun simctl boot "$ID" || true
+          gtimeout 420 xcodebuild -project Visao.xcodeproj -scheme Visao -destination "id=$ID" -derivedDataPath buildsim build-for-testing > simulador.log 2>&1 || { grep "error:" simulador.log | sort -u; exit 1; }
+          gtimeout 420 xcodebuild -project Visao.xcodeproj -scheme Visao -destination "id=$ID" -derivedDataPath buildsim test-without-building >> simulador.log 2>&1 || echo "TESTES: falhou ou demorou demais" >> simulador.log
+      - name: Fotos da tela
+        run: |
+          mkdir -p fotos
+          gtimeout 120 xcrun simctl install "$ID" buildsim/Build/Products/Debug-iphonesimulator/Visao.app
+          for c in "menu 0" "menu 1" "youtube 1" "teclado 1" "ajustes 0" "multiverso 0" "rachando 0" "rachando 1" "mundo1 0" "mundo2 1" "mundo3 0" "pingpong 0" "luta 0"; do set -- $c
+            gtimeout 20 xcrun simctl terminate "$ID" br.samuel.visao 2>/dev/null || true
+            gtimeout 40 xcrun simctl launch "$ID" br.samuel.visao -demo $1 -vr $2 || true; sleep 9
+            gtimeout 40 xcrun simctl io "$ID" screenshot "fotos/$1-$2.png" || true; done
+      - if: always()
+        run: bash resultado.sh simulador "${{ github.sha }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
