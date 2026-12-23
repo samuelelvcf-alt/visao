@@ -107,4 +107,22 @@ final class VisaoTests: XCTestCase {
         miss.punch(from: .zero, toward: SIMD3(1, 0, 0))
         XCTAssertLessThan(hit.foe, 100); XCTAssertEqual(miss.foe, 100)
     }
+
+    func testLevantarAMaoNaoClica() {
+        // a mão vem de longe até perto da janela já apontando, sem parar
+        XCTAssertEqual(run { t in max(0.10, 0.45 - Float(t) * 0.35) }, 0)
+    }
+    func testSiteNaoAbreOTecladoDoIPhone() {
+        let w = WebPanel(app: AppInfo.all[0], url: URL(string: "about:blank")!)
+        let v = SystemKeyboard.contentView(of: w.web)
+        XCTAssertNotNil(v); XCTAssertNotNil(v?.inputView); XCTAssertEqual(v?.inputView?.bounds.height, 0); XCTAssertNil(v?.inputAccessoryView)
+    }
+    func testImaDoBotao() {
+        let p = Panel(appID: "t", title: "", size: CGSize(width: 400, height: 400), width: 0.4)
+        let b = VButton(text: "a") {}
+        b.frame = CGRect(x: 100, y: 60, width: 60, height: 60)
+        p.content.addSubview(b)
+        let edge = p.convert(CGPoint(x: 74, y: 30), from: b)
+        XCTAssertNil(p.button(at: edge)); XCTAssertTrue(p.aimedButton(at: edge, holding: nil) === b)
+    }
 }

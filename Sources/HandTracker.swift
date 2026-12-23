@@ -32,8 +32,10 @@ struct HandSample {
     /// Pixels por metro na altura da mão. Usa o osso menos inclinado.
     var pixelsPerMeter: Float? {
         let v = Self.palmBones.compactMap { b in dist(b.0, b.1).map { $0 / b.2 } }
-        guard v.count >= 2, let m = v.max(), m > 1 else { return nil }
-        return m
+        // média dos dois ossos menos inclinados: trocar de um para outro não dá mais salto
+        let top = v.sorted(by: >).prefix(2)
+        guard top.count == 2, let m = top.first, let n = top.last, n > 1 else { return nil }
+        return n < m * 0.7 ? m : (m + n) / 2
     }
 
     /// Distância da mão até a câmera, em metros.

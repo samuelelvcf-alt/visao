@@ -66,6 +66,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private var tipFilter = OneEuro(), pinchFilter = OneEuro(minCutoff: 1.8, beta: 4)
     private var push = PushDetector()
     private var pushTarget: ObjectIdentifier?
+    private var pointedAt = -1.0
+    private var locked: VButton?
+    private var cutouts = [SIMD4<Float>](repeating: .zero, count: 4)
+    private var lastEye: SIMD3<Float>?
     private var progress: Float = 0
     private var cursor: SIMD3<Float>?
     private var hot: VButton? { didSet { if oldValue !== hot { oldValue?.hot = false; hot?.hot = true } } }
@@ -195,6 +199,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func applyMode() {
         right.isHidden = !vr
         left.isUserInteractionEnabled = !vr
+        RemoteInput.shared.volumeIsButton = vr
         hud.isHidden = vr
         toast.isHidden = vr
         for (_, m) in mirrors { m.removeFromSuperview() }
@@ -397,7 +402,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
                 carried = (p, v / l - d, l, CACurrentMediaTime())
                 return
             }
-            if game == nil { click(p, q); return }
+            if game == nil { front(p); p.click(at: q); return }
         }
         if var b = game as? BoxGame { b.punch(from: gameFrame.local(eye), toward: gameFrame.localDir(d)); game = b }
     }
@@ -473,12 +478,16 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if !placed, case .normal = frame.camera.trackingState { placed = true; showMenu() }
         tracker.process(frame.capturedImage, time: frame.timestamp, camera: camera, intrinsics: intrinsics)
         if frame.timestamp - handSeen > 0.25 { lostHand() }
+        // quando o ARKit se corrige, tudo dá um pulo junto: leva o mundo com ele
+        if let l = lastEye, placed, simd_length(eye - l) > 0.18 { shiftWorld(eye - l) }
+        lastEye = eye
         step(frame.timestamp)
+        guard renderer?.isReady ?? true else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layoutWorld()
-        let show = frame.timestamp - handSeen < 0.5
-        drawEyes(frame, show)
+        fadeCutouts()
+        drawEyes(frame)
         CATransaction.commit()
     }
 
@@ -493,10 +502,37 @@ final class WorldController: UIViewController, ARSessionDelegate {
         say((error as? ARError)?.code == .cameraUnauthorized ? "Libere a câmera em Ajustes › Visão" : "Erro no ARKit: \(error.localizedDescription)", 10)
     }
 
-    private func drawEyes(_ frame: ARFrame?, _ show: Bool) {
+    private func shiftWorld(_ d: SIMD3<Float>) {
+        for p in panels { p.pose.position += d }
+        world.frame.origin += d
+        gameFrame.origin += d
+    }
+
+    /// Onde recortar a mão: dos dedos até o antebraço.
+    private func updateCutouts(_ all: [HandSample]) {
+        let w = Float(imageSize.width), h = Float(imageSize.height)
+        for i in 0..<2 {
+            guard i < all.count, let wrist = all[i].points[.wrist], let palm = all[i].palm, let ppm = all[i].pixelsPerMeter, simd_length(palm - wrist) > 1 else {
+                cutouts[i * 2 + 1].w = 0
+                continue
+            }
+            let d = simd_normalize(palm - wrist), a = palm + d * ppm * 0.07, b = wrist - d * ppm * 0.30
+            cutouts[i * 2] = SIMD4(a.x / w, a.y / h, b.x / w, b.y / h)
+            cutouts[i * 2 + 1] = SIMD4(ppm * 0.125 / h, cutouts[i * 2 + 1].y, w / h, 1)
+        }
+    }
+    /// O recorte aparece e some aos poucos, sem piscar.
+    private func fadeCutouts() {
+        for i in [1, 3] {
+            let goal: Float = cutouts[i].w > 0.5 && hand != nil ? 1 : 0
+            cutouts[i].y += (goal - cutouts[i].y) * (goal > cutouts[i].y ? 0.35 : 0.18)
+        }
+    }
+
+    private func drawEyes(_ frame: ARFrame?) {
         var v = [CameraRenderer.Eye(bg: left.bg, hand: left.hand, camera: imageRect(left, 0), cutout: handRect(left, 0), world: worldData(left, 0))]
         if vr { v.append(CameraRenderer.Eye(bg: right.bg, hand: right.hand, camera: imageRect(right, 1), cutout: handRect(right, 1), world: worldData(right, 1))) }
-        renderer?.draw(frame, eyes: v, showHand: show)
+        renderer?.draw(frame, eyes: v, hands: cutouts)
     }
 
     /// A câmera é uma só: a imagem dela fica plana, na distância "ponto de encontro do 3D".
@@ -603,7 +639,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     // MARK: mão
 
     private func lostHand() {
-        hand = nil; cursor = nil; hot = nil; grab = nil; progress = 0
+        hand = nil; cursor = nil; hot = nil; grab = nil; progress = 0; locked = nil; pointedAt = -1
         push.reset(); tipFilter.reset(); pinchFilter.reset()
         openSince = nil; openProgress = 0
         gameHands = []; openPalm = nil
@@ -621,6 +657,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func hands(_ all: [HandSample]) {
         let scale = Settings.shared.get("hand") / 100
         let ok = all.filter { $0.depth(handScale: scale) != nil }
+        updateCutouts(ok)
         gameHands = game == nil ? [] : ok.compactMap { h in
             guard let c = h.palm, let z = h.depth(handScale: scale) else { return nil }
             return GameHand(position: gameFrame.local(h.world(c, depth: z)), time: h.time, open: h.isOpen)
@@ -654,22 +691,35 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if grab != nil { endGrab() }
         pinchFilter.reset()
 
-        // indicador apontado: afundar clica
-        if s.isPointing || push.isPressed, let px = s.points[.indexTip] {
+        // indicador apontado: afundar clica. Ao afundar, o dedo encurta para a câmera e o formato
+        // some por um instante; por isso continua valendo por um quarto de segundo
+        if s.isPointing { pointedAt = s.time }
+        if s.isPointing || push.isPressed || (s.time - pointedAt < 0.25 && !s.isOpen), let px = s.points[.indexTip] {
             openSince = nil; openProgress = 0
             let tip = tipFilter.filter(s.world(px, depth: z), at: s.time)
             cursor = tip
-            guard let (p, m, q) = pick(o, simd_normalize(tip - o)) else { progress = 0; hot = nil; push.reset(); pushTarget = nil; return }
-            if pushTarget != ObjectIdentifier(p) && !push.isPressed { push.reset(); pushTarget = ObjectIdentifier(p) }
+            guard let (p, m, q) = pick(o, simd_normalize(tip - o)) else { progress = 0; hot = nil; locked = nil; push.reset(); pushTarget = nil; return }
+            if pushTarget != ObjectIdentifier(p) && !push.isPressed { push.reset(); locked = nil; pushTarget = ObjectIdentifier(p) }
             push.depth = Settings.shared.get("push") / 1000
             let d = p.pose.distance(to: tip)
             let r = push.update(t: s.time, pointing: true, distance: d, at: m, side: tip - p.pose.normal * d)
             progress = r.progress
-            if !push.isPressed || r.clickAt != nil { hot = p.button(at: r.clickAt.map(p.point(at:)) ?? q) }
-            if let c = r.clickAt { click(p, p.point(at: c)) }
+            if let c = r.clickAt {
+                Sound.shared.play("clique")
+                front(p)
+                // vale o botão que estava aceso quando o dedo começou a afundar
+                let at = p.point(at: c), b = locked ?? p.aimedButton(at: at, holding: nil)
+                locked = nil
+                hot = b
+                if let b { b.fire() } else { p.click(at: at) }
+            } else if !push.isPressed {
+                if progress < 0.2 { locked = nil }
+                if locked == nil { hot = p.aimedButton(at: q, holding: hot) }
+                if progress >= 0.3, locked == nil { locked = hot }
+            }
             return
         }
-        cursor = nil; hot = nil; progress = 0
+        cursor = nil; hot = nil; progress = 0; locked = nil
         push.reset(); tipFilter.reset()
 
         // mão aberta e parada: menu
@@ -679,11 +729,6 @@ final class WorldController: UIViewController, ARSessionDelegate {
             openProgress = openDone ? 0 : min(1, max(0, (t - 0.2) / (game == nil ? 0.6 : 2)))
             if openProgress >= 1 { openDone = true; openProgress = 0; if let s = score { close(s) }; showMenu(); UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
         } else { openSince = nil; openProgress = 0; openDone = false }
-    }
-
-    private func click(_ p: Panel, _ q: CGPoint) {
-        front(p)
-        if let b = p.button(at: q) { b.fire() } else { p.click(at: q) }
     }
 
     private func drag(_ w: SIMD3<Float>, from o: SIMD3<Float>) {
@@ -774,7 +819,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         CATransaction.setDisableActions(true)
         step(CACurrentMediaTime())
         layoutWorld()
-        drawEyes(nil, false)
+        drawEyes(nil)
         CATransaction.commit()
     }
 }

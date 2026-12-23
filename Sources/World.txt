@@ -82,10 +82,10 @@ vec3 blackHole(vec3 ro, vec3 rd, vec3 c, float s, float t){
 }
 vec4 bhDir(vec3 ro, vec3 rd, vec3 c, float s){
   vec3 o = c - ro; float b = dot(o, rd); if (b < 0.0) return vec4(rd, 1.0);
-  vec3 n = o - rd * b; float d = length(n) / s;
+  vec3 n = o - rd * b; float ln = length(n); float d = ln / s;
   float lit = smoothstep(1.55, 1.75, d);
   float bend = 1.9 / max(d, 0.6) * smoothstep(9.0, 3.0, d) ;
-  return vec4(normalize(rd + normalize(n) * bend * 0.35), lit);
+  return vec4(normalize(rd + n / max(ln, 1e-5) * bend * 0.35), lit);
 }
 vec3 envSpace(vec3 ro, vec3 rd, float t){
   vec3 bc = vec3(26.0, 4.0, -9.0);
@@ -266,7 +266,7 @@ vec3 envForest(vec3 ro, vec3 rd, float t){
 
 // ---------- NEVE COM AURORA, LUA, FUNDO DO MAR, NUVENS ----------
 float ridge(vec2 p){ float a = 0.5; float s = 0.0; for (int i = 0; i < 5; i++) { float n = 1.0 - abs(2.0 * ns2(p) - 1.0); s += a * n * n; p = vec2(p.x * 1.6 + p.y * 1.2, p.y * 1.6 - p.x * 1.2) * 1.02; a *= 0.48; } return s; }
-float crater(vec2 p, float s){ vec2 i = floor(p / s); float h = 0.0; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 g = i + vec2(float(x), float(y)); vec2 r = h22(g + vec2(s * 3.0)); float R = s * (0.12 + 0.30 * r.x * r.y); float d = length(p - (g + vec2(0.25) + 0.5 * r) * s) / R; h += R * (0.24 * smoothstep(1.0, 0.75, d) * (d * d - 1.0) + 0.13 * exp(-pow((d - 1.0) * 4.0, 2.0))); } return h; }
+float crater(vec2 p, float s){ vec2 i = floor(p / s); float h = 0.0; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 g = i + vec2(float(x), float(y)); vec2 r = h22(g + vec2(s * 3.0)); float R = s * (0.12 + 0.30 * r.x * r.y); float d = length(p - (g + vec2(0.25) + 0.5 * r) * s) / R; h += R * (0.24 * smoothstep(1.0, 0.75, d) * (d * d - 1.0) + 0.13 * exp(-16.0 * (d - 1.0) * (d - 1.0))); } return h; }
 float ter(vec2 p, float e){
   float r = length(p);
   if (e < 4.5) return ridge(p * 0.022 + vec2(3.7, 1.2)) * 30.0 * smoothstep(12.0, 75.0, r) - 1.0 * smoothstep(12.0, 30.0, r) + 0.25 * fb2l(p * 0.35);
@@ -433,7 +433,7 @@ vec4 worldPixel(vec2 view UA CA){
     if (hr > 0.001) { c *= lit; c += blackHole(eye, rd, U[7].xyz, hr, t * 3.0); vec3 o = U[7].xyz - eye; float d = length(o - rd * dot(o, rd)) / hr; c += vec3(0.5, 0.25, 1.0) * 0.35 * exp(-d * 0.55) * lit; }
   }
   // se andar demais dentro de um ambiente, o quarto reaparece (segurança)
-  if (e > 0.5 && mixv > 0.5) { float w = smoothstep(0.85, 1.25, length(le.xz)); if (w > 0.0) c = mix(c, CAM(camUV(rd UP)), w * 0.85); }
+  if (e > 0.5 && mixv > 0.5) { float w = smoothstep(1.1, 1.6, length(le.xz)); if (w > 0.0) c = mix(c, CAM(camUV(rd UP)), w * 0.85); }
   if (U[8].z > 0.5) { vec4 g = gameColor(yaw(eye - U[10].xyz, U[10].w), yaw(rd, U[10].w), t UP); c = mix(c, g.xyz, g.w); }
   return vec4(sat(c.x), sat(c.y), sat(c.z), 1.0);
 }

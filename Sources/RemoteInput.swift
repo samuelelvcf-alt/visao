@@ -36,6 +36,8 @@ final class RemoteInput: NSObject {
     var onMenu: (() -> Void)?
     var onSignal: (() -> Void)?
 
+    /// O botão de volume só vira clique dentro do óculos.
+    var volumeIsButton = false
     private var running = false
     private var volumeWatch: NSKeyValueObservation?
     private var volume: Float = 0.5
@@ -89,7 +91,7 @@ final class RemoteInput: NSObject {
     }
     private func volumeChanged(_ new: Float) {
         let old = volume
-        guard Settings.shared.volumeClicks else { volume = new; return }
+        guard volumeIsButton, Settings.shared.volumeClicks else { volume = new; return }
         if CACurrentMediaTime() - restoring < 0.25, abs(new - old) < 0.02 { return }
         guard abs(new - old) > 0.001 else { return }
         // guarda uma folga para os dois lados e volta o volume para onde estava

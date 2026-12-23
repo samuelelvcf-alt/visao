@@ -105,10 +105,11 @@ struct PushDetector {
     private var pointingSince: Double?
     private var pressedMin: Float?
     private var pressedAt = 0.0
+    private var steadyAt: Double?
 
     var isPressed: Bool { pressedMin != nil }
 
-    mutating func reset() { history = []; pointingSince = nil; pressedMin = nil }
+    mutating func reset() { history = []; pointingSince = nil; pressedMin = nil; steadyAt = nil }
 
     /// d = distância da ponta do dedo até a janela; at = ponto da janela na mira; side = posição lateral no quarto.
     mutating func update(t: Double, pointing: Bool, distance d: Float, at: SIMD2<Float>, side: SIMD3<Float>) -> Output {
@@ -117,21 +118,30 @@ struct PushDetector {
         if let low = pressedMin {
             pressedMin = min(low, d)
             // solta quando o dedo volta metade do caminho
-            if (d - min(low, d) > depth * 0.5 && t - pressedAt > 0.12) || t - pressedAt > 1.5 {
-                pressedMin = nil; history = []
+            if (d - min(low, d) > depth * 0.45 && t - pressedAt > 0.10) || t - pressedAt > 1.2 {
+                pressedMin = nil; history = []; steadyAt = nil
             }
             return Output(progress: 1)
         }
         history.append(Sample(t: t, d: d, at: at, side: side))
-        history.removeAll { t - $0.t > 0.55 }
-        guard let rest = history.max(by: { $0.d < $1.d }) else { return Output() }
+        history.removeAll { t - $0.t > 0.6 }
+        // só vale empurrão que começa com o dedo parado: levantar a mão até a janela não clica
+        let recent = history.filter { t - $0.t <= 0.13 }
+        if recent.count >= 3, let a = recent.first, t - a.t > 0.07 {
+            let lo = recent.map(\.d).min() ?? d, hi = recent.map(\.d).max() ?? d
+            let drift = recent.map { simd_length($0.side - side) }.max() ?? 0
+            if hi - lo < 0.013, drift < 0.03 { steadyAt = t }
+        }
+        guard let s0 = steadyAt, t - s0 < 0.55 else { steadyAt = nil; return Output() }
+        // o ponto de partida é onde o dedo estava parado
+        let from = history.filter { $0.t <= s0 && $0.t > s0 - 0.35 }
+        guard let rest = from.max(by: { $0.d < $1.d }) else { return Output() }
         let push = rest.d - d
         let slide = simd_length(side - rest.side)
-        let progress = max(0, min(1, push / depth))
-        if push >= depth, slide <= max(maxSlide, push * 0.9), let s = pointingSince, t - s > 0.15 {
+        if push >= depth, slide <= max(maxSlide, push * 1.1), let s = pointingSince, t - s > 0.15 {
             pressedMin = d; pressedAt = t
             return Output(progress: 1, clickAt: rest.at)
         }
-        return Output(progress: slide > maxSlide * 2 ? 0 : progress)
+        return Output(progress: slide > maxSlide * 2.2 ? 0 : max(0, min(1, push / depth)))
     }
 }

@@ -2,7 +2,7 @@ import UIKit
 import WebKit
 
 /// Site de verdade dentro da janela (YouTube, WhatsApp Web, Spotify...).
-final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate {
+final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     let web: WKWebView
     var onNeedsKeyboard: ((WebPanel) -> Void)?
 
@@ -14,6 +14,7 @@ final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate {
         c.mediaTypesRequiringUserActionForPlayback = []
         c.applicationNameForUserAgent = "Version/18.5 Mobile/15E148 Safari/604.1"
         c.defaultWebpagePreferences.preferredContentMode = app.desktop ? .desktop : .mobile
+        c.userContentController.addUserScript(WKUserScript(source: Self.noKeyboardJS, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         web = WKWebView(frame: .zero, configuration: c)
         let size = app.portrait ? CGSize(width: 520, height: 900) : CGSize(width: 1040, height: 760)
         super.init(appID: app.id, title: app.name, size: size, width: app.portrait ? 0.34 : 0.62, tools: 3)
@@ -30,8 +31,26 @@ final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate {
         addTool("keyboard", slot: 0) { [weak self] in guard let self else { return }; self.onNeedsKeyboard?(self) }
         addTool("arrow.clockwise", slot: 1) { [weak self] in self?.web.reload() }
         addTool("chevron.left", slot: 2) { [weak self] in self?.web.goBack() }
+        c.userContentController.add(WeakHandler(self), name: "teclado")
+        SystemKeyboard.block(in: web)
         web.load(URLRequest(url: url))
     }
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) { SystemKeyboard.block(in: w) }
+
+    /// O site avisou que um campo de texto foi aberto.
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { onNeedsKeyboard?(self) }
+
+    /// Pede ao site para não chamar o teclado do iPhone e avisa quando um campo é tocado.
+    private static let noKeyboardJS = """
+    (function(){
+      let touched = 0;
+      const field = e => e && e.nodeType === 1 && (e.isContentEditable || e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|range|file|color|image|reset)$/.test(e.type)));
+      const mark = e => { if (field(e) && e.getAttribute('inputmode') !== 'none') e.setAttribute('inputmode', 'none'); };
+      for (const t of ['pointerdown', 'touchstart', 'mousedown']) document.addEventListener(t, v => { touched = Date.now(); v.composedPath().slice(0, 4).forEach(mark); }, true);
+      document.addEventListener('focusin', v => { const e = v.composedPath()[0]; mark(e);
+        if (field(e) && Date.now() - touched < 1500) window.webkit.messageHandlers.teclado.postMessage(1); }, true);
+    })();
+    """
     required init?(coder: NSCoder) { fatalError() }
 
     private func addTool(_ symbol: String, slot: Int, _ a: @escaping () -> Void) {
@@ -148,6 +167,37 @@ final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate {
     override func willClose() {
         web.stopLoading()
         web.loadHTMLString("", baseURL: nil)
+    }
+}
+
+/// Evita que o site segure a janela na memória depois de fechada.
+private final class WeakHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(_ t: WKScriptMessageHandler) { target = t }
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { target?.userContentController(c, didReceive: m) }
+}
+
+/// Troca o teclado do iPhone por um vazio, só dentro das janelas do Visão.
+enum SystemKeyboard {
+    private static let empty = UIView(frame: .zero)
+
+    static func contentView(of web: WKWebView) -> UIView? {
+        web.scrollView.subviews.first { NSStringFromClass(type(of: $0)).contains("WKContentView") }
+    }
+
+    static func block(in web: WKWebView) {
+        guard let v = contentView(of: web), let base = object_getClass(v) else { return }
+        let old = NSStringFromClass(base)
+        guard !old.hasSuffix("_SemTeclado") else { return }
+        let name = old + "_SemTeclado"
+        if let made = NSClassFromString(name) { object_setClass(v, made); return }
+        guard let made = objc_allocateClassPair(base, name, 0) else { return }
+        let input: @convention(block) (AnyObject) -> UIView? = { _ in empty }
+        let bar: @convention(block) (AnyObject) -> UIView? = { _ in nil }
+        class_addMethod(made, #selector(getter: UIResponder.inputView), imp_implementationWithBlock(input), "@@:")
+        class_addMethod(made, #selector(getter: UIResponder.inputAccessoryView), imp_implementationWithBlock(bar), "@@:")
+        objc_registerClassPair(made)
+        object_setClass(v, made)
     }
 }
 

@@ -18,6 +18,25 @@ final class CameraRenderer {
     private let demo: (y: MTLTexture, c: MTLTexture)?
     /// Nitidez dos mundos: baixa sozinha se a placa de vídeo não der conta.
     private(set) var quality: CGFloat = 1
+    private static let levels: [CGFloat] = [0.5, 0.62, 0.78, 1, 1.25]
+    private var level = 3
+    private var average = 0.0, counted = 0, changedAt = 0.0
+    private var inFlight = 0
+    /// Falso quando a placa de vídeo ainda está ocupada: melhor pular um quadro do que travar.
+    var isReady: Bool { inFlight < 2 }
+
+    private func measured(_ ms: Double) {
+        average = counted == 0 ? ms : average + (ms - average) * 0.08
+        counted += 1
+        let now = CACurrentMediaTime()
+        guard counted > 30, now - changedAt > 1.5 else { return }
+        let old = level
+        if average > 13, level > 0 { level -= 1 } else if level < Self.levels.count - 1, now - changedAt > 6 {
+            let r = Double(Self.levels[level + 1] / Self.levels[level])
+            if average * r * r < 9.5 { level += 1 }
+        }
+        if level != old { quality = Self.levels[level]; changedAt = now; counted = 0 }
+    }
     private var cache: CVMetalTextureCache?
     #if !targetEnvironment(simulator)
     private let matte: ARMatteGenerator
@@ -45,13 +64,23 @@ final class CameraRenderer {
         return float4(rgb(y, c, in.uv), 1);
     }
     fragment float4 hand(V in [[stage_in]], texture2d<float> y [[texture(0)]], texture2d<float> c [[texture(1)]],
-                         texture2d<float> a [[texture(2)]], texture2d<float> z [[texture(3)]]) {
+                         texture2d<float> a [[texture(2)]], texture2d<float> z [[texture(3)]], constant float4* H [[buffer(1)]]) {
         if (outside(in.uv)) return float4(0);
         constexpr sampler l(filter::linear, address::clamp_to_edge);
         constexpr sampler n(filter::nearest, address::clamp_to_edge);
         float d = z.sample(n, in.uv).r;
         // só o que está perto (a mão); gente mais longe no quarto fica atrás das janelas
         float k = a.sample(l, in.uv).r * (1 - smoothstep(0.95, 1.15, d));
+        // e só em volta das mãos que o app encontrou, para não entrar pedaço do quarto
+        float near = 0;
+        for (int i = 0; i < 2; i++) {
+            float4 s = H[i * 2]; float4 q = H[i * 2 + 1];
+            if (q.y < 0.01) continue;
+            float2 pa = (in.uv - s.xy) * float2(q.z, 1); float2 ba = (s.zw - s.xy) * float2(q.z, 1);
+            float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
+            near = max(near, q.y * (1 - smoothstep(q.x * 0.85, q.x * 1.15, length(pa - ba * h))));
+        }
+        k *= near;
         return float4(rgb(y, c, in.uv) * k, k);
     }
     typedef float2 vec2; typedef float3 vec3; typedef float4 vec4;
@@ -141,7 +170,9 @@ final class CameraRenderer {
         var world: [SIMD4<Float>]
     }
 
-    func draw(_ frame: ARFrame?, eyes: [Eye], showHand: Bool) {
+    /// hands = até duas mãos: [ponta e braço na imagem, (raio, força, proporção, 0)] para cada uma.
+    func draw(_ frame: ARFrame?, eyes: [Eye], hands: [SIMD4<Float>]) {
+        let showHand = hands.count == 4 && (hands[1].y > 0.01 || hands[3].y > 0.01)
         guard let cmd = queue.makeCommandBuffer() else { return }
         let y: MTLTexture, c: MTLTexture
         var keep: [CVMetalTexture] = []
@@ -178,6 +209,7 @@ final class CameraRenderer {
             e.setRenderPipelineState(p)
             e.setVertexBytes(&u, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
             if !data.isEmpty { e.setFragmentBytes(data, length: MemoryLayout<SIMD4<Float>>.stride * data.count, index: 0) }
+            if p === cutout { e.setFragmentBytes(hands, length: MemoryLayout<SIMD4<Float>>.stride * hands.count, index: 1) }
             for (i, t) in tex.enumerated() { e.setFragmentTexture(t, index: i) }
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             e.endEncoding()
@@ -194,12 +226,13 @@ final class CameraRenderer {
         cmd.addCompletedHandler { [weak self] b in
             _ = keep // segura as texturas até a placa de vídeo terminar
             let ms = (b.gpuEndTime - b.gpuStartTime) * 1000
-            guard heavy, ms > 0 else { return }
             DispatchQueue.main.async {
                 guard let self else { return }
-                if ms > 14 { self.quality = max(0.45, self.quality * 0.93) } else if ms < 8 { self.quality = min(1.6, self.quality * 1.02) }
+                self.inFlight -= 1
+                if heavy && ms > 0 { self.measured(ms) }
             }
         }
+        inFlight += 1
         cmd.commit()
         cmd.waitUntilScheduled()
         drawables.forEach { $0.present() }

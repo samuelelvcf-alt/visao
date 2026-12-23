@@ -151,6 +151,19 @@ class Panel: UIView {
         return find(self)
     }
 
+    /// Botão na mira, com um ímã: segura o que já estava aceso e aceita errar por pouco.
+    func aimedButton(at p: CGPoint, holding old: VButton?) -> VButton? {
+        if let o = old, o.isDescendant(of: self), !o.isHidden, o.bounds.insetBy(dx: -9, dy: -9).contains(o.convert(p, from: self)) { return o }
+        if let b = button(at: p) { return b }
+        if self is WebPanel, content.frame.contains(p) { return nil }
+        for r in stride(from: CGFloat(10), through: 26, by: 8) {
+            for a in stride(from: CGFloat(0), to: 2 * .pi, by: .pi / 4) {
+                if let b = button(at: CGPoint(x: p.x + cos(a) * r, y: p.y + sin(a) * r)) { return b }
+            }
+        }
+        return nil
+    }
+
     func isGrip(_ p: CGPoint) -> Bool {
         !isChromeless && (p.y > bounds.height - Self.grip - 6 || p.y < Self.top)
     }

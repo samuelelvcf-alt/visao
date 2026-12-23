@@ -120,6 +120,7 @@ final class Sound {
     private static func effect(_ n: String) -> [Float] {
         switch n {
         case "bola": return make(0.07) { t in wave(1150, t) * exp(-t * 70) * 0.8 }
+        case "clique": return make(0.035) { t in wave(1800, t) * exp(-t * 160) * 0.35 }
         case "mesa": return make(0.08) { t in wave(620, t) * exp(-t * 60) * 0.7 }
         case "soco":
             return make(0.2) { t in
