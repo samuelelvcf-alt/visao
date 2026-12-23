@@ -334,7 +334,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let s = ScorePanel(title: a.name)
         score = s
         add(s)
-        s.pose = .facing(eye, at: gameFrame.world(pong ? SIMD3(0, 0.62, -3.0) : SIMD3(0, 0.60, -1.75)))
+        s.pose = .facing(eye, at: gameFrame.world(pong ? SIMD3(0, 0.62, -3.0) : SIMD3(0, 0.40, -1.95)))
         if !pong { s.metersPerPoint *= 0.72 }
         hint(pong ? "Deixe espaço livre em volta. Sua mão é a raquete" : "Deixe espaço livre em volta. Soque para a frente e desvie a cabeça quando a luva brilhar", 6)
     }
