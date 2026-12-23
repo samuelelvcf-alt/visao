@@ -114,49 +114,90 @@ final class Sound {
     private static func make(_ sec: Double, _ f: (Double) -> Double) -> [Float] {
         (0..<Int(sec * Double(rate))).map { Float(f(Double($0) / Double(rate))) }
     }
+    private static func wave(_ hz: Double, _ t: Double) -> Double { sin(t * 2 * Double.pi * hz) }
+    private static func noise(_ a: Double) -> Double { Double.random(in: -a...a) }
+
     private static func effect(_ n: String) -> [Float] {
         switch n {
-        case "bola": return make(0.07) { sin($0 * 2 * .pi * 1150) * exp(-$0 * 70) * 0.8 }
-        case "mesa": return make(0.08) { sin($0 * 2 * .pi * 620) * exp(-$0 * 60) * 0.7 }
-        case "soco": return make(0.2) { (sin($0 * 2 * .pi * (150 - 400 * $0)) + Double.random(in: -0.5...0.5) * exp(-$0 * 60)) * exp(-$0 * 20) }
-        case "dor": return make(0.35) { (sin($0 * 2 * .pi * 70) + Double.random(in: -0.4...0.4)) * exp(-$0 * 11) }
-        case "sino": return make(1.2) { (sin($0 * 2 * .pi * 880) + 0.6 * sin($0 * 2 * .pi * 1320) + 0.4 * sin($0 * 2 * .pi * 2093)) * exp(-$0 * 4) * 0.4 }
-        case "ponto": return make(0.3) { sin($0 * 2 * .pi * ($0 < 0.12 ? 660 : 990)) * exp(-$0 * 8) * 0.5 }
+        case "bola": return make(0.07) { t in wave(1150, t) * exp(-t * 70) * 0.8 }
+        case "mesa": return make(0.08) { t in wave(620, t) * exp(-t * 60) * 0.7 }
+        case "soco":
+            return make(0.2) { t in
+                let low: Double = wave(150 - 400 * t, t)
+                let hit: Double = noise(0.5) * exp(-t * 60)
+                return (low + hit) * exp(-t * 20)
+            }
+        case "dor":
+            return make(0.35) { t in
+                let low: Double = wave(70, t) + noise(0.4)
+                return low * exp(-t * 11)
+            }
+        case "sino":
+            return make(1.2) { t in
+                var v: Double = wave(880, t)
+                v += 0.6 * wave(1320, t)
+                v += 0.4 * wave(2093, t)
+                return v * exp(-t * 4) * 0.4
+            }
+        case "ponto": return make(0.3) { t in wave(t < 0.12 ? 660 : 990, t) * exp(-t * 8) * 0.5 }
         default: // rachando
             var l = 0.0
             return make(6.5) { t in
-                l += (Double.random(in: -1...1) - l) * 0.03
-                let crackle = Double.random(in: 0...1) < 0.0012 * t ? Double.random(in: -1...1) : 0
-                return (l * 5 * min(1, t / 3) + sin(t * 2 * .pi * (38 + 5 * t)) * 0.35 * min(1, t / 2) + crackle) * (t > 5.8 ? (6.5 - t) / 0.7 : 1) * 0.7
+                l += (noise(1) - l) * 0.03
+                let snap: Bool = Double.random(in: 0...1) < 0.0012 * t
+                var v: Double = l * 5 * min(1, t / 3)
+                v += wave(38 + 5 * t, t) * 0.35 * min(1, t / 2)
+                if snap { v += noise(1) }
+                if t > 5.8 { v *= (6.5 - t) / 0.7 }
+                return v * 0.7
             }
         }
     }
+
     private static func scenery(_ e: Int) -> [Float] {
         let len = 16.0
         var l = 0.0, m = 0.0
-        func tau(_ n: Double, _ t: Double) -> Double { sin(t * 2 * .pi * n / len) } // volta certinho no fim
+        // sobe e desce devagar, de 0 a 1, e volta certinho no fim
+        func swell(_ n: Double, _ t: Double) -> Double { 0.5 + 0.5 * wave(n / len, t) }
+        let birds: [(Double, Double)] = [(1.0, 2900), (1.3, 3300), (5.2, 2500), (5.4, 2500), (5.6, 2700), (9.7, 3600), (12.4, 3000), (12.65, 3400)]
         var s = make(len) { t -> Double in
-            let w = Double.random(in: -1...1)
-            l += (w - l) * 0.02; m += (w - m) * 0.25
+            let w: Double = noise(1)
+            l += (w - l) * 0.02
+            m += (w - m) * 0.25
+            var v = 0.0
             switch e {
-            case 2: let a = pow(0.5 + 0.5 * tau(2, t), 2.5), b = pow(0.5 + 0.5 * tau(3, t + 3), 3); return l * 2.6 * (0.25 + a) + m * 0.30 * (0.06 + a * 0.8 + b * 0.4)
-            case 3:
-                var v = m * 0.05 * (0.6 + 0.4 * tau(2, t)) + l * 0.7
-                for (at, f) in [(1.0, 2900.0), (1.3, 3300), (5.2, 2500), (5.4, 2500), (5.6, 2700), (9.7, 3600), (12.4, 3000), (12.65, 3400)] {
-                    let q = t - at
-                    if q > 0 && q < 0.14 { v += sin(q * 2 * .pi * (f + 900 * sin(q * 60))) * sin(q / 0.14 * .pi) * 0.10 }
+            case 2: // ondas quebrando
+                let a: Double = pow(swell(2, t), 2.5)
+                let b: Double = pow(swell(3, t + 3), 3)
+                v = l * 2.6 * (0.25 + a)
+                v += m * 0.30 * (0.06 + a * 0.8 + b * 0.4)
+            case 3: // mata com passarinhos
+                v = m * 0.05 * (0.2 + 0.8 * swell(2, t)) + l * 0.7
+                for (at, f) in birds {
+                    let q: Double = t - at
+                    if q > 0 && q < 0.14 {
+                        let hz: Double = f + 900 * sin(q * 60)
+                        v += wave(hz, q) * sin(q / 0.14 * Double.pi) * 0.10
+                    }
                 }
-                return v
-            case 4: return l * 2.2 * (0.5 + 0.35 * tau(1, t) + 0.15 * tau(3, t))
-            case 6: return l * 2.4 + sin(t * 2 * .pi * 55) * 0.06 * (1 + tau(2, t))
-            case 7: return l * 1.7 * (0.7 + 0.3 * tau(2, t))
-            case 8: return l * 1.9 + sin(t * 2 * .pi * 60) * 0.05
-            default: return (sin(t * 2 * .pi * 55) + 0.7 * sin(t * 2 * .pi * 82.5) * (0.5 + 0.5 * tau(1, t)) + 0.4 * sin(t * 2 * .pi * 110) * (0.5 + 0.5 * tau(3, t))) * 0.13 + l * 0.4
+            case 4: v = l * 2.2 * (0.15 + 0.7 * swell(1, t) + 0.15 * swell(3, t))
+            case 6: v = l * 2.4 + wave(55, t) * 0.12 * swell(2, t)
+            case 7: v = l * 1.7 * (0.4 + 0.6 * swell(2, t))
+            case 8: v = l * 1.9 + wave(60, t) * 0.05
+            default: // espaço
+                v = wave(55, t)
+                v += 0.7 * wave(82.5, t) * swell(1, t)
+                v += 0.4 * wave(110, t) * swell(3, t)
+                v = v * 0.13 + l * 0.4
             }
+            return v
         }
         // emenda suave entre o fim e o começo
         let f = Int(0.5 * Double(rate)), n = s.count - f
-        for i in 0..<f { let k = Float(i) / Float(f); s[i] = s[i] * k + s[n + i] * (1 - k) }
+        for i in 0..<f {
+            let k = Float(i) / Float(f)
+            s[i] = s[i] * k + s[n + i] * (1 - k)
+        }
         return Array(s[0..<n])
     }
 
