@@ -89,11 +89,11 @@ final class HandTracker {
     private let queue = DispatchQueue(label: "maos", qos: .userInteractive)
     private let request: VNDetectHumanHandPoseRequest = {
         let r = VNDetectHumanHandPoseRequest()
-        r.maximumHandCount = 1
+        r.maximumHandCount = 2
         return r
     }()
     private var busy = false
-    var onResult: ((HandSample?) -> Void)?
+    var onResult: (([HandSample]) -> Void)?
 
     /// Chamar na thread principal.
     func process(_ buffer: CVPixelBuffer, time: Double, camera: simd_float4x4, intrinsics: simd_float3x3) {
@@ -101,21 +101,21 @@ final class HandTracker {
         busy = true
         queue.async { [weak self] in
             guard let self else { return }
-            var sample: HandSample?
+            var samples: [HandSample] = []
             let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up)
-            if (try? handler.perform([self.request])) != nil,
-               let hand = self.request.results?.first,
-               let all = try? hand.recognizedPoints(.all) {
+            let found = (try? handler.perform([self.request])) != nil ? self.request.results ?? [] : []
+            for hand in found {
+                guard let all = try? hand.recognizedPoints(.all) else { continue }
                 let w = Float(CVPixelBufferGetWidth(buffer)), h = Float(CVPixelBufferGetHeight(buffer))
                 var pts: [HandSample.Joint: SIMD2<Float>] = [:]
                 for (name, p) in all where p.confidence > 0.3 {
                     pts[name] = SIMD2(Float(p.location.x) * w, (1 - Float(p.location.y)) * h)
                 }
-                if pts.count >= 12 { sample = HandSample(time: time, camera: camera, intrinsics: intrinsics, points: pts) }
+                if pts.count >= 12 { samples.append(HandSample(time: time, camera: camera, intrinsics: intrinsics, points: pts)) }
             }
             DispatchQueue.main.async {
                 self.busy = false
-                self.onResult?(sample)
+                self.onResult?(samples)
             }
         }
     }

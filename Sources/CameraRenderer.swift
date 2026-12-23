@@ -14,6 +14,10 @@ final class CameraRenderer {
     private let queue: MTLCommandQueue
     private let background: MTLRenderPipelineState
     private let cutout: MTLRenderPipelineState
+    private let world: MTLRenderPipelineState
+    private let demo: (y: MTLTexture, c: MTLTexture)?
+    /// Nitidez dos mundos: baixa sozinha se a placa de vídeo não der conta.
+    private(set) var quality: CGFloat = 1
     private var cache: CVMetalTextureCache?
     #if !targetEnvironment(simulator)
     private let matte: ARMatteGenerator
@@ -23,8 +27,8 @@ final class CameraRenderer {
     #include <metal_stdlib>
     using namespace metal;
     struct V { float4 pos [[position]]; float2 uv; };
-    struct U { float4 rect; };
-    vertex V vert(uint i [[vertex_id]], constant U& u [[buffer(0)]]) {
+    struct Rect { float4 rect; };
+    vertex V vert(uint i [[vertex_id]], constant Rect& u [[buffer(0)]]) {
         float2 p = float2(float((i << 1) & 2), float(i & 2));
         V o; o.pos = float4(p.x * 2 - 1, 1 - p.y * 2, 0, 1);
         o.uv = u.rect.xy + p * u.rect.zw;
@@ -50,11 +54,30 @@ final class CameraRenderer {
         float k = a.sample(l, in.uv).r * (1 - smoothstep(0.95, 1.15, d));
         return float4(rgb(y, c, in.uv) * k, k);
     }
+    typedef float2 vec2; typedef float3 vec3; typedef float4 vec4;
+    #define UA , constant vec4* U
+    #define UP , U
+    #define CA , texture2d<float> yT, texture2d<float> cT
+    #define CAM(p) rgb(yT, cT, p)
+    #define atan2_ atan2
+    static float mod_(float a, float b) { return a - b * floor(a / b); }
+    """
+    private static let worldMain = """
+
+    fragment float4 worldFrag(V in [[stage_in]], constant vec4* U [[buffer(0)]], texture2d<float> y [[texture(0)]], texture2d<float> c [[texture(1)]]) {
+        return worldPixel(in.uv, U, y, c);
+    }
     """
 
     init?() {
         guard let d = MTLCreateSystemDefaultDevice(), let q = d.makeCommandQueue(),
-              let lib = try? d.makeLibrary(source: Self.shader, options: nil) else { return nil }
+              let file = Bundle(for: CameraRenderer.self).url(forResource: "World", withExtension: "txt"),
+              let code = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        let lib: MTLLibrary
+        do { lib = try d.makeLibrary(source: Self.shader + "\n" + code + Self.worldMain, options: nil) } catch {
+            print("ERRO NO DESENHO: \(error)")
+            return nil
+        }
         device = d; queue = q
         func pipeline(_ f: String) -> MTLRenderPipelineState? {
             let p = MTLRenderPipelineDescriptor()
@@ -63,8 +86,9 @@ final class CameraRenderer {
             p.colorAttachments[0].pixelFormat = .bgra8Unorm
             return try? d.makeRenderPipelineState(descriptor: p)
         }
-        guard let b = pipeline("bg"), let c = pipeline("hand") else { return nil }
-        background = b; cutout = c
+        guard let b = pipeline("bg"), let c = pipeline("hand"), let w = pipeline("worldFrag") else { return nil }
+        background = b; cutout = c; world = w
+        demo = Self.fakeRoom(d)
         CVMetalTextureCacheCreate(nil, nil, d, nil, &cache)
         #if !targetEnvironment(simulator)
         matte = ARMatteGenerator(device: d, matteResolution: .half)
@@ -89,23 +113,60 @@ final class CameraRenderer {
         return t
     }
 
-    /// views: fundo, camada da mão e o retângulo da imagem dentro de cada vista (em pontos).
-    func draw(_ frame: ARFrame, views: [(bg: MetalView, hand: MetalView, image: CGRect)], showHand: Bool) {
-        let img = frame.capturedImage
-        guard let ty = texture(img, 0, .r8Unorm), let tc = texture(img, 1, .rg8Unorm),
-              let y = CVMetalTextureGetTexture(ty), let c = CVMetalTextureGetTexture(tc),
-              let cmd = queue.makeCommandBuffer() else { return }
+    /// Quarto de mentira para o simulador, que não tem câmera.
+    private static func fakeRoom(_ d: MTLDevice) -> (y: MTLTexture, c: MTLTexture)? {
+        let w = 1024, h = 768
+        guard let g = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { return nil }
+        for (r, v) in [(CGRect(x: 0, y: 0, width: 1024, height: 768), 0.68), (CGRect(x: 0, y: 0, width: 1024, height: 210), 0.45), (CGRect(x: 90, y: 190, width: 190, height: 400), 0.28),
+                       (CGRect(x: 408, y: 418, width: 284, height: 224), 1.0), (CGRect(x: 420, y: 430, width: 260, height: 200), 0.86), (CGRect(x: 640, y: 130, width: 340, height: 170), 0.32)] {
+            g.setFillColor(gray: v, alpha: 1); g.fill(r)
+        }
+        func tex(_ f: MTLPixelFormat, _ w: Int, _ h: Int, _ p: UnsafeRawPointer, _ row: Int) -> MTLTexture? {
+            let t = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: w, height: h, mipmapped: false)
+            guard let x = d.makeTexture(descriptor: t) else { return nil }
+            x.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: p, bytesPerRow: row)
+            return x
+        }
+        guard let p = g.data, let y = tex(.r8Unorm, w, h, p, w), let c = tex(.rg8Unorm, 1, 1, [UInt8(118), 136], 2) else { return nil }
+        return (y, c)
+    }
+
+    struct Eye {
+        var bg: MetalView
+        var hand: MetalView
+        /// Onde cai a imagem da câmera e onde cai o recorte da mão, em pontos.
+        var camera: CGRect
+        var cutout: CGRect
+        /// Dados do mundo para este olho; vazio = só a câmera.
+        var world: [SIMD4<Float>]
+    }
+
+    func draw(_ frame: ARFrame?, eyes: [Eye], showHand: Bool) {
+        guard let cmd = queue.makeCommandBuffer() else { return }
+        let y: MTLTexture, c: MTLTexture
+        var keep: [CVMetalTexture] = []
+        if let img = frame?.capturedImage {
+            guard let ty = texture(img, 0, .r8Unorm), let tc = texture(img, 1, .rg8Unorm),
+                  let a = CVMetalTextureGetTexture(ty), let b = CVMetalTextureGetTexture(tc) else { return }
+            y = a; c = b; keep = [ty, tc]
+        } else {
+            guard let demo else { return }
+            y = demo.y; c = demo.c
+        }
         var alpha: MTLTexture?, depth: MTLTexture?
         #if !targetEnvironment(simulator)
-        if showHand, frame.segmentationBuffer != nil, frame.estimatedDepthData != nil {
+        if showHand, let frame, frame.segmentationBuffer != nil, frame.estimatedDepthData != nil {
             alpha = matte.generateMatte(from: frame, commandBuffer: cmd)
             depth = matte.generateDilatedDepth(from: frame, commandBuffer: cmd)
         }
         #endif
         var drawables: [CAMetalDrawable] = []
-        func pass(_ v: MetalView, _ p: MTLRenderPipelineState, _ r: CGRect, _ tex: [MTLTexture]) {
+        func pass(_ v: MetalView, _ p: MTLRenderPipelineState, _ r: CGRect, _ tex: [MTLTexture], _ data: [SIMD4<Float>], _ scale: CGFloat) {
             let b = v.bounds.size
-            guard b.width > 0, b.height > 0, r.width > 0, r.height > 0, let dr = v.metal.nextDrawable() else { return }
+            guard b.width > 0, b.height > 0, r.width > 0, r.height > 0 else { return }
+            let want = CGSize(width: (b.width * scale).rounded(), height: (b.height * scale).rounded())
+            if v.metal.drawableSize != want { v.metal.drawableSize = want }
+            guard let dr = v.metal.nextDrawable() else { return }
             let d = MTLRenderPassDescriptor()
             d.colorAttachments[0].texture = dr.texture
             d.colorAttachments[0].loadAction = .clear
@@ -113,22 +174,32 @@ final class CameraRenderer {
             d.colorAttachments[0].storeAction = .store
             guard let e = cmd.makeRenderCommandEncoder(descriptor: d) else { return }
             var u = SIMD4<Float>(Float(-r.minX / r.width), Float(-r.minY / r.height), Float(b.width / r.width), Float(b.height / r.height))
+            if !data.isEmpty { u = SIMD4(0, 0, 1, 1) }
             e.setRenderPipelineState(p)
-            e.setVertexBytes(&u, length: MemoryLayout<SIMD4<Float>>.size, index: 0)
+            e.setVertexBytes(&u, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+            if !data.isEmpty { e.setFragmentBytes(data, length: MemoryLayout<SIMD4<Float>>.stride * data.count, index: 0) }
             for (i, t) in tex.enumerated() { e.setFragmentTexture(t, index: i) }
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             e.endEncoding()
             drawables.append(dr)
         }
-        for v in views {
-            pass(v.bg, background, v.image, [y, c])
+        let heavy = eyes.contains { !$0.world.isEmpty }
+        for v in eyes {
+            pass(v.bg, v.world.isEmpty ? background : world, v.camera, [y, c], v.world, v.world.isEmpty ? 2 : quality)
             if let alpha, let depth {
                 v.hand.isHidden = false
-                pass(v.hand, cutout, v.image, [y, c, alpha, depth])
+                pass(v.hand, cutout, v.cutout, [y, c, alpha, depth], [], 2)
             } else { v.hand.isHidden = true }
         }
-        // segura as texturas até a placa de vídeo terminar
-        cmd.addCompletedHandler { _ in _ = (ty, tc) }
+        cmd.addCompletedHandler { [weak self] b in
+            _ = keep // segura as texturas até a placa de vídeo terminar
+            let ms = (b.gpuEndTime - b.gpuStartTime) * 1000
+            guard heavy, ms > 0 else { return }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if ms > 14 { self.quality = max(0.45, self.quality * 0.93) } else if ms < 8 { self.quality = min(1.6, self.quality * 1.02) }
+            }
+        }
         cmd.commit()
         cmd.waitUntilScheduled()
         drawables.forEach { $0.present() }

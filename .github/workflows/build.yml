@@ -24,10 +24,18 @@ jobs:
           xcodebuild -project Visao.xcodeproj -scheme Visao -destination "id=$ID" -derivedDataPath buildsim test | tee sim.log | grep -E "error:|Test Case|TEST|BUILD"
           xcrun simctl install "$ID" buildsim/Build/Products/Debug-iphonesimulator/Visao.app
           mkdir -p fotos
-          for c in "menu 0" "menu 1" "youtube 0" "youtube 1" "teclado 1" "ajustes 0" "jogos 0"; do set -- $c
+          for c in "menu 0" "menu 1" "youtube 1" "teclado 1" "ajustes 0" "multiverso 0" "rachando 0" "rachando 1" "mundo1 0" "mundo2 1" "mundo3 0" "pingpong 0" "luta 0"; do set -- $c
             xcrun simctl terminate "$ID" br.samuel.visao || true
-            xcrun simctl launch "$ID" br.samuel.visao -demo $1 -vr $2; sleep 14
+            xcrun simctl launch "$ID" br.samuel.visao -demo $1 -vr $2; sleep 11
             xcrun simctl io "$ID" screenshot "fotos/$1-$2.png"; done
+      - name: Guardar o resultado no ramo "resultado"
+        if: always()
+        run: |
+          mkdir -p /tmp/r && cp -R fotos /tmp/r/ 2>/dev/null || true
+          for l in device sim; do [ -f $l.log ] && { grep -E "error:|ERRO|failed|TEST|BUILD|Executed|Test Case.*(passed|failed)" $l.log | sort -u | head -150 > /tmp/r/$l.txt; }; done
+          echo "${{ github.sha }}" > /tmp/r/versao.txt
+          cd /tmp/r && git init -q -b resultado && git config user.name robo && git config user.email robo@users.noreply.github.com && git add -A && git commit -qm resultado
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultado
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: resultado, path: "fotos/*\n*.log\nVisao.ipa", if-no-files-found: ignore }

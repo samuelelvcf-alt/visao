@@ -1,0 +1,226 @@
+import AVFoundation
+import UIKit
+import simd
+
+/// Um canto do quarto com direção própria (onde a pessoa estava e para onde olhava).
+struct LocalFrame {
+    var origin = SIMD3<Float>(repeating: 0)
+    var yaw: Float = 0
+
+    private static func turn(_ v: SIMD3<Float>, _ a: Float) -> SIMD3<Float> {
+        SIMD3(cos(a) * v.x - sin(a) * v.z, v.y, sin(a) * v.x + cos(a) * v.z)
+    }
+    func local(_ p: SIMD3<Float>) -> SIMD3<Float> { Self.turn(p - origin, yaw) }
+    func localDir(_ d: SIMD3<Float>) -> SIMD3<Float> { Self.turn(d, yaw) }
+    func world(_ p: SIMD3<Float>) -> SIMD3<Float> { Self.turn(p, -yaw) + origin }
+    var data: SIMD4<Float> { SIMD4(origin, yaw) }
+}
+
+struct Place {
+    var id: Int
+    var name: String
+    var symbol: String
+    var top: UInt32
+    var bottom: UInt32
+    static let all = [
+        Place(id: 1, name: "Espaço sideral", symbol: "sparkles", top: 0x5B2C9D, bottom: 0x0B0D26),
+        Place(id: 2, name: "Praia", symbol: "beach.umbrella.fill", top: 0xF2A65A, bottom: 0x1F8A8C),
+        Place(id: 3, name: "Floresta", symbol: "tree.fill", top: 0x7FB04A, bottom: 0x1F4A22),
+        Place(id: 4, name: "Neve e aurora", symbol: "snowflake", top: 0x1FA873, bottom: 0x1B2F5C),
+        Place(id: 5, name: "Lua", symbol: "moon.stars.fill", top: 0x8B8B90, bottom: 0x1A1A1F),
+        Place(id: 6, name: "Fundo do mar", symbol: "fish.fill", top: 0x1FA3B8, bottom: 0x0A3A5C),
+        Place(id: 7, name: "Acima das nuvens", symbol: "cloud.sun.fill", top: 0xF08A5D, bottom: 0x6A4C93),
+        Place(id: 8, name: "Cidade do futuro", symbol: "building.2.fill", top: 0xE0359A, bottom: 0x1B1340)
+    ]
+}
+
+/// O mundo em volta: ambiente, transição e buraco negro.
+struct WorldState {
+    enum Phase: Equatable { case still, waitingHand, growing, cracking, dissolving, leaving }
+    private(set) var env = 0
+    private(set) var phase = Phase.still
+    private(set) var mix: Float = 0
+    private(set) var crack: Float = 0
+    var frame = LocalFrame()
+    private(set) var hole = SIMD4<Float>(repeating: 0)
+    private var grow: Float = 0
+
+    var isActive: Bool { env != 0 || hole.w > 0 }
+    /// O quarto não aparece mais atrás das janelas.
+    var isImmersed: Bool { env != 0 && (mix > 0.5 || crack > 0.55) }
+    var wantsHand: Bool { phase == .waitingHand || phase == .growing }
+
+    mutating func go(to e: Int, frame f: LocalFrame) {
+        env = e; frame = f; mix = 0; crack = 0; hole = .zero; grow = 0
+        phase = e == 1 ? .waitingHand : .dissolving
+        if e == 1 { env = 1 }
+    }
+    mutating func leave() { if env != 0 { phase = .leaving; if mix < 1 && crack > 0 { mix = 1 }; crack = 0; hole = .zero } }
+    /// Pula a animação (usado nas fotos de teste).
+    mutating func jump(crack c: Float?, hole h: SIMD4<Float> = .zero) { if let c { crack = c; hole = h; phase = .still } else { mix = 1; phase = .still } }
+
+    /// palm = lugar da mão aberta no quarto, se estiver aberta.
+    mutating func update(dt: Float, palm: SIMD3<Float>?) {
+        switch phase {
+        case .still: break
+        case .dissolving:
+            mix = min(1, mix + dt / 2.6)
+            if mix >= 1 { phase = .still }
+        case .leaving:
+            mix = max(0, mix - dt / 1.6)
+            if mix <= 0 { env = 0; phase = .still }
+        case .waitingHand, .growing:
+            if let p = palm {
+                let target = p + SIMD3(0, 0.13, 0)
+                let at = grow == 0 ? target : hole.xyz + (target - hole.xyz) * min(1, dt * 9)
+                grow = min(1, grow + dt / 3)
+                phase = .growing
+                hole = SIMD4(at, 0.006 + 0.036 * grow * grow)
+                if grow >= 1 { phase = .cracking }
+            } else if grow > 0 {
+                // mão sumiu: o buraco negro encolhe até ela voltar
+                grow = max(0, grow - dt / 2)
+                hole.w = 0.006 + 0.036 * grow * grow
+                if grow == 0 { hole = .zero; phase = .waitingHand }
+            }
+        case .cracking:
+            crack += dt / 6.5
+            hole.y += dt * 0.04
+            if crack > 0.78 { hole.w = max(0, hole.w - dt * 0.05) }
+            if crack >= 1 { crack = 0; mix = 1; hole = .zero; phase = .still }
+        }
+    }
+}
+
+/// Sons feitos por conta, sem arquivos.
+final class Sound {
+    static let shared = Sound()
+    private var players: [String: AVAudioPlayer] = [:]
+    private var ambient: AVAudioPlayer?
+    private var ambientID = 0
+    private let queue = DispatchQueue(label: "sons")
+    private static let rate = 22050
+
+    private static func wav(_ s: [Float]) -> Data {
+        var d = Data()
+        func u32(_ v: Int) { withUnsafeBytes(of: UInt32(v).littleEndian) { d.append(contentsOf: $0) } }
+        func u16(_ v: Int) { withUnsafeBytes(of: UInt16(v).littleEndian) { d.append(contentsOf: $0) } }
+        d.append(contentsOf: Array("RIFF".utf8)); u32(36 + s.count * 2); d.append(contentsOf: Array("WAVEfmt ".utf8))
+        u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16)
+        d.append(contentsOf: Array("data".utf8)); u32(s.count * 2)
+        for v in s { withUnsafeBytes(of: Int16(max(-1, min(1, v)) * 32000).littleEndian) { d.append(contentsOf: $0) } }
+        return d
+    }
+    private static func make(_ sec: Double, _ f: (Double) -> Double) -> [Float] {
+        (0..<Int(sec * Double(rate))).map { Float(f(Double($0) / Double(rate))) }
+    }
+    private static func effect(_ n: String) -> [Float] {
+        switch n {
+        case "bola": return make(0.07) { sin($0 * 2 * .pi * 1150) * exp(-$0 * 70) * 0.8 }
+        case "mesa": return make(0.08) { sin($0 * 2 * .pi * 620) * exp(-$0 * 60) * 0.7 }
+        case "soco": return make(0.2) { (sin($0 * 2 * .pi * (150 - 400 * $0)) + Double.random(in: -0.5...0.5) * exp(-$0 * 60)) * exp(-$0 * 20) }
+        case "dor": return make(0.35) { (sin($0 * 2 * .pi * 70) + Double.random(in: -0.4...0.4)) * exp(-$0 * 11) }
+        case "sino": return make(1.2) { (sin($0 * 2 * .pi * 880) + 0.6 * sin($0 * 2 * .pi * 1320) + 0.4 * sin($0 * 2 * .pi * 2093)) * exp(-$0 * 4) * 0.4 }
+        case "ponto": return make(0.3) { sin($0 * 2 * .pi * ($0 < 0.12 ? 660 : 990)) * exp(-$0 * 8) * 0.5 }
+        default: // rachando
+            var l = 0.0
+            return make(6.5) { t in
+                l += (Double.random(in: -1...1) - l) * 0.03
+                let crackle = Double.random(in: 0...1) < 0.0012 * t ? Double.random(in: -1...1) : 0
+                return (l * 5 * min(1, t / 3) + sin(t * 2 * .pi * (38 + 5 * t)) * 0.35 * min(1, t / 2) + crackle) * (t > 5.8 ? (6.5 - t) / 0.7 : 1) * 0.7
+            }
+        }
+    }
+    private static func scenery(_ e: Int) -> [Float] {
+        let len = 16.0
+        var l = 0.0, m = 0.0
+        func tau(_ n: Double, _ t: Double) -> Double { sin(t * 2 * .pi * n / len) } // volta certinho no fim
+        var s = make(len) { t -> Double in
+            let w = Double.random(in: -1...1)
+            l += (w - l) * 0.02; m += (w - m) * 0.25
+            switch e {
+            case 2: let a = pow(0.5 + 0.5 * tau(2, t), 2.5), b = pow(0.5 + 0.5 * tau(3, t + 3), 3); return l * 2.6 * (0.25 + a) + m * 0.30 * (0.06 + a * 0.8 + b * 0.4)
+            case 3:
+                var v = m * 0.05 * (0.6 + 0.4 * tau(2, t)) + l * 0.7
+                for (at, f) in [(1.0, 2900.0), (1.3, 3300), (5.2, 2500), (5.4, 2500), (5.6, 2700), (9.7, 3600), (12.4, 3000), (12.65, 3400)] {
+                    let q = t - at
+                    if q > 0 && q < 0.14 { v += sin(q * 2 * .pi * (f + 900 * sin(q * 60))) * sin(q / 0.14 * .pi) * 0.10 }
+                }
+                return v
+            case 4: return l * 2.2 * (0.5 + 0.35 * tau(1, t) + 0.15 * tau(3, t))
+            case 6: return l * 2.4 + sin(t * 2 * .pi * 55) * 0.06 * (1 + tau(2, t))
+            case 7: return l * 1.7 * (0.7 + 0.3 * tau(2, t))
+            case 8: return l * 1.9 + sin(t * 2 * .pi * 60) * 0.05
+            default: return (sin(t * 2 * .pi * 55) + 0.7 * sin(t * 2 * .pi * 82.5) * (0.5 + 0.5 * tau(1, t)) + 0.4 * sin(t * 2 * .pi * 110) * (0.5 + 0.5 * tau(3, t))) * 0.13 + l * 0.4
+            }
+        }
+        // emenda suave entre o fim e o começo
+        let f = Int(0.5 * Double(rate)), n = s.count - f
+        for i in 0..<f { let k = Float(i) / Float(f); s[i] = s[i] * k + s[n + i] * (1 - k) }
+        return Array(s[0..<n])
+    }
+
+    func play(_ n: String) {
+        queue.async {
+            let p = self.players[n] ?? (try? AVAudioPlayer(data: Self.wav(Self.effect(n))))
+            self.players[n] = p
+            p?.currentTime = 0
+            p?.play()
+        }
+    }
+    func ambience(_ e: Int) {
+        queue.async {
+            guard e != self.ambientID else { return }
+            self.ambientID = e
+            self.ambient?.setVolume(0, fadeDuration: 0.8)
+            guard e != 0, let p = try? AVAudioPlayer(data: Self.wav(Self.scenery(e))) else { self.ambient = nil; return }
+            p.numberOfLoops = -1
+            p.volume = 0
+            p.play()
+            p.setVolume(0.8, fadeDuration: 3)
+            self.ambient = p
+        }
+    }
+}
+
+final class PlacesPanel: Panel {
+    init(go: @escaping (Int) -> Void) {
+        super.init(appID: "multiverso", title: "Multiverso", size: CGSize(width: 1040, height: 700), width: 0.62)
+        let w = (content.bounds.width - 60) / 4, h: CGFloat = 214
+        for (i, p) in Place.all.enumerated() {
+            let b = VButton(symbol: p.symbol, size: 62) { go(p.id) }
+            b.accessibilityLabel = p.name
+            b.frame = CGRect(x: 12 + CGFloat(i % 4) * (w + 12), y: 6 + CGFloat(i / 4) * (h + 12), width: w, height: h)
+            b.clipsToBounds = true
+            let g = CAGradientLayer()
+            g.colors = [AppInfo.c(p.top).cgColor, AppInfo.c(p.bottom).cgColor]
+            g.frame = b.bounds
+            b.layer.insertSublayer(g, at: 0)
+            let l = UILabel(frame: CGRect(x: 6, y: h - 54, width: w - 12, height: 40))
+            l.text = p.name; l.textColor = .white; l.textAlignment = .center; l.font = Style.font(24, .semibold)
+            l.adjustsFontSizeToFitWidth = true
+            b.addSubview(l)
+            content.addSubview(b)
+        }
+        let back = VButton(symbol: "house.fill", text: "Voltar para o meu quarto", size: 25) { go(0) }
+        back.frame = CGRect(x: 12, y: 2 * (h + 12) + 8, width: content.bounds.width - 24, height: 70)
+        content.addSubview(back)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+/// Recado que flutua na frente e some sozinho.
+final class HintPanel: Panel {
+    override var isChromeless: Bool { true }
+    init(_ s: String) {
+        super.init(appID: "recado", title: "", size: CGSize(width: 900, height: 150), width: 0.5)
+        let l = UILabel(frame: bounds)
+        l.text = s; l.numberOfLines = 0; l.textAlignment = .center; l.textColor = .white
+        l.font = Style.font(32, .semibold)
+        l.backgroundColor = Style.glass
+        l.layer.cornerRadius = 40
+        l.clipsToBounds = true
+        content.addSubview(l)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+}

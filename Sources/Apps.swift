@@ -20,6 +20,9 @@ struct AppInfo {
         AppInfo(id: "whatsapp", name: "WhatsApp", symbol: "message.fill", color: c(0x20B858), url: "https://web.whatsapp.com", desktop: true),
         AppInfo(id: "instagram", name: "Instagram", symbol: "camera.fill", color: c(0xD6336C), url: "https://www.instagram.com", portrait: true),
         AppInfo(id: "tiktok", name: "TikTok", symbol: "music.quarternote.3", color: c(0x22232B), url: "https://www.tiktok.com", portrait: true),
+        AppInfo(id: "multiverso", name: "Multiverso", symbol: "globe.americas.fill", color: c(0x5B2C9D)),
+        AppInfo(id: "pingpong", name: "Pingue-pongue", symbol: "figure.table.tennis", color: c(0xD9480F)),
+        AppInfo(id: "luta", name: "Luta", symbol: "figure.boxing", color: c(0xB02A37)),
         AppInfo(id: "jogos", name: "Jogos", symbol: "gamecontroller.fill", color: c(0x6C47E0), url: "https://poki.com/br"),
         AppInfo(id: "fotos", name: "Fotos", symbol: "photo.fill", color: c(0xF08A24)),
         AppInfo(id: "web", name: "Navegador", symbol: "globe", color: c(0x2673E8), url: "https://www.google.com.br"),
@@ -38,7 +41,7 @@ final class MenuPanel: Panel {
 
     init(open: @escaping (AppInfo) -> Void, close: @escaping () -> Void) {
         super.init(appID: "menu", title: "", size: CGSize(width: 900, height: 900), width: 0.46)
-        let r: CGFloat = 340, d: CGFloat = 128
+        let r: CGFloat = 356, d: CGFloat = 112
         for (i, a) in AppInfo.all.enumerated() {
             let t = CGFloat(i) / CGFloat(AppInfo.all.count) * 2 * .pi - .pi / 2
             let o = CGPoint(x: 450 + cos(t) * r, y: 430 + sin(t) * r)
@@ -50,7 +53,7 @@ final class MenuPanel: Panel {
             b.layer.shadowOffset = CGSize(width: 0, height: 8)
             content.addSubview(b)
             b.round = true
-            let l = text(a.name, 24, .semibold, CGRect(x: o.x - 90, y: o.y + d / 2 + 2, width: 180, height: 32))
+            let l = text(a.name, 21, .semibold, CGRect(x: o.x - 90, y: o.y + d / 2 + 1, width: 180, height: 28))
             content.addSubview(l)
         }
         time.frame = CGRect(x: 250, y: 330, width: 400, height: 110)

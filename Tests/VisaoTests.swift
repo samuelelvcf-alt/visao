@@ -42,4 +42,57 @@ final class VisaoTests: XCTestCase {
     func testParadoNaoClica() { XCTAssertEqual(run { _ in 0.2 }, 0) }
     func testDeslizarNaoClica() { XCTAssertEqual(run({ t in 0.2 - Float(t) * 0.05 }, side: { Float($0) * 0.4 }), 0) }
     func testSemApontarNaoClica() { XCTAssertEqual(run({ t in t > 1 ? 0.12 : 0.2 }, pointing: { _ in false }), 0) }
+
+    func testDesenhoCompila() { XCTAssertNotNil(CameraRenderer()) }
+
+    func testRaquetePerfeitaMantemABola() {
+        var g = PongGame(), hits = 0, lost = 0
+        for i in 0..<(60 * 60) {
+            let t = Double(i) / 60
+            g.update(dt: 1 / 60, eye: .zero, hands: [GameHand(position: SIMD3(g.ball.x, g.ball.y, -0.46), time: t, open: false)])
+            hits += g.events.filter { $0 == "bola" }.count
+            lost = g.foe
+            g.events = []
+        }
+        XCTAssertGreaterThan(hits, 20); XCTAssertEqual(lost, 0); XCTAssertGreaterThan(g.me, 0)
+    }
+    func testSemRaquetePerdePonto() {
+        var g = PongGame()
+        for _ in 0..<600 { g.update(dt: 1 / 60, eye: .zero, hands: []) }
+        XCTAssertGreaterThan(g.foe, 0); XCTAssertEqual(g.me, 0)
+    }
+    func testSocoTiraVidaEMaoParadaNao() {
+        var g = BoxGame(), still = BoxGame()
+        for i in 0..<120 {
+            let t = Double(i) / 60, k = Float(i % 30) / 30
+            let z: Float = k < 0.4 ? -0.30 - k * 0.7 : -0.58 + (k - 0.4) * 0.46
+            g.update(dt: 1 / 60, eye: .zero, hands: [GameHand(position: SIMD3(0, 0, z), time: t, open: false)])
+            still.update(dt: 1 / 60, eye: .zero, hands: [GameHand(position: SIMD3(0, 0, -0.4), time: t, open: false)])
+        }
+        XCTAssertLessThan(g.foe, 100); XCTAssertEqual(still.foe, 100)
+    }
+    func testDesviarEvitaOSoco() {
+        var hit = BoxGame(), dodge = BoxGame()
+        for i in 0..<(60 * 12) {
+            let t = Float(i) / 60
+            hit.update(dt: 1 / 60, eye: .zero, hands: [])
+            dodge.update(dt: 1 / 60, eye: SIMD3(0.35 * sin(t * 7), 0, 0), hands: [])
+        }
+        XCTAssertLessThan(hit.me, 100); XCTAssertGreaterThan(dodge.me, hit.me)
+    }
+    func testBuracoNegroRachaEChegaNoEspaco() {
+        var w = WorldState()
+        w.go(to: 1, frame: LocalFrame())
+        for _ in 0..<120 { w.update(dt: 1 / 60, palm: nil) }
+        XCTAssertEqual(w.phase, .waitingHand)
+        for _ in 0..<200 { w.update(dt: 1 / 60, palm: SIMD3(0, 0, -0.5)) }
+        XCTAssertEqual(w.phase, .cracking)
+        for _ in 0..<420 { w.update(dt: 1 / 60, palm: nil) }
+        XCTAssertEqual(w.phase, .still); XCTAssertEqual(w.mix, 1); XCTAssertTrue(w.isImmersed)
+    }
+    func testCantoVaiEVolta() {
+        let f = LocalFrame(origin: SIMD3(1, 2, 3), yaw: 0.7), p = SIMD3<Float>(0.3, -0.2, -1)
+        XCTAssertEqual(simd_length(f.local(f.world(p)) - p), 0, accuracy: 1e-5)
+        XCTAssertEqual(f.localDir(SIMD3(-sin(0.7), 0, -cos(0.7))).z, -1, accuracy: 1e-5)
+    }
 }
