@@ -148,4 +148,45 @@ final class VisaoTests: XCTestCase {
         for i in 0..<30 { n += o.pick([hand(Float(i) * 0.05, 0.45)], time: Double(i) / 30, reach: 0.75, limit: 1).count }
         XCTAssertEqual(n, 28)
     }
+
+    private func inWindow(_ v: UIView) -> UIWindow {
+        let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 1100, height: 800))
+        w.addSubview(v)
+        v.layer.position = CGPoint(x: 550, y: 400)
+        w.isHidden = false
+        return w
+    }
+    private func js(_ w: WebPanel, _ code: String) -> Any? {
+        let e = expectation(description: "js")
+        var out: Any?
+        w.web.evaluateJavaScript(code) { r, _ in out = r; e.fulfill() }
+        wait(for: [e], timeout: 20)
+        return out
+    }
+    func testClicarNoCampoAbreSoOTecladoFlutuanteEDigita() {
+        let w = WebPanel(app: AppInfo.all[0], url: URL(string: "about:blank")!)
+        let win = inWindow(w)
+        w.web.loadHTMLString("<meta name=viewport content='width=device-width'><body style='margin:0'><input id=a style='position:absolute;left:100px;top:100px;width:300px;height:60px'><button id=b style='position:absolute;left:100px;top:300px;width:200px;height:60px' onclick='this.textContent=9'>x</button>", baseURL: nil)
+        for _ in 0..<40 where js(w, "document.getElementById('b') ? 1 : 0") as? Int != 1 { RunLoop.main.run(until: Date() + 0.5) }
+        let asked = expectation(description: "teclado")
+        asked.assertForOverFulfill = false
+        w.onNeedsKeyboard = { _ in asked.fulfill() }
+        w.click(at: w.convert(CGPoint(x: 200, y: 130), from: w.web))
+        wait(for: [asked], timeout: 20)
+        XCTAssertEqual(js(w, "document.getElementById('a').getAttribute('inputmode')") as? String, "none")
+        w.type("oi"); w.type("!"); w.backspace()
+        XCTAssertEqual(js(w, "document.getElementById('a').value") as? String, "oi")
+        w.click(at: w.convert(CGPoint(x: 200, y: 330), from: w.web))
+        XCTAssertEqual(js(w, "document.getElementById('b').textContent") as? String, "9")
+        win.isHidden = true
+    }
+    func testYouTubeCarrega() throws {
+        let w = WebPanel(app: AppInfo.all[0], url: URL(string: "https://m.youtube.com")!)
+        let win = inWindow(w)
+        var n = 0
+        for _ in 0..<60 where n < 40 { RunLoop.main.run(until: Date() + 1); n = js(w, "document.querySelectorAll('body *').length") as? Int ?? 0 }
+        print("ERRO? YouTube: \(n) elementos, título \(js(w, "document.title") ?? "-")")
+        XCTAssertGreaterThan(n, 40)
+        win.isHidden = true
+    }
 }

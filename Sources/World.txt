@@ -225,13 +225,13 @@ vec3 envForest(vec3 ro, vec3 rd, float t){
   vec3 fog = mix(vec3(0.44, 0.58, 0.42), vec3(1.0, 0.92, 0.62), sat(sun * 1.2 + 0.25 * sat(rd.y)));
   vec3 c = fog; float hit = 60.0;
   float k = 0.4;
-  if (rd.y < 0.12) for (int i = 0; i < 60; i++) { vec3 p = ro + rd * k; float d = p.y - forH(p.xz); if (d < 0.004 * k) {
+  if (rd.y < 0.12) for (int i = 0; i < 70; i++) { vec3 p = ro + rd * k; float d = p.y - forH(p.xz); if (d < 0.004 * k || (i == 69 && rd.y < 0.0)) {
       hit = k; float e = 0.06; vec3 n = normalize(vec3(forH(p.xz) - forH(p.xz + vec2(e, 0.0)), e, forH(p.xz) - forH(p.xz + vec2(0.0, e))));
       float g = fb2(p.xz * 3.0); vec3 a = mix(vec3(0.16, 0.24, 0.06), vec3(0.34, 0.26, 0.13), smoothstep(0.42, 0.62, g)); a = mix(a, vec3(0.20, 0.42, 0.08), smoothstep(0.5, 0.7, ns2(p.xz * 0.6)));
       float path = smoothstep(0.75, 0.3, abs(p.x + 0.8 * sin(p.z * 0.35))); a = mix(a, vec3(0.42, 0.32, 0.2) * (0.8 + 0.4 * g), path);
       a *= 0.75 + 0.5 * h21(floor(p.xz * 45.0)); float dap = smoothstep(0.42, 0.66, fb2l(p.xz * 0.9 + vec2(t * 0.05, 0.0)));
       c = a * (0.42 + 1.7 * dap * sat(dot(n, L))) ; break; }
-    k += max(d * 0.6, 0.01 * k); if (k > 55.0) break; }
+    k += max(d * 0.6, 0.012 * k); if (k > 55.0) break; }
   // troncos: percorre a grade de árvores
   vec2 o = ro.xz; vec2 d = rd.xz; float dl = max(length(d), 1e-3); vec2 dn = d / dl; float G = 2.6; float u = 0.0; vec4 leaf = vec4(0.0);
   for (int i = 0; i < 30; i++) {
@@ -269,8 +269,8 @@ float ridge(vec2 p){ float a = 0.5; float s = 0.0; for (int i = 0; i < 5; i++) {
 float crater(vec2 p, float s){ vec2 i = floor(p / s); float h = 0.0; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 g = i + vec2(float(x), float(y)); vec2 r = h22(g + vec2(s * 3.0)); float R = s * (0.12 + 0.30 * r.x * r.y); float d = length(p - (g + vec2(0.25) + 0.5 * r) * s) / R; h += R * (0.24 * smoothstep(1.0, 0.75, d) * (d * d - 1.0) + 0.13 * exp(-16.0 * (d - 1.0) * (d - 1.0))); } return h; }
 float ter(vec2 p, float e){
   float r = length(p);
-  if (e < 4.5) return ridge(p * 0.022 + vec2(3.7, 1.2)) * 30.0 * smoothstep(12.0, 75.0, r) - 1.0 * smoothstep(12.0, 30.0, r) + 0.25 * fb2l(p * 0.35);
-  if (e < 5.5) return crater(p, 9.0) + crater(p + vec2(4.0), 2.6) + 0.35 * fb2l(p * 0.3) + 5.5 * smoothstep(40.0, 120.0, r) * ridge(p * 0.018);
+  if (e < 4.5) return ridge(p * 0.022 + vec2(3.7, 1.2)) * 30.0 * smoothstep(12.0, 75.0, r) - 1.0 * smoothstep(12.0, 30.0, r) + 9.0 * smoothstep(55.0, 190.0, r) + 0.25 * fb2l(p * 0.35);
+  if (e < 5.5) return crater(p, 9.0) * smoothstep(75.0, 25.0, r) + (r < 28.0 ? crater(p + vec2(4.0), 2.6) * smoothstep(28.0, 10.0, r) : 0.0) + 0.35 * fb2l(p * 0.3) + smoothstep(40.0, 120.0, r) * (5.5 * ridge(p * 0.018) + 2.5);
   return 0.5 * (fb2l(p * 0.35) - 0.4) + 0.03 * sin(p.x * 9.0 + 3.0 * ns2(p)) + 3.5 * smoothstep(9.0, 30.0, r) * ridge(p * 0.07 + vec2(2.0));
 }
 vec3 aurora(vec3 d, float t){
@@ -293,10 +293,11 @@ vec3 envTerrain(vec3 ro, vec3 rd, float t, float e){
   else { sky = mix(vec3(0.01, 0.10, 0.22), vec3(0.10, 0.52, 0.66), sat(rd.y * 0.8 + 0.42)); float r = ns2(vec2(atan2_(rd.x, rd.z) * 9.0, t * 0.15)); sky += vec3(0.35, 0.65, 0.65) * pow(sat(rd.y), 1.5) * (0.35 + 0.8 * r);
     if (rd.y > 0.15) { vec2 q = rd.xz / rd.y * 3.0; sky += vec3(0.5, 0.75, 0.7) * pow(1.0 - abs(2.0 * ns2(q * 1.5 + vec2(t * 0.4)) - 1.0), 8.0) * smoothstep(0.15, 0.8, rd.y); } }
   vec3 c = sky; float hit = 1e4; float k = 0.4; bool ok = false; float mx = snow ? 210.0 : (moon ? 190.0 : 42.0); float top = snow ? 27.0 : (moon ? 8.0 : 5.0);
-  for (int i = 0; i < 100; i++) { vec3 p = ro + rd * k; if (k > mx || (p.y > top && rd.y > 0.0)) break; float d = p.y - ter(p.xz, e); if (d < 0.0025 * k) { ok = true; break; } k += max(d * 0.42, 0.004 * k); }
-  if (ok) { hit = k; vec3 p = ro + rd * k; float h0 = ter(p.xz, e); float ep = max(0.025, k * 0.004); vec3 n = normalize(vec3(h0 - ter(p.xz + vec2(ep, 0.0), e), ep, h0 - ter(p.xz + vec2(0.0, ep), e))); float df = sat(dot(n, L));
+  bool out_ = false; for (int i = 0; i < 110; i++) { vec3 p = ro + rd * k; if (k > mx || (p.y > top && rd.y > 0.0)) { out_ = true; break; } float d = p.y - ter(p.xz, e); if (d < 0.0025 * k) { ok = true; break; } k += max(d * 0.42, 0.006 * k); }
+  if (!ok && (!out_ || rd.y < -0.01)) { ok = true; k = min(k, mx); }
+  if (ok) { hit = k; vec3 p = ro + rd * k; float h0 = ter(p.xz, e); float ep = max(0.025, k * (moon ? 0.012 : 0.005)); vec3 n = normalize(vec3(h0 - ter(p.xz + vec2(ep, 0.0), e), ep, h0 - ter(p.xz + vec2(0.0, ep), e))); float df = sat(dot(n, L));
     if (snow) { float rock = smoothstep(0.62, 0.48, n.y + 0.12 * (ns2(p.xz * 0.8) - 0.5)) * smoothstep(15.0, 40.0, k); vec3 a = mix(vec3(0.72, 0.80, 0.92), vec3(0.10, 0.11, 0.14), rock);
-        c = a * (vec3(0.10, 0.15, 0.27) + vec3(0.40, 0.50, 0.68) * df + vec3(0.03, 0.26, 0.15) * sat(n.y) * 0.55); c += vec3(0.8, 0.9, 1.0) * step(0.9965, h21(floor(p.xz * 60.0))) * smoothstep(9.0, 2.0, k) * 0.7; c = mix(c, vec3(0.035, 0.07, 0.15), 1.0 - exp(-k * 0.009)); }
+        c = a * (vec3(0.10, 0.15, 0.27) + vec3(0.40, 0.50, 0.68) * df + vec3(0.03, 0.26, 0.15) * sat(n.y) * 0.55); c += vec3(0.8, 0.9, 1.0) * step(0.9965, h21(floor(p.xz * 60.0))) * smoothstep(9.0, 2.0, k) * 0.7; c = mix(c, vec3(0.085, 0.15, 0.27), 1.0 - exp(-k * 0.009)); }
     else if (moon) { float sh = 1.0; float q = 0.15; for (int i = 0; i < 14; i++) { vec3 s = p + L * q; float d = s.y - ter(s.xz, e); sh = min(sh, sat(d * 9.0 / q + 0.2)); q += max(0.12, d); if (q > 14.0) break; }
         float a = 0.42 + 0.16 * fb2(p.xz * 1.3) + 0.08 * (h21(floor(p.xz * 70.0)) - 0.5) * smoothstep(12.0, 2.0, k); c = vec3(0.98, 0.96, 0.92) * a * (df * sh * 1.65 + 0.018); }
     else { float ca = pow(1.0 - abs(2.0 * ns2(p.xz * 1.6 + vec2(t * 0.25, 0.6 * ns2(p.xz + vec2(t * 0.3)))) - 1.0), 5.0); float co = smoothstep(0.55, 0.75, ns2(p.xz * 0.9 + vec2(11.0)));
@@ -331,7 +332,7 @@ vec3 envCity(vec3 ro, vec3 rd, float t){
       if (kk > 0.0) { vec3 q = ro + rd * kk; hit = kk; float se = h21(id + vec2(31.0)); vec3 neon = se < 0.33 ? vec3(0.05, 0.85, 1.0) : (se < 0.66 ? vec3(1.0, 0.12, 0.62) : vec3(1.0, 0.55, 0.10));
         if (roof) { c = vec3(0.045, 0.05, 0.075); vec2 l = q.xz + vec2(8.5) - cc; if (home) { float e = max(abs(l.x) / w.x, abs(l.y) / w.y); c = vec3(0.10, 0.105, 0.135) * (0.75 + 0.5 * ns2(l * 3.0)); vec2 gr = abs(fract(l * 0.8) - vec2(0.5)); c *= 0.8 + 0.3 * smoothstep(0.49, 0.46, max(gr.x, gr.y)); c += vec3(0.05, 0.85, 1.0) * smoothstep(0.02, 0.0, abs(e - 0.95)) * 1.4 + vec3(0.02, 0.2, 0.3) * smoothstep(0.7, 1.0, e); } }
         else { float u = lo.x > lo.y ? q.z : q.x; vec2 wn = vec2(u * 0.85, q.y * 0.42); vec2 wi = floor(wn); vec2 wf = wn - wi; float on = step(0.52, h21(wi + id * 7.0)); float win = smoothstep(0.12, 0.17, wf.x) * smoothstep(0.88, 0.83, wf.x) * smoothstep(0.22, 0.27, wf.y) * smoothstep(0.80, 0.75, wf.y);
-          vec3 wc = mix(vec3(1.0, 0.72, 0.38), vec3(0.55, 0.78, 1.0), step(0.7, h21(wi + vec2(3.0)))); c = vec3(0.022, 0.026, 0.045) + mix(vec3(0.03, 0.04, 0.07), wc * (0.35 + 0.75 * h21(wi + vec2(8.0))), on) * win;
+          vec3 wc = mix(vec3(1.0, 0.72, 0.38), vec3(0.55, 0.78, 1.0), step(0.7, h21(wi + vec2(3.0)))); c = vec3(0.022, 0.026, 0.045) + mix(vec3(0.03, 0.04, 0.07), wc * (0.35 + 0.75 * h21(wi + vec2(8.0))), on) * win; c = mix(c, vec3(0.13, 0.11, 0.12), smoothstep(45.0, 150.0, kk));
           float led = smoothstep(0.35, 0.0, abs(q.y - H + 0.5)); c += neon * led * 1.5; float si = step(0.55, h21(id + vec2(14.0))); vec2 sg = vec2((u - (lo.x > lo.y ? cc.y : cc.x) + 8.5) / 2.0, (q.y - H * 0.62) / 6.0); if (si > 0.5 && abs(sg.x) < 1.0 && abs(sg.y) < 1.0) { float ln = step(0.35, ns2(vec2(sg.x * 3.0 + se * 9.0, floor(sg.y * 7.0) * 3.1 + floor(t * 0.6)))) * step(0.25, fract(sg.y * 7.0)); c = neon * (0.18 + ln * 1.2); } }
         c = mix(c, vec3(0.30, 0.09, 0.30), 1.0 - exp(-kk * 0.0062)); break; } }
     vec2 nx = ((id + step(vec2(0.0), rd.xz)) * G - o) * iv; k = max(min(nx.x, nx.y), k) + 0.01; if (k > 420.0) break; }
