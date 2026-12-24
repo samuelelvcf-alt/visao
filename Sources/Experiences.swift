@@ -64,7 +64,7 @@ struct Experience {
 }
 
 private func rnd(_ a: Float, _ b: Float) -> Float { Float.random(in: a...b) }
-private func smooth(_ x: Float) -> Float { let k = max(0, min(1, x)); return k * k * (3 - 2 * k) }
+func smooth(_ x: Float) -> Float { let k = max(0, min(1, x)); return k * k * (3 - 2 * k) }
 /// Distância entre um ponto e a reta do olho.
 private func gap(_ p: SIMD3<Float>, _ o: SIMD3<Float>, _ d: SIMD3<Float>) -> Float { let v = p - o, k = simd_dot(v, d); return k < 0 ? 99 : simd_length(v - d * k) }
 
