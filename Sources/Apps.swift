@@ -28,59 +28,13 @@ struct AppInfo {
         AppInfo(id: "web", name: "Navegador", symbol: "globe", color: c(0x2673E8), url: "https://www.google.com.br"),
         AppInfo(id: "bolsa", name: "Bolsa", symbol: "chart.xyaxis.line", color: c(0x0E7F63), url: "https://br.tradingview.com/chart/?symbol=BMFBOVESPA%3AIBOV"),
         AppInfo(id: "mapa", name: "Mapa", symbol: "map.fill", color: c(0x3E9C46), url: "https://www.google.com/maps/@-21.5514,-45.4303,14z"),
+        AppInfo(id: "sono", name: "Sono", symbol: "bed.double.fill", color: c(0x3B4A8C)),
+        AppInfo(id: "respirar", name: "Respirar", symbol: "wind", color: c(0x2AA79B)),
+        AppInfo(id: "email", name: "E-mail", symbol: "envelope.fill", color: c(0x2F6FDE), url: "https://mail.google.com"),
+        AppInfo(id: "agenda", name: "Agenda", symbol: "calendar", color: c(0xC2413A), url: "https://calendar.google.com"),
         AppInfo(id: "relogio", name: "Relógio", symbol: "clock.fill", color: c(0x3A3D4A)),
         AppInfo(id: "ajustes", name: "Ajustes", symbol: "gearshape.fill", color: c(0x6B7280))
     ]
-}
-
-/// Menu em roda, igual ao do vídeo de referência.
-final class MenuPanel: Panel {
-    override var isChromeless: Bool { true }
-    private let time = UILabel(), name = UILabel()
-    private var timer: Timer?
-
-    init(open: @escaping (AppInfo) -> Void, close: @escaping () -> Void) {
-        super.init(appID: "menu", title: "", size: CGSize(width: 900, height: 900), width: 0.46)
-        let r: CGFloat = 356, d: CGFloat = 112
-        for (i, a) in AppInfo.all.enumerated() {
-            let t = CGFloat(i) / CGFloat(AppInfo.all.count) * 2 * .pi - .pi / 2
-            let o = CGPoint(x: 450 + cos(t) * r, y: 430 + sin(t) * r)
-            let b = VButton(symbol: a.symbol, size: 50, base: a.color) { open(a) }
-            b.accessibilityLabel = a.name
-            b.frame = CGRect(x: o.x - d / 2, y: o.y - d / 2, width: d, height: d)
-            b.layer.shadowOpacity = 0.4
-            b.layer.shadowRadius = 14
-            b.layer.shadowOffset = CGSize(width: 0, height: 8)
-            content.addSubview(b)
-            b.round = true
-            let l = text(a.name, 21, .semibold, CGRect(x: o.x - 90, y: o.y + d / 2 + 1, width: 180, height: 28))
-            content.addSubview(l)
-        }
-        time.frame = CGRect(x: 250, y: 330, width: 400, height: 110)
-        time.font = .monospacedDigitSystemFont(ofSize: 92, weight: .light)
-        name.frame = CGRect(x: 250, y: 432, width: 400, height: 36)
-        name.font = Style.font(25)
-        for l in [time, name] { l.textColor = .white; l.textAlignment = .center; shade(l); content.addSubview(l) }
-        let x = VButton(symbol: "xmark", size: 26, action: close)
-        x.base = Style.glass
-        x.frame = CGRect(x: 415, y: 490, width: 70, height: 70)
-        content.addSubview(x)
-        tick()
-        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.tick() }
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    private func shade(_ l: UILabel) {
-        l.layer.shadowOpacity = 0.7; l.layer.shadowRadius = 5; l.layer.shadowOffset = .zero
-    }
-    private func text(_ s: String, _ z: CGFloat, _ w: UIFont.Weight, _ f: CGRect) -> UILabel {
-        let l = UILabel(frame: f)
-        l.text = s; l.font = Style.font(z, w); l.textColor = .white; l.textAlignment = .center
-        shade(l)
-        return l
-    }
-    private func tick() { (time.text, name.text) = Clock.now() }
-    override func willClose() { timer?.invalidate() }
 }
 
 enum Clock {
@@ -250,8 +204,9 @@ final class Settings {
     func get(_ k: String) -> Float { d.object(forKey: k) as? Float ?? items.first { $0.key == k }?.base ?? 0 }
     func bump(_ i: Item, _ dir: Float) { d.set(min(i.range.upperBound, max(i.range.lowerBound, get(i.key) + dir * i.step)), forKey: i.key) }
     func reset() { items.forEach { d.removeObject(forKey: $0.key) } }
-    /// Gasta menos bateria: menos quadros na mão, imagem um pouco menos nítida e menos procura de mão.
-    var economy: Bool { get { d.object(forKey: "economy") as? Bool ?? true } set { d.set(newValue, forKey: "economy") } }
+    /// Bateria: 0 = imagem no máximo, 1 = economia, 2 = economia máxima (recorta a mão sem a rede neural da Apple).
+    var saver: Int { get { d.object(forKey: "saver") as? Int ?? 2 } set { d.set(newValue, forKey: "saver") } }
+    var economy: Bool { saver > 0 }
     var skeleton: Bool { get { d.object(forKey: "skeleton") as? Bool ?? true } set { d.set(newValue, forKey: "skeleton") } }
 }
 
@@ -279,7 +234,7 @@ final class SettingsPanel: Panel {
                   VButton(text: "Desenho da mão", size: 23) { s.skeleton.toggle() },
                   VButton(text: "Voltar ao padrão", size: 23) { [weak self] in s.reset(); self?.refresh() }]
         for (i, b) in bs.enumerated() { b.frame = CGRect(x: 12 + CGFloat(i) * (bw + 12), y: y, width: bw, height: 72); content.addSubview(b) }
-        let e = VButton(symbol: "battery.75percent", text: "", size: 23) { [weak self] in s.economy.toggle(); self?.refresh(); economyChanged() }
+        let e = VButton(symbol: "battery.75percent", text: "", size: 23) { [weak self] in s.saver = (s.saver + 1) % 3; self?.refresh(); economyChanged() }
         e.frame = CGRect(x: 12, y: y + 84, width: w - 24, height: 72)
         content.addSubview(e)
         saver = e
@@ -289,6 +244,6 @@ final class SettingsPanel: Panel {
     private func refresh() {
         let s = Settings.shared
         for (l, i) in zip(values, s.items) { l.text = i.show(s.get(i.key)) }
-        saver?.label.text = s.economy ? "Economia de bateria: ligada" : "Economia de bateria: desligada"
+        saver?.label.text = ["Economia de bateria: desligada", "Economia de bateria: ligada", "Economia de bateria: máxima"][max(0, min(2, s.saver))]
     }
 }

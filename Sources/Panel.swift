@@ -1,7 +1,7 @@
 import UIKit
 
 enum Style {
-    static let glass = UIColor(red: 0.085, green: 0.095, blue: 0.12, alpha: 0.86)
+    static let glass = UIColor(red: 0.20, green: 0.21, blue: 0.24, alpha: 0.74)
     static let chip = UIColor(white: 1, alpha: 0.13)
     static let chipHot = UIColor(white: 1, alpha: 0.30)
     static let accent = UIColor(red: 0.27, green: 0.78, blue: 0.95, alpha: 1)
@@ -50,6 +50,8 @@ final class VButton: UIControl {
         backgroundColor = hot ? (base == Style.chip ? Style.chipHot : base) : base
         layer.borderWidth = hot ? 3 : 0
         layer.borderColor = UIColor.white.cgColor
+        // os redondos crescem um pouquinho quando você aponta
+        if round { transform = hot ? CGAffineTransform(scaleX: 1.1, y: 1.1) : .identity }
     }
 
     override func layoutSubviews() {
@@ -78,6 +80,9 @@ class Panel: UIView {
     private let gripBar = UIView()
     var onClose: (() -> Void)?
     var isChromeless: Bool { false }
+    /// Sem moldura, mas aceita pinça no meio (tela inicial, botão de girar).
+    var takesDrag: Bool { false }
+    let born = CACurrentMediaTime()
     var gripHot = false { didSet { gripBar.backgroundColor = gripHot ? .white : UIColor(white: 1, alpha: 0.55) } }
 
     init(appID: String, title: String, size: CGSize, width meters: Float, tools: Int = 0) {
@@ -100,10 +105,10 @@ class Panel: UIView {
         }
         glass.frame = CGRect(x: 0, y: 0, width: size.width, height: size.height - Self.grip)
         glass.backgroundColor = Style.glass
-        glass.layer.cornerRadius = 36
+        glass.layer.cornerRadius = 46
         glass.layer.cornerCurve = .continuous
         glass.layer.borderWidth = 1.5
-        glass.layer.borderColor = UIColor(white: 1, alpha: 0.22).cgColor
+        glass.layer.borderColor = UIColor(white: 1, alpha: 0.34).cgColor
         glass.layer.allowsEdgeAntialiasing = true
         content.frame = CGRect(x: 14, y: Self.top, width: size.width - 28, height: glass.bounds.height - Self.top - 14)
 
@@ -116,7 +121,12 @@ class Panel: UIView {
         let close = VButton(symbol: "xmark", size: 20) { [weak self] in self?.onClose?() }
         let bigger = VButton(symbol: "plus", size: 20) { [weak self] in self?.resize(1.2) }
         let smaller = VButton(symbol: "minus", size: 20) { [weak self] in self?.resize(1 / 1.2) }
-        for b in [close, bigger, smaller] {
+        // fechar fica embaixo, do lado da barra
+        close.round = true
+        close.base = Style.glass
+        close.frame = CGRect(x: size.width / 2 - 196, y: size.height - 50, width: 48, height: 48)
+        addSubview(close)
+        for b in [bigger, smaller] {
             x -= 60
             b.frame = CGRect(x: x + 4, y: 10, width: 52, height: 52)
             addSubview(b)
@@ -171,6 +181,7 @@ class Panel: UIView {
     /// Clique num lugar que não é botão.
     func click(at p: CGPoint) {}
     func scroll(by dy: CGFloat, at p: CGPoint) {}
+    func dragged(from a: CGPoint, to b: CGPoint, start: CGPoint) { scroll(by: b.y - a.y, at: start) }
     func swipe(_ dx: CGFloat) {}
     func willClose() {}
 }

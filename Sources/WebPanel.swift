@@ -5,6 +5,10 @@ import WebKit
 final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     let web: WKWebView
     var onNeedsKeyboard: ((WebPanel) -> Void)?
+    /// Cinema, ou ajuda para entrar no WhatsApp.
+    var onExtra: ((WebPanel) -> Void)?
+    var onLoggedOut: ((WebPanel) -> Void)?
+    private var asked = false
 
     static let desktopUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15"
 
@@ -17,7 +21,7 @@ final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate, WKScriptMessage
         c.userContentController.addUserScript(WKUserScript(source: Self.noKeyboardJS, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         web = WKWebView(frame: .zero, configuration: c)
         let size = app.portrait ? CGSize(width: 520, height: 900) : CGSize(width: 1040, height: 760)
-        super.init(appID: app.id, title: app.name, size: size, width: app.portrait ? 0.34 : 0.62, tools: 3)
+        super.init(appID: app.id, title: app.name, size: size, width: app.portrait ? 0.34 : 0.62, tools: app.portrait ? 3 : 4)
         web.frame = content.bounds
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         web.navigationDelegate = self
@@ -31,11 +35,34 @@ final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate, WKScriptMessage
         addTool("keyboard", slot: 0) { [weak self] in guard let self else { return }; self.onNeedsKeyboard?(self) }
         addTool("arrow.clockwise", slot: 1) { [weak self] in self?.web.reload() }
         addTool("chevron.left", slot: 2) { [weak self] in self?.web.goBack() }
+        if !app.portrait { addTool(app.id == "whatsapp" ? "link" : "tv.fill", slot: 3) { [weak self] in guard let self else { return }; self.onExtra?(self) } }
         c.userContentController.add(WeakHandler(self), name: "teclado")
         SystemKeyboard.block(in: web)
         web.load(URLRequest(url: url))
     }
-    func webView(_ w: WKWebView, didFinish n: WKNavigation!) { SystemKeyboard.block(in: w) }
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
+        SystemKeyboard.block(in: w)
+        guard appID == "whatsapp", !asked else { return }
+        for t in [5.0, 12, 25] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in self?.checkLogin() } }
+    }
+    private static let byNumberJS = """
+    (function(go){ const l = [...document.querySelectorAll('button,[role=button],a,span,div')].filter(e => e.textContent.length < 70 && /n[úu]mero de (telefone|celular)|phone number/i.test(e.textContent));
+      if (!l.length) return false; if (go) { const e = l[l.length - 1]; (e.closest('button,[role=button],a') || e).click(); } return true; })
+    """
+    private func checkLogin() {
+        guard !asked else { return }
+        web.evaluateJavaScript(Self.byNumberJS + "(false)") { [weak self] r, _ in
+            if let self, r as? Bool == true, !self.asked { self.asked = true; self.onLoggedOut?(self) }
+        }
+    }
+    func enterByNumber(_ done: @escaping (Bool) -> Void) { web.evaluateJavaScript(Self.byNumberJS + "(true)") { r, _ in done(r as? Bool == true) } }
+    /// Código de 8 letras que o WhatsApp mostra, sem traço.
+    func linkCode(_ done: @escaping (String?) -> Void) {
+        web.evaluateJavaScript("""
+        (function(){ const e = document.querySelector('[data-link-code]'); if (e) return e.getAttribute('data-link-code').replace(/[^A-Za-z0-9]/g, '');
+          const m = document.body.innerText.replace(/[ \\n\\t]+/g, ' ').match(/(?:^| )((?:[A-Z0-9] ?){4}-? ?(?:[A-Z0-9] ?){3}[A-Z0-9])(?= |$)/); return m ? m[1].replace(/[^A-Z0-9]/g, '') : null; })()
+        """) { r, _ in done((r as? String).flatMap { $0.count == 8 ? $0 : nil }) }
+    }
 
     /// O site avisou que um campo de texto foi aberto.
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { onNeedsKeyboard?(self) }
@@ -58,7 +85,7 @@ final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate, WKScriptMessage
 
     private func addTool(_ symbol: String, slot: Int, _ a: @escaping () -> Void) {
         let b = VButton(symbol: symbol, size: 20, action: a)
-        b.frame = CGRect(x: bounds.width - 16 - 60 * CGFloat(4 + slot) + 4, y: 10, width: 52, height: 52)
+        b.frame = CGRect(x: bounds.width - 16 - 60 * CGFloat(3 + slot) + 4, y: 10, width: 52, height: 52)
         addSubview(b)
     }
 

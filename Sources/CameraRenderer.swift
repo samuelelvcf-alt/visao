@@ -14,6 +14,7 @@ final class CameraRenderer {
     private let queue: MTLCommandQueue
     private let background: MTLRenderPipelineState
     private let cutout: MTLRenderPipelineState
+    private let bones: MTLRenderPipelineState
     private let world: MTLRenderPipelineState
     private let demo: (y: MTLTexture, c: MTLTexture)?
     /// Nitidez dos mundos: baixa sozinha se a placa de vídeo não der conta.
@@ -61,9 +62,9 @@ final class CameraRenderer {
         return saturate(float3(Y + 1.402 * C.y, Y - 0.3441 * C.x - 0.7141 * C.y, Y + 1.772 * C.x));
     }
     static bool outside(float2 uv) { return any(uv < 0) || any(uv > 1); }
-    fragment float4 bg(V in [[stage_in]], texture2d<float> y [[texture(0)]], texture2d<float> c [[texture(1)]]) {
+    fragment float4 bg(V in [[stage_in]], texture2d<float> y [[texture(0)]], texture2d<float> c [[texture(1)]], constant float& dim [[buffer(1)]]) {
         if (outside(in.uv)) return float4(0, 0, 0, 1);
-        return float4(rgb(y, c, in.uv), 1);
+        return float4(rgb(y, c, in.uv) * dim, 1);
     }
     fragment float4 hand(V in [[stage_in]], texture2d<float> y [[texture(0)]], texture2d<float> c [[texture(1)]],
                          texture2d<float> a [[texture(2)]], texture2d<float> z [[texture(3)]], constant float4* H [[buffer(1)]]) {
@@ -83,6 +84,22 @@ final class CameraRenderer {
             near = max(near, q.y * (1 - smoothstep(abs(q.w), abs(q.w) + 0.2, d)) * (1 - smoothstep(q.x * 0.85, q.x * 1.15, length(pa - ba * h))));
         }
         k *= near;
+        return float4(rgb(y, c, in.uv) * k, k);
+    }
+    // recorte pelos ossos da mão: bem mais barato que o recorte da Apple
+    fragment float4 bones(V in [[stage_in]], texture2d<float> y [[texture(0)]], texture2d<float> c [[texture(1)]], constant float4* B [[buffer(1)]]) {
+        if (outside(in.uv)) return float4(0);
+        float k = 0; float2 s = float2(B[0].z, 1); int at = 1;
+        for (int h = 0; h < 2; h++) {
+            float4 box = B[at]; int n = int(B[at + 1].x); float force = B[at + 1].y; at += 2;
+            if (all(in.uv > box.xy) && all(in.uv < box.zw)) for (int i = 0; i < n; i++) {
+                float4 q = B[at + i * 2]; float r = B[at + i * 2 + 1].x;
+                float2 pa = (in.uv - q.xy) * s, ba = (q.zw - q.xy) * s;
+                float d = length(pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), 1e-7), 0.0, 1.0));
+                k = max(k, force * (1 - smoothstep(r * 0.82, r * 1.12, d)));
+            }
+            at += n * 2;
+        }
         return float4(rgb(y, c, in.uv) * k, k);
     }
     typedef float2 vec2; typedef float3 vec3; typedef float4 vec4;
@@ -118,8 +135,8 @@ final class CameraRenderer {
             p.colorAttachments[0].pixelFormat = .bgra8Unorm
             return try? d.makeRenderPipelineState(descriptor: p)
         }
-        guard let b = pipeline("bg"), let c = pipeline("hand"), let w = pipeline("worldFrag") else { return nil }
-        background = b; cutout = c; world = w
+        guard let b = pipeline("bg"), let c = pipeline("hand"), let o = pipeline("bones"), let w = pipeline("worldFrag") else { return nil }
+        background = b; cutout = c; bones = o; world = w
         demo = Self.fakeRoom(d)
         CVMetalTextureCacheCreate(nil, nil, d, nil, &cache)
         #if !targetEnvironment(simulator)
@@ -174,7 +191,7 @@ final class CameraRenderer {
     }
 
     /// hands = até duas mãos: [ponta e braço na imagem, (raio, força, proporção, 0)] para cada uma.
-    func draw(_ frame: ARFrame?, eyes: [Eye], hands: [SIMD4<Float>]) {
+    func draw(_ frame: ARFrame?, eyes: [Eye], hands: [SIMD4<Float>], pieces: [SIMD4<Float>] = [], dim: Float = 1) {
         let showHand = hands.count == 4 && (hands[1].y > 0.01 || hands[3].y > 0.01)
         guard let cmd = queue.makeCommandBuffer() else { return }
         let y: MTLTexture, c: MTLTexture
@@ -189,7 +206,7 @@ final class CameraRenderer {
         }
         var alpha: MTLTexture?, depth: MTLTexture?
         #if !targetEnvironment(simulator)
-        if showHand, let frame, frame.segmentationBuffer != nil, frame.estimatedDepthData != nil {
+        if pieces.isEmpty, showHand, let frame, frame.segmentationBuffer != nil, frame.estimatedDepthData != nil {
             alpha = matte.generateMatte(from: frame, commandBuffer: cmd)
             depth = matte.generateDilatedDepth(from: frame, commandBuffer: cmd)
         }
@@ -212,6 +229,9 @@ final class CameraRenderer {
             e.setRenderPipelineState(p)
             e.setVertexBytes(&u, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
             if !data.isEmpty { e.setFragmentBytes(data, length: MemoryLayout<SIMD4<Float>>.stride * data.count, index: 0) }
+            var light = dim
+            if p === background { e.setFragmentBytes(&light, length: 4, index: 1) }
+            if p === bones { e.setFragmentBytes(pieces, length: MemoryLayout<SIMD4<Float>>.stride * pieces.count, index: 1) }
             if p === cutout { e.setFragmentBytes(hands, length: MemoryLayout<SIMD4<Float>>.stride * hands.count, index: 1) }
             for (i, t) in tex.enumerated() { e.setFragmentTexture(t, index: i) }
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
@@ -222,7 +242,10 @@ final class CameraRenderer {
         let heavy = eyes.contains { !$0.world.isEmpty }
         for v in eyes {
             pass(v.bg, v.world.isEmpty ? background : world, v.camera, [y, c], v.world, v.world.isEmpty ? sharp : quality)
-            if let alpha, let depth {
+            if !pieces.isEmpty {
+                v.hand.isHidden = false
+                pass(v.hand, bones, v.cutout, [y, c], [], sharp)
+            } else if let alpha, let depth {
                 v.hand.isHidden = false
                 pass(v.hand, cutout, v.cutout, [y, c, alpha, depth], [], sharp)
             } else { v.hand.isHidden = true }

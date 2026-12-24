@@ -24,6 +24,22 @@ struct HandSample {
         [.indexMCP, .middleMCP, .ringMCP, .littleMCP]
     ]
 
+    /// Pedaços da mão para recortar da câmera: (ponta, ponta) e raio, em partes da imagem.
+    func pieces(width w: Float, height h: Float) -> [(SIMD4<Float>, Float)] {
+        guard let ppm = pixelsPerMeter else { return [] }
+        var out: [(SIMD4<Float>, Float)] = []
+        func add(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ r: Float) { out.append((SIMD4(a.x / w, a.y / h, b.x / w, b.y / h), r * ppm / h)) }
+        for (n, f) in Self.fingers.prefix(5).enumerated() {
+            let q = f.dropFirst().compactMap { points[$0] }
+            for (a, b) in zip(q, q.dropFirst()) { add(a, b, n == 0 ? 0.0145 : 0.0125) }
+        }
+        if let wrist = points[.wrist] {
+            for j in [Joint.thumbCMC, .indexMCP, .middleMCP, .ringMCP, .littleMCP] { if let p = points[j] { add(wrist, p, 0.021) } }
+            if let m = palm, simd_length(m - wrist) > 1 { add(wrist, wrist - simd_normalize(m - wrist) * ppm * 0.32, 0.036) }
+        }
+        return out
+    }
+
     private func dist(_ a: Joint, _ b: Joint) -> Float? {
         guard let p = points[a], let q = points[b] else { return nil }
         return simd_length(p - q)
@@ -149,6 +165,8 @@ final class HandTracker {
         r.maximumHandCount = 4
         return r
     }()
+    /// Menos mãos procuradas = menos conta.
+    var few = false { didSet { if few != oldValue { let n = few ? 2 : 4; queue.async { self.request.maximumHandCount = n } } } }
     private var busy = false
     private var lastRun = -1.0, lastFound = -10.0
 

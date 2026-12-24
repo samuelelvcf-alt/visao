@@ -93,6 +93,16 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private var night = SleepState()
     private var light: Float?
     private var marking = 0
+    // tela inicial, ambiente, cinema e ligação
+    private var immersion: Float = 1, immersionNow: Float = 1
+    private var cinema: (panel: WebPanel, pose: Pose, scale: Float)?
+    private var dim: Float = 1
+    private var pieces: [[(SIMD4<Float>, Float)]] = [[], []]
+    private var still = StillWatch()
+    private var asleepByStill = false
+    private var wantsPlanes = false
+    private let calls = CallWatcher()
+    private weak var callPanel: CallPanel?
     private var sleeping = false
     private var resting: UIView?
     private let motion = CMMotionManager()
@@ -162,6 +172,11 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
+        Energy.shared.begin()
+        calls.onChange = { [weak self] in self?.call($0) }
+        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { n in
+            if n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue { Sound.shared.resume() }
+        }
         tracker.onResult = { [weak self] in self?.hands($0) }
         session.delegate = self
         applyMode()
@@ -172,6 +187,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         UIApplication.shared.isIdleTimerDisabled = true
         if demo != nil || !ARWorldTrackingConfiguration.isSupported { startDemo(); return }
         renderer?.saving = Settings.shared.economy
+        tracker.few = Settings.shared.saver == 2
         session.run(configuration(), options: [.resetTracking, .removeExistingAnchors])
         say("Mexa o iPhone devagar para ele conhecer o quarto", 5)
     }
@@ -179,8 +195,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func configuration() -> ARWorldTrackingConfiguration {
         let c = ARWorldTrackingConfiguration(), eco = Settings.shared.economy
         c.worldAlignment = .gravity
-        c.planeDetection = [.horizontal] // para achar a altura da cama
-        if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth), !(eco && sleeping) {
+        if wantsPlanes || Settings.shared.saver < 2 { c.planeDetection = [.horizontal] } // para achar a altura da cama
+        if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth), !(eco && sleeping), Settings.shared.saver < 2 {
             c.frameSemantics.insert(.personSegmentationWithDepth)
         }
         // 30 quadros só na mão: no óculos daria tontura
@@ -196,6 +212,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     /// Reconfigura a câmera sem perder o quarto.
     private func tuneEnergy() {
         renderer?.saving = Settings.shared.economy || sleeping
+        tracker.few = Settings.shared.saver == 2
         guard demo == nil, resting == nil, session.currentFrame != nil else { return }
         session.run(configuration())
     }
@@ -268,6 +285,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
         panels.removeAll { $0 === p }
         if p === score { score = nil; game = nil }
         if p === keyboard { keyboard = nil }
+        if p === cinema?.panel { cinema = nil }
+        if p.appID == "whatsapp", let a = panels.first(where: { $0.appID == "whatsajuda" }) { close(a) }
         if let k = keyboard, k.target === p { close(k) }
     }
 
@@ -310,9 +329,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
 
     private func showMenu() {
         if let m = panels.first(where: { $0.appID == "menu" }) { place(m, vr ? 0.62 : 0.86); front(m); return }
-        let m = MenuPanel(open: { [weak self] in self?.open($0) }, close: { [weak self] in
+        let fake = ["Ana Souza", "Bruno Lima", "Carla Dias", "Diego Alves", "Elisa Rocha", "Fábio Reis", "Gabi Melo", "Hugo Nunes", "Íris Prado", "João Pires", "Lia Costa"].map { Person(name: $0, number: "(00) 90000-0000") }
+        let m = HomePanel(open: { [weak self] in self?.open($0) }, go: { [weak self] in self?.travel($0) }, close: { [weak self] in
             if let self, let m = self.panels.first(where: { $0.appID == "menu" }) { self.close(m) }
-        })
+        }, people: demo == nil ? nil : fake)
         add(m)
         place(m, vr ? 0.62 : 0.86)
     }
@@ -326,13 +346,16 @@ final class WorldController: UIViewController, ARSessionDelegate {
             switch a.id {
             case "fotos": p = PhotosPanel()
             case "multiverso": p = PlacesPanel { [weak self] in self?.travel($0) }
-            case "sono": p = sleepPanel()
+            case "sono": openedSleep(); p = sleepPanel()
+            case "respirar": p = BreathPanel()
             case "relogio": p = ClockPanel()
             case "ajustes": p = SettingsPanel(toggleMode: { [weak self] in self?.toggleMode() }, economyChanged: { [weak self] in self?.tuneEnergy() })
             default:
                 guard let s = a.url, let u = URL(string: s) else { return }
                 let w = WebPanel(app: a, url: u)
                 w.onNeedsKeyboard = { [weak self] in self?.showKeyboard($0) }
+                w.onExtra = { [weak self] in if $0.appID == "whatsapp" { self?.linkHelp($0) } else { self?.toggleCinema($0) } }
+                w.onLoggedOut = { [weak self] in self?.linkHelp($0) }
                 p = w
             }
             add(p)
@@ -353,7 +376,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     }
 
     private func travel(_ e: Int) {
-        for p in panels where p.appID == "multiverso" || p.appID == "sono" { close(p) }
+        for p in panels where ["multiverso", "sono", "menu", "girar"].contains(p.appID) { close(p) }
         marking += 1
         if e == PlacesPanel.sleep { openSleep(); return }
         if e == 0 { stopNight(); world.leave(); Sound.shared.ambience(0); return }
@@ -366,11 +389,72 @@ final class WorldController: UIViewController, ARSessionDelegate {
         } else {
             Sound.shared.ambience(e)
             hint("Fique no lugar: você não vê os móveis. Se andar, o quarto reaparece", 5)
+            showDial()
         }
     }
 
     // MARK: sono
 
+    /// Botão de girar, embaixo e na frente: mistura o quarto com o ambiente.
+    private func showDial() {
+        for p in panels where p.appID == "girar" { close(p) }
+        let d = DialPanel(immersion, change: { [weak self] in self?.immersion = $0 }, close: { [weak self] in
+            if let self, let p = self.panels.first(where: { $0.appID == "girar" }) { self.close(p) }
+        })
+        add(d)
+        place(d, vr ? 0.6 : 0.75, pitch: -0.36)
+    }
+
+    /// Tela de cinema: a janela fica gigante e longe, e o quarto escurece.
+    private func toggleCinema(_ w: WebPanel) {
+        if let c = cinema {
+            cinema = nil
+            c.panel.pose = c.pose
+            c.panel.metersPerPoint = c.scale
+            if c.panel === w { return }
+        }
+        cinema = (w, w.pose, w.metersPerPoint)
+        w.metersPerPoint = 2.7 / Float(w.bounds.width)
+        place(w, 2.3, pitch: 0.05)
+        front(w)
+    }
+
+    private func linkHelp(_ w: WebPanel) {
+        if let old = panels.first(where: { $0.appID == "whatsajuda" }) { front(old); return }
+        let p = LinkPanel(byNumber: { [weak self, weak w] in
+            w?.enterByNumber { ok in if !ok { self?.hint("Espere o WhatsApp carregar o QR code e tente de novo", 4) } }
+        }, copyAndOpen: { [weak self, weak w] in
+            w?.linkCode { code in
+                guard let code else { self?.hint("O código ainda não apareceu. Digite o seu número primeiro", 4); return }
+                UIPasteboard.general.string = code
+                // segura o Visão acordado um pouco para o WhatsApp confirmar
+                var task = UIBackgroundTaskIdentifier.invalid
+                task = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(task) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 25) { UIApplication.shared.endBackgroundTask(task) }
+                self?.hint("Código \(code.prefix(4))-\(code.suffix(4)) copiado", 60)
+                Phone.open("whatsapp://")
+            }
+        })
+        add(p)
+        // do lado da janela do WhatsApp
+        let v = w.pose.position - eye
+        p.pose = .facing(eye, at: eye + simd_normalize(v + w.pose.right * simd_length(v) * 0.62) * max(0.5, simd_length(v)))
+    }
+
+    private func call(_ s: CallWatcher.State) {
+        if s == .none {
+            callPanel?.state = .none
+            let old = callPanel
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak old] in if let old, old.state == .none { self?.close(old) } }
+            Sound.shared.resume()
+            return
+        }
+        let p = callPanel ?? CallPanel()
+        if callPanel == nil { callPanel = p; add(p); place(p, 0.7, pitch: 0.26) }
+        p.state = s
+    }
+
+    private func openedSleep() { wantsPlanes = true; tuneEnergy() }
     private func openSleep() { open(AppInfo(id: "sono", name: "Sono", symbol: "bed.double.fill", color: Style.accent)) }
     private func sleepPanel() -> SleepPanel {
         SleepPanel(SleepPanel.Actions(
@@ -430,6 +514,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func stopNight() {
         let was = sleeping
         sleeping = false
+        wantsPlanes = false
         if was { tuneEnergy() } else { renderer?.saving = Settings.shared.economy }
         motion.stopDeviceMotionUpdates()
         motionToWorld = nil; goodEye = nil
@@ -442,8 +527,14 @@ final class WorldController: UIViewController, ARSessionDelegate {
     }
 
     /// Fim da noite: desliga câmera, imagem e som, e deixa o iPhone bloquear a tela.
-    private func rest() {
+    private func rest(keep: Bool = false) {
         guard resting == nil else { return }
+        asleepByStill = keep
+        if keep {
+            session.pause()
+            cover("Câmera desligada para poupar bateria\n\nToque na tela para voltar")
+            return
+        }
         sleeping = false // antes de tudo, para não religar a câmera
         stopNight()
         session.pause()
@@ -451,7 +542,13 @@ final class WorldController: UIViewController, ARSessionDelegate {
         for p in panels { close(p) }
         world.jump(crack: nil)
         world.leave()
-        let v = UIView(frame: view.bounds)
+        cover("")
+    }
+    private func cover(_ s: String) {
+        let v = UILabel(frame: view.bounds)
+        v.text = s; v.numberOfLines = 0; v.textAlignment = .center; v.font = Style.font(20)
+        v.textColor = UIColor(white: 1, alpha: 0.45)
+        v.isUserInteractionEnabled = true
         v.backgroundColor = .black
         v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         v.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(wake)))
@@ -467,6 +564,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         placed = false
         bed.marked = false
         UIApplication.shared.isIdleTimerDisabled = true
+        still.reset()
         if demo == nil { session.run(configuration(), options: [.resetTracking, .removeExistingAnchors]) }
     }
 
@@ -525,6 +623,9 @@ final class WorldController: UIViewController, ARSessionDelegate {
         lastTime = now
         let was = world.phase
         nightStep(dt)
+        immersionNow += (immersion - immersionNow) * min(1, dt * 8)
+        if abs(immersion - immersionNow) < 0.002 { immersionNow = immersion }
+        dim += ((cinema == nil ? 1 : 0.10) - dim) * min(1, dt * 2.5)
         world.update(dt: dt, palm: openPalm)
         if was != .cracking && world.phase == .cracking {
             Sound.shared.play("rachando")
@@ -555,7 +656,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         for c in 0..<3 { u[3 + c] = SIMD4(camera[c].xyz, 0) }
         u[6] = SIMD4(o, Float(world.wantsHand && world.hole.w == 0 ? 0 : world.env))
         u[7] = world.hole
-        u[8] = SIMD4(world.crack, world.mix, game?.id ?? 0, 0)
+        u[8] = SIMD4(world.crack, world.mix, game?.id ?? 0, world.isSleep || world.wantsHand ? 0 : 1 - immersionNow)
         u[9] = world.frame.data
         u[10] = gameFrame.data
         for (n, d) in (game?.data ?? []).enumerated() where n < 8 { u[11 + n] = d }
@@ -592,7 +693,12 @@ final class WorldController: UIViewController, ARSessionDelegate {
         light = frame.lightEstimate.map { Float($0.ambientIntensity) }
         steadyInTheDark(frame.camera.trackingState)
         Pose.headUp = camera.columns.1.xyz
-        if !placed, case .normal = frame.camera.trackingState { placed = true; showMenu() }
+        if !placed, case .normal = frame.camera.trackingState {
+            placed = true
+            if asleepByStill, !panels.isEmpty { gather() } else { showMenu() }
+            asleepByStill = false
+        }
+        if world.isSleep || callPanel != nil { still.reset() } else if placed, still.update(eye, -camera.columns.2.xyz, time: frame.timestamp) { rest(keep: true); return }
         tracker.process(frame.capturedImage, time: frame.timestamp, camera: camera, intrinsics: intrinsics)
         if frame.timestamp - handSeen > 0.25 { lostHand() }
         // quando o ARKit se corrige, tudo dá um pulo junto: leva o mundo com ele
@@ -627,6 +733,28 @@ final class WorldController: UIViewController, ARSessionDelegate {
         gameFrame.origin += d
     }
 
+    /// Depois de acordar o iPhone está em outro lugar: traz as janelas para a frente de novo.
+    private func gather() {
+        world.frame = here
+        for (i, p) in panels.enumerated() { place(p, 0.86, yaw: [0, 0.9, -0.9, 1.7, -1.7][i % 5]) }
+    }
+
+    /// Os pedaços das mãos, do jeito que a placa de vídeo lê.
+    private func pieceData() -> [SIMD4<Float>] {
+        guard Settings.shared.saver == 2, cutouts[1].y > 0.01 || cutouts[3].y > 0.01 else { return [] }
+        var out = [SIMD4<Float>(0, 0, Float(imageSize.width / imageSize.height), 0)]
+        for i in 0..<2 {
+            let q = pieces[i]
+            var box = SIMD4<Float>(9, 9, -9, -9)
+            for (s, r) in q {
+                box = SIMD4(min(box.x, min(s.x, s.z) - r * 1.2), min(box.y, min(s.y, s.w) - r * 1.2), max(box.z, max(s.x, s.z) + r * 1.2), max(box.w, max(s.y, s.w) + r * 1.2))
+            }
+            out += [box, SIMD4(Float(q.count), cutouts[i * 2 + 1].y, 0, 0)]
+            for (s, r) in q { out += [s, SIMD4(r, 0, 0, 0)] }
+        }
+        return out
+    }
+
     /// Onde recortar a mão: dos dedos até o antebraço.
     private func updateCutouts(_ all: [HandSample]) {
         let w = Float(imageSize.width), h = Float(imageSize.height)
@@ -635,6 +763,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
                 cutouts[i * 2 + 1].w = -abs(cutouts[i * 2 + 1].w) // sumiu: apaga aos poucos no mesmo lugar
                 continue
             }
+            pieces[i] = all[i].pieces(width: w, height: h)
             let d = simd_normalize(palm - wrist), a = palm + d * ppm * 0.07, b = wrist - d * ppm * 0.30
             cutouts[i * 2] = SIMD4(a.x / w, a.y / h, b.x / w, b.y / h)
             cutouts[i * 2 + 1] = SIMD4(ppm * 0.125 / h, cutouts[i * 2 + 1].y, w / h, max(0.8, (all[i].depth(handScale: Settings.shared.get("hand") / 100) ?? 0.5) + 0.35))
@@ -651,7 +780,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func drawEyes(_ frame: ARFrame?) {
         var v = [CameraRenderer.Eye(bg: left.bg, hand: left.hand, camera: imageRect(left, 0), cutout: handRect(left, 0), world: worldData(left, 0))]
         if vr { v.append(CameraRenderer.Eye(bg: right.bg, hand: right.hand, camera: imageRect(right, 1), cutout: handRect(right, 1), world: worldData(right, 1))) }
-        renderer?.draw(frame, eyes: v, hands: cutouts)
+        renderer?.draw(frame, eyes: v, hands: cutouts, pieces: pieceData(), dim: dim)
     }
 
     /// A câmera é uma só: a imagem dela fica plana, na distância "ponto de encontro do 3D".
@@ -695,8 +824,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
             for p in panels {
                 guard let v = i == 0 ? p : mirrors[ObjectIdentifier(p)] else { continue }
                 if let m = Projection.transform(pose: p.pose, metersPerPoint: p.metersPerPoint, size: p.bounds.size, camera: camera, eyeOffset: off, lens: l) {
-                    v.layer.transform = m
-                    v.alpha = 1
+                    // a janela nasce crescendo, rapidinho
+                    let k = min(1, (CACurrentMediaTime() - p.born) / 0.28), s = 1 - 0.18 * pow(1 - k, 3)
+                    v.layer.transform = k < 1 ? CATransform3DConcat(CATransform3DMakeScale(s, s, 1), m) : m
+                    v.alpha = k
                 } else { v.alpha = 0 }
             }
             drawMarks(e, handRect(e, i))
@@ -754,7 +885,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         for p in panels.reversed() {
             guard let m = p.pose.hit(origin: o, direction: d) else { continue }
             let q = p.point(at: m)
-            if p.isChromeless ? p.button(at: q) != nil : p.bounds.contains(q) { return (p, m, q) }
+            if p.isChromeless ? (p.button(at: q) != nil || (p.takesDrag && p.bounds.contains(q))) : p.bounds.contains(q) { return (p, m, q) }
         }
         return nil
     }
@@ -838,7 +969,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let dir = simd_normalize(w - o), hd = simd_length(w - o)
         switch grab {
         case nil:
-            guard let (p, _, q) = pick(o, dir), !p.isChromeless else { grab = .nothing; sleepTouch(); return }
+            guard let (p, _, q) = pick(o, dir), !p.isChromeless || p.takesDrag else { grab = .nothing; sleepTouch(); return }
             front(p)
             if p.isGrip(q) {
                 p.gripHot = true
@@ -851,7 +982,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         case .scroll(let p, let at, let last, let start):
             guard let m = p.pose.hit(origin: o, direction: dir) else { return }
             let q = p.point(at: m)
-            p.scroll(by: q.y - last.y, at: at)
+            p.dragged(from: last, to: q, start: at)
             grab = .scroll(p, at: at, last: q, start: start)
         case .nothing: break
         }
@@ -903,6 +1034,13 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func startDemo() {
         switch demo {
         case "youtube", "teclado": open(AppInfo.all[0])
+        case "pessoas": showMenu(); (panels.last as? HomePanel)?.show(.people)
+        case "ambientes": showMenu(); (panels.last as? HomePanel)?.show(.places)
+        case "apps2": showMenu(); (panels.last as? HomePanel)?.show(.apps, page: 1)
+        case "girar": world.go(to: 2, frame: here); world.jump(crack: nil); immersion = 0.3; immersionNow = 0.3; showDial()
+        case "cinema": open(AppInfo.all[0]); if let w = panels.last as? WebPanel { toggleCinema(w) }
+        case "whats": open(AppInfo.all[2]); if let w = panels.last as? WebPanel { linkHelp(w) }
+        case "ligando": showMenu(); call(.talking)
         case "rachando": world.go(to: 1, frame: here); world.jump(crack: 0.36, hole: SIMD4(0.10, -0.05, -0.75, 0.042))
         case let d? where d.hasPrefix("sono"):
             // sono, sonocama, sonochuva ou sono<lugar>-<segundos>

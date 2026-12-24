@@ -253,14 +253,69 @@ final class VisaoTests: XCTestCase {
         XCTAssertLessThan(runs(found: -10, eco: true), 9)
     }
     func testAjustesAbreETrocaAEconomia() {
-        let was = Settings.shared.economy
+        let was = Settings.shared.saver
+        defer { Settings.shared.saver = was }
+        Settings.shared.saver = 0
         var told = 0
         let p = SettingsPanel(toggleMode: {}, economyChanged: { told += 1 })
-        let win = inWindow(p)
         let y = CGFloat(Settings.shared.items.count) * 78 + 20 + 84 + 36
-        p.button(at: CGPoint(x: 430, y: Panel.top + y))?.fire()
-        XCTAssertEqual(told, 1); XCTAssertNotEqual(Settings.shared.economy, was)
-        Settings.shared.economy = was
+        for _ in 0..<3 { p.button(at: CGPoint(x: 430, y: Panel.top + y))?.fire() }
+        XCTAssertEqual(told, 3); XCTAssertEqual(Settings.shared.saver, 0)
+    }
+    func testTelaInicialTemTodosOsAplicativosEAbas() {
+        var opened: [String] = [], went: [Int] = []
+        let p = HomePanel(open: { opened.append($0.id) }, go: { went.append($0) }, close: {}, people: [Person(name: "Ana Souza", number: "(35) 99999-0000")])
+        func press(_ name: String) {
+            func find(_ v: UIView) -> VButton? { for s in v.subviews { if let b = s as? VButton, b.accessibilityLabel == name { return b }; if let b = find(s) { return b } }; return nil }
+            guard let b = find(p) else { return XCTFail("sem \(name)") }
+            // tem que dar para acertar com o dedo no lugar em que aparece
+            XCTAssertTrue(p.button(at: b.convert(CGPoint(x: b.bounds.midX, y: b.bounds.midY), to: p)) === b, name)
+            b.fire()
+            RunLoop.main.run(until: Date() + 0.05)
+        }
+        for (i, a) in AppInfo.all.enumerated() {
+            if i == HomePanel.perPage { p.swipe(-200) }
+            press(a.name)
+        }
+        XCTAssertEqual(opened, AppInfo.all.map(\.id))
+        press("Ambientes"); press("Praia"); XCTAssertEqual(went, [2])
+        press("Pessoas"); press("Ana Souza"); XCTAssertEqual(p.tab, .people)
+    }
+    func testNumeroParaOWhatsApp() {
+        XCTAssertEqual(Phone.whatsApp("(35) 99999-0000"), "5535999990000")
+        XCTAssertEqual(Phone.whatsApp("035 99999-0000"), "5535999990000")
+        XCTAssertEqual(Phone.whatsApp("+55 35 99999-0000"), "5535999990000")
+    }
+    func testBotaoDeGirar() {
+        var v: Float = 0.5
+        let d = DialPanel(0.5, change: { v = $0 }, close: {})
+        // um quarto de volta para a direita
+        d.dragged(from: CGPoint(x: 210, y: 20), to: CGPoint(x: 310, y: 120), start: .zero)
+        XCTAssertEqual(v, 0.75, accuracy: 0.01)
+        for _ in 0..<6 { d.dragged(from: CGPoint(x: 210, y: 20), to: CGPoint(x: 310, y: 120), start: .zero) }
+        XCTAssertEqual(v, 1)
+    }
+    func testDesligaSoQuandoLargadoNaMesa() {
+        var table = StillWatch(), head = StillWatch(), off = false, headOff = false
+        for i in 0..<(30 * 200) {
+            let t = Double(i) / 30, s = Float(sin(t * 0.8))
+            if table.update(SIMD3(repeating: 0.0005 * s), SIMD3(0, 0, -1), time: t) { off = true }
+            if head.update(SIMD3(0.004 * s, 0.003 * s, 0), simd_normalize(SIMD3(0.01 * s, 0, -1)), time: t) { headOff = true }
+        }
+        XCTAssertTrue(off); XCTAssertFalse(headOff)
+    }
+    func testGastoDaBateria() {
+        XCTAssertEqual(Energy.text(level: 0.80, start: 0.86, minutes: 20, charging: false), "80%  ·  gastou 6% em 20 min")
+        XCTAssertEqual(CallPanel.clock(125), "2:05")
+    }
+    func testCodigoDoWhatsApp() {
+        let w = WebPanel(app: AppInfo.all[2], url: URL(string: "about:blank")!)
+        let win = inWindow(w)
+        w.web.loadHTMLString("<body><button onclick=\"document.getElementById('c').innerHTML=[...'ABCD-1234'].map(x=>'<span>'+x+'</span> ').join('')\"><span>Entrar com número de telefone</span></button><div id=c></div>", baseURL: nil)
+        for _ in 0..<40 where js(w, "document.getElementById('c') ? 1 : 0") as? Int != 1 { RunLoop.main.run(until: Date() + 0.5) }
+        let e = expectation(description: "codigo")
+        w.enterByNumber { ok in XCTAssertTrue(ok); w.linkCode { XCTAssertEqual($0, "ABCD1234"); e.fulfill() } }
+        wait(for: [e], timeout: 20)
         win.isHidden = true
     }
 }

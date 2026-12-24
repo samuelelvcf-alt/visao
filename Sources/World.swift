@@ -241,6 +241,8 @@ final class Sound {
             p?.play()
         }
     }
+    /// Depois de uma ligação o iPhone deixa o som parado: liga de novo.
+    func resume() { queue.async { try? AVAudioSession.sharedInstance().setActive(true); self.ambient?.play() } }
     /// Abaixa o som aos poucos, junto com a imagem.
     func fade(_ v: Float, over s: Double) { queue.async { self.ambient?.setVolume(v, fadeDuration: s) } }
     func ambience(_ e: Int) {
