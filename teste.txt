@@ -1,0 +1,95 @@
+	 Executed 59 tests, with 0 failures (0 unexpected) in 68.985 (69.082) seconds
+	 Executed 59 tests, with 0 failures (0 unexpected) in 68.985 (69.083) 2026-12-24 17:29:11.814189+0000 Visao[9418:35642] [ProcessSuspension] WebContent[11941] 0x10f060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+** TEST BUILD SUCCEEDED **
+** TEST EXECUTE SUCCEEDED **
+2026-12-24 17:28:32.124444+0000 Visao[9418:35875] [ProcessSuspension] 0x12215c600 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=10642, error: (null)
+2026-12-24 17:28:44.951535+0000 Visao[9418:34678] [XPC] Updated list with error: DownloadFailed
+2026-12-24 17:28:44.951998+0000 Visao[9418:34678] [XPC] Updated list with error: DownloadFailed
+2026-12-24 17:28:44.952097+0000 Visao[9418:34678] [XPC] Updated list with error: DownloadFailed
+2026-12-24 17:28:44.952400+0000 Visao[9418:34678] [XPC] Updated list with error: DownloadFailed
+2026-12-24 17:28:44.952689+0000 Visao[9418:34678] [XPC] Updated list with error: DownloadFailed
+2026-12-24 17:28:44.953294+0000 Visao[9418:34678] [XPC] Updated list with error: DownloadFailed
+2026-12-24 17:28:57.169616+0000 Visao[9418:34678] [ProcessSuspension] 0x12215c3c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=11506, error: (null)
+2026-12-24 17:29:05.623555+0000 Visao[9418:35642] [com.apple.WebKit.WebContent] WebContent[11513] makeImagePlus:3799: *** ERROR: 'WEBP'-_reader->initImage[0] failed err=-50
+2026-12-24 17:29:06.057290+0000 Visao[9418:35642] [com.apple.WebKit.WebContent] WebContent[11513] makeImagePlus:3799: *** ERROR: 'WEBP'-_reader->initImage[0] failed err=-50
+2026-12-24 17:29:10.732115+0000 Visao[9418:39081] [ProcessSuspension] 0x12215c6c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=11513, error: (null)
+2026-12-24 17:29:10.740370+0000 Visao[9418:39081] [ProcessSuspension] 0x12215c780 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=11513, error: (null)
+2026-12-24 17:29:11.840159+0000 Visao[9418:35613] [ProcessSuspension] 0x12215c780 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=11941, error: (null)
+2026-12-24 17:29:11.846313+0000 Visao[9418:35613] [ProcessSuspension] 0x12215c9c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=11941, error: (null)
+ERRO? banda drums: 4 toques em 4 batidas
+ERRO? banda piano: 4 toques em 4 batidas
+ERRO? cidade: pegou 12 de 12
+ERRO? dominós: 84 de 84, 94% do tempo
+ERRO? toque antigo 40/40 e 0 sem querer; novo 40/40 e 0 sem querer
+ERRO? tremor 11: antigo 36/40 e 0 sem querer; novo 39/40 e 0 sem querer
+ERRO? tremor 5: antigo 40/40 e 0 sem querer; novo 40/40 e 0 sem querer
+ERRO? tremor 8: antigo 40/40 e 0 sem querer; novo 39/40 e 0 sem querer
+ERRO? trilho 0: 70 s, Chegou! Máxima: 56 km/h, giro por quadro 0.019943297
+ERRO? trilho 1: 71 s, Chegou! Máxima: 61 km/h, giro por quadro 0.041748352
+ERRO? trilho 2: 67 s, Chegou! Máxima: 64 km/h, giro por quadro 0.023146432
+ERRO? trilho 3: 74 s, Chegou! Máxima: 68 km/h, giro por quadro 0.046947688
+ERRO? trilho 4: 74 s, Chegou! Máxima: 51 km/h, giro por quadro 0.019338552
+ERRO? trilho 5: 82 s, Chegou! Máxima: 42 km/h, giro por quadro 0.008910288
+ERRO? WhatsApp clicou no numero: true
+ERRO? WhatsApp depois: Download WhatsApp for Mac Make calls and get a faster experience when you download the Mac app. Download Enter phone number Select a country and enter your phone number. United States +1 Next Log in with QR code 
+ERRO? WhatsApp pediu ajuda: true. Tela: Download WhatsApp for Mac Make calls and get a faster experience when you download the Mac app. Download Scan to log in Link with phone number instead. 1 Scan the QR code with your phone's camera 2 Tap the link to open WhatsApp 3 Scan the QR code again to link
+ERRO? YouTube: 70 elementos, título YouTube
+Test Case '-[VisaoTests.VisaoTests testAbaSonoTemTudoEChuvaPergunta]' passed (0.367 seconds).
+Test Case '-[VisaoTests.VisaoTests testAfundarClicaUmaVez]' passed (0.003 seconds).
+Test Case '-[VisaoTests.VisaoTests testAjustesAbreETrocaAEconomia]' passed (0.020 seconds).
+Test Case '-[VisaoTests.VisaoTests testAplicativosNovosTemTudoDentro]' passed (0.114 seconds).
+Test Case '-[VisaoTests.VisaoTests testAtrasDaPessoaSome]' passed (0.003 seconds).
+Test Case '-[VisaoTests.VisaoTests testBandaCadaBatidaTocaUmaVez]' passed (0.306 seconds).
+Test Case '-[VisaoTests.VisaoTests testBlocosFicamEmPeEDominoCai]' passed (13.866 seconds).
+Test Case '-[VisaoTests.VisaoTests testBotaoDeGirar]' passed (0.023 seconds).
+Test Case '-[VisaoTests.VisaoTests testBotaoSocaParaOndeAPessoaOlha]' passed (0.001 seconds).
+Test Case '-[VisaoTests.VisaoTests testBuracoNegroRachaEChegaNoEspaco]' passed (0.002 seconds).
+Test Case '-[VisaoTests.VisaoTests testCamaDecolaDevagarESemTranco]' passed (0.004 seconds).
+Test Case '-[VisaoTests.VisaoTests testCantoVaiEVolta]' passed (0.000 seconds).
+Test Case '-[VisaoTests.VisaoTests testCenasCompilamEDesenham]' passed (5.707 seconds).
+Test Case '-[VisaoTests.VisaoTests testChefaoEscudoSeguraORaio]' passed (0.008 seconds).
+Test Case '-[VisaoTests.VisaoTests testCidadePegaCarroEDestroi]' passed (2.119 seconds).
+Test Case '-[VisaoTests.VisaoTests testClicarNoCampoAbreSoOTecladoFlutuanteEDigita]' passed (6.750 seconds).
+Test Case '-[VisaoTests.VisaoTests testCodigoDoWhatsApp]' passed (1.400 seconds).
+Test Case '-[VisaoTests.VisaoTests testDesenhoCompila]' passed (0.029 seconds).
+Test Case '-[VisaoTests.VisaoTests testDesenhosDasExperienciasCompilam]' passed (11.834 seconds).
+Test Case '-[VisaoTests.VisaoTests testDesligaSoQuandoLargadoNaMesa]' passed (0.005 seconds).
+Test Case '-[VisaoTests.VisaoTests testDeslizarNaoClica]' passed (0.002 seconds).
+Test Case '-[VisaoTests.VisaoTests testDesviarEvitaOSoco]' passed (0.002 seconds).
+Test Case '-[VisaoTests.VisaoTests testDoisCliques]' passed (0.003 seconds).
+Test Case '-[VisaoTests.VisaoTests testDragaoPousaNaMaoECome]' passed (0.011 seconds).
+Test Case '-[VisaoTests.VisaoTests testEconomiaProcuraAMaoMenosVezes]' passed (0.001 seconds).
+Test Case '-[VisaoTests.VisaoTests testEscultorGuardaEDesfaz]' passed (0.004 seconds).
+Test Case '-[VisaoTests.VisaoTests testFantasmaNaLuzECapturado]' passed (0.009 seconds).
+Test Case '-[VisaoTests.VisaoTests testFogueteMontaEChegaNaLua]' passed (0.078 seconds).
+Test Case '-[VisaoTests.VisaoTests testGastoDaBateria]' passed (0.002 seconds).
+Test Case '-[VisaoTests.VisaoTests testImaDoBotao]' passed (0.020 seconds).
+Test Case '-[VisaoTests.VisaoTests testInvasaoAtiraESoma]' passed (0.002 seconds).
+Test Case '-[VisaoTests.VisaoTests testJanelaFicaParadaQuandoACabecaVira]' passed (0.001 seconds).
+Test Case '-[VisaoTests.VisaoTests testJanelaNaFrenteDeQuemEstaDeitado]' passed (0.000 seconds).
+Test Case '-[VisaoTests.VisaoTests testJanelaNoCentroETamanhoCerto]' passed (0.015 seconds).
+Test Case '-[VisaoTests.VisaoTests testLavaDesviarSalva]' passed (0.001 seconds).
+Test Case '-[VisaoTests.VisaoTests testLevantarAMaoNaoClica]' passed (0.001 seconds).
+Test Case '-[VisaoTests.VisaoTests testMaoDeQuemEstaLongeNaoConta]' passed (0.003 seconds).
+Test Case '-[VisaoTests.VisaoTests testMaoPenduradaDeQuemPassaNaoEntra]' passed (0.002 seconds).
+Test Case '-[VisaoTests.VisaoTests testMaoRapidaContinuaSendoMinha]' passed (0.001 seconds).
+Test Case '-[VisaoTests.VisaoTests testMaoRapidaCortaEDevagarNao]' passed (0.001 seconds).
+Test Case '-[VisaoTests.VisaoTests testMinhaMaoContinuaMesmoSeOutraPassaNaFrente]' passed (0.001 seconds).
+Test Case '-[VisaoTests.VisaoTests testMiraAcertaOPonto]' passed (0.000 seconds).
+Test Case '-[VisaoTests.VisaoTests testMontanhasRussasChegamAoFim]' passed (0.757 seconds).
+Test Case '-[VisaoTests.VisaoTests testNoiteApagaSozinha]' passed (0.002 seconds).
+Test Case '-[VisaoTests.VisaoTests testNumeroParaOWhatsApp]' passed (0.001 seconds).
+Test Case '-[VisaoTests.VisaoTests testParadoNaoClica]' passed (0.001 seconds).
+Test Case '-[VisaoTests.VisaoTests testPesDaCamaDeitadoOuSentado]' passed (0.001 seconds).
+Test Case '-[VisaoTests.VisaoTests testPortalComCirculoNoAr]' passed (0.020 seconds).
+Test Case '-[VisaoTests.VisaoTests testRaquetePerfeitaMantemABola]' passed (0.007 seconds).
+Test Case '-[VisaoTests.VisaoTests testSemApontarNaoClica]' passed (0.001 seconds).
+Test Case '-[VisaoTests.VisaoTests testSemRaquetePerdePonto]' passed (0.001 seconds).
+Test Case '-[VisaoTests.VisaoTests testSiteNaoAbreOTecladoDoIPhone]' passed (0.034 seconds).
+Test Case '-[VisaoTests.VisaoTests testSocoTiraVidaEMaoParadaNao]' passed (0.002 seconds).
+Test Case '-[VisaoTests.VisaoTests testTelaInicialTemTodosOsAplicativosEAbas]' passed (6.161 seconds).
+Test Case '-[VisaoTests.VisaoTests testTodasAsExperienciasRodamECabemNosDados]' passed (0.800 seconds).
+Test Case '-[VisaoTests.VisaoTests testToqueComTremorAcertaMais]' passed (1.728 seconds).
+Test Case '-[VisaoTests.VisaoTests testTrilhoFechaECarrinhoDaVoltas]' passed (0.027 seconds).
+Test Case '-[VisaoTests.VisaoTests testWhatsAppChegaNaConexao]' passed (15.553 seconds).
+Test Case '-[VisaoTests.VisaoTests testYouTubeCarrega]' passed (1.167 seconds).

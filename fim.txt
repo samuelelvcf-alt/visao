@@ -1,0 +1,25 @@
+2026-12-24 17:29:11.768374+0000 Visao[9418:35642] [ResourceLoadStatistics] WebContent[11941] Unable to filter tracking query parameters (missing data)
+2026-12-24 17:29:11.771901+0000 Visao[9418:32499] [ResourceLoadStatistics] Failed to request query parameters from WebPrivacy.
+ERRO? YouTube: 70 elementos, título YouTube
+Test Case '-[VisaoTests.VisaoTests testYouTubeCarrega]' passed (1.167 seconds).
+Test Suite 'VisaoTests' passed at 2026-12-24 17:29:11.797.
+	 Executed 59 tests, with 0 failures (0 unexpected) in 68.985 (69.082) seconds
+Test Suite 'VisaoTests.xctest' passed at 2026-12-24 17:29:11.798.
+	 Executed 59 tests, with 0 failures (0 unexpected) in 68.985 (69.082) seconds
+Test Suite 'All tests' passed at 2026-12-24 17:29:11.798.
+	 Executed 59 tests, with 0 failures (0 unexpected) in 68.985 (69.083) 2026-12-24 17:29:11.814189+0000 Visao[9418:35642] [ProcessSuspension] WebContent[11941] 0x10f060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+seconds
+2026-12-24 17:29:11.839034+0000 Visao[9418:35613] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 11941 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 11941 does not exist}>
+2026-12-24 17:29:11.840159+0000 Visao[9418:35613] [ProcessSuspension] 0x12215c780 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=11941, error: (null)
+2026-12-24 17:29:11.844286+0000 Visao[9418:35613] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 11941 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 11941 does not exist}>
+2026-12-24 17:29:11.846313+0000 Visao[9418:35613] [ProcessSuspension] 0x12215c9c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=11941, error: (null)
+2026-12-24 17:29:14.316 xcodebuild[7297:26315] [MT] IDETestOperationsObserverDebug: 134.487 elapsed -- Testing started completed.
+2026-12-24 17:29:14.316 xcodebuild[7297:26315] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-24 17:29:14.316 xcodebuild[7297:26315] [MT] IDETestOperationsObserverDebug: 134.487 sec, +134.487 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/visao/visao/buildsim/Logs/Test/Test-Visao-2026.12.24_17-26-36-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
