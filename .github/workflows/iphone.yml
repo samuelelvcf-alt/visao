@@ -1,0 +1,25 @@
+name: Montar o app
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: iphone, cancel-in-progress: true }
+jobs:
+  iphone:
+    strategy: { fail-fast: false, matrix: { mac: [macos-15-intel, macos-26, macos-15] } }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate && xcodebuild -version
+      - name: Montar para o iPhone (sem assinatura)
+        run: |
+          set -o pipefail
+          xcodebuild -project Visao.xcodeproj -scheme Visao -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > iphone.log 2>&1 || { grep "error:" iphone.log | sort -u; exit 1; }
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Visao.app Payload/ && zip -qry Visao.ipa Payload
+      - if: always()
+        run: bash resultado.sh iphone "${{ github.sha }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+      - name: Publicar para baixar
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "v$((${{ github.run_number }} + 30))" Visao.ipa --title "Visão $((${{ github.run_number }} + 30))" --notes "Baixe o Visao.ipa e instale pelo Sideloadly." || true
