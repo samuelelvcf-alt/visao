@@ -1,0 +1,25 @@
+GenerateDSYMFile /Users/runner/work/visao/visao/build/Build/Products/Release-iphoneos/Visao.app.dSYM /Users/runner/work/visao/visao/build/Build/Products/Release-iphoneos/Visao.app/Visao (in target 'Visao' from project 'Visao')
+    cd /Users/runner/work/visao/visao
+    /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/dsymutil /Users/runner/work/visao/visao/build/Build/Products/Release-iphoneos/Visao.app/Visao -o /Users/runner/work/visao/visao/build/Build/Products/Release-iphoneos/Visao.app.dSYM
+
+AppIntentsSSUTraining (in target 'Visao' from project 'Visao')
+    cd /Users/runner/work/visao/visao
+    /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/visao/visao/build/Build/Products/Release-iphoneos/Visao.app/Info.plist --temp-dir-path /Users/runner/work/visao/visao/build/Build/Intermediates.noindex/Visao.build/Release-iphoneos/Visao.build/ssu --bundle-id br.samuel.visao --product-path /Users/runner/work/visao/visao/build/Build/Products/Release-iphoneos/Visao.app --extracted-metadata-path /Users/runner/work/visao/visao/build/Build/Products/Release-iphoneos/Visao.app/Metadata.appintents --metadata-file-list /Users/runner/work/visao/visao/build/Build/Intermediates.noindex/Visao.build/Release-iphoneos/Visao.build/Visao.DependencyMetadataFileList --archive-ssu-assets
+2026-12-24 17:34:51.018 appintentsnltrainingprocessor[21098:53835] Parsing options for appintentsnltrainingprocessor
+2026-12-24 17:34:51.021 appintentsnltrainingprocessor[21098:53835] No AppShortcuts found - Skipping.
+
+RegisterExecutionPolicyException /Users/runner/work/visao/visao/build/Build/Products/Release-iphoneos/Visao.app (in target 'Visao' from project 'Visao')
+    cd /Users/runner/work/visao/visao
+    builtin-RegisterExecutionPolicyException /Users/runner/work/visao/visao/build/Build/Products/Release-iphoneos/Visao.app
+
+Validate /Users/runner/work/visao/visao/build/Build/Products/Release-iphoneos/Visao.app (in target 'Visao' from project 'Visao')
+    cd /Users/runner/work/visao/visao
+    builtin-validationUtility /Users/runner/work/visao/visao/build/Build/Products/Release-iphoneos/Visao.app -infoplist-subpath Info.plist
+
+Touch /Users/runner/work/visao/visao/build/Build/Products/Release-iphoneos/Visao.app (in target 'Visao' from project 'Visao')
+    cd /Users/runner/work/visao/visao
+    /usr/bin/touch -c /Users/runner/work/visao/visao/build/Build/Products/Release-iphoneos/Visao.app
+
+note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'Visao' from project 'Visao')
+** BUILD SUCCEEDED **
+
