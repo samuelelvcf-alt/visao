@@ -34,6 +34,7 @@ final class CameraRenderer {
     private var arenas: [Int: (full: MTLRenderPipelineState, mesh: MTLRenderPipelineState)] = [:]
     private var building = Set<Int>()
     private let source: String
+    let scene: SceneRenderer
     private let demo: (y: MTLTexture, c: MTLTexture)?
     /// Nitidez dos mundos: baixa sozinha se a placa de vídeo não der conta.
     private(set) var quality: CGFloat = 1
@@ -129,6 +130,17 @@ final class CameraRenderer {
     #define atan2_ atan2
     static float mod_(float a, float b) { return a - b * floor(a / b); }
     """
+    /// Fotos e sombra, para as cenas com objetos.
+    private static let sceneHead = """
+
+    constexpr sampler ws(filter::linear, mip_filter::linear, address::repeat, max_anisotropy(4));
+    constexpr sampler cs(filter::linear, address::clamp_to_edge, compare_func::less_equal);
+    #define TA , constant vec4* S, texture2d_array<float> tA, depth2d<float> tS
+    #define TP , S, tA, tS
+    #define TEX(p, l) tA.sample(ws, p, uint(l))
+    #define TEXL(p, l) tA.sample(ws, p, uint(l), level(0))
+    #define SHD(p) tS.sample_compare(cs, (p).xy, (p).z)
+    """
     private static let worldMain = """
 
     fragment float4 worldFrag(V in [[stage_in]], constant vec4* U [[buffer(0)]], texture2d<float> y [[texture(0)]], texture2d<float> c [[texture(1)]]) {
@@ -214,6 +226,8 @@ final class CameraRenderer {
         device = d; queue = q
         let extra = Bundle(for: CameraRenderer.self).url(forResource: "Arena", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
         source = Self.shader + "\n" + code + "\n" + extra + Self.arenaMain
+        let real = Bundle(for: CameraRenderer.self).url(forResource: "Scene", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+        scene = SceneRenderer(device: d, source: Self.shader + "\n" + code + Self.sceneHead + "\n" + real + SceneRenderer.main)
         func pipeline(_ f: String) -> MTLRenderPipelineState? {
             let p = MTLRenderPipelineDescriptor()
             p.vertexFunction = lib.makeFunction(name: "vert")
@@ -276,6 +290,8 @@ final class CameraRenderer {
         var cutout: CGRect
         /// Dados do mundo para este olho; vazio = só a câmera.
         var world: [SIMD4<Float>]
+        /// Cena com objetos, e do lugar dela para este olho.
+        var scene: (frame: SceneFrame, view: simd_float4x4)?
     }
 
     /// hands = até duas mãos: [ponta e braço na imagem, (raio, força, proporção, 0)] para cada uma.
@@ -337,9 +353,16 @@ final class CameraRenderer {
         }
         let sharp: CGFloat = Settings.shared.economy ? 1.5 : 2
         let heavy = eyes.contains { !$0.world.isEmpty }
+        if let s = eyes.first?.scene { scene.shadows(cmd, s.frame) }
         for v in eyes {
             let show = arenas[v.arena]
-            pass(v.bg, v.world.isEmpty ? background : (show?.full ?? world), v.camera, [y, c], v.world, v.world.isEmpty ? sharp : quality, meshes: v.meshes, line: show?.mesh)
+            if let s = v.scene {
+                let b = v.bg.bounds.size, k = min(sharp, 1.5 * quality), want = CGSize(width: (b.width * k).rounded(), height: (b.height * k).rounded())
+                if b.width > 0, b.height > 0 {
+                    if v.bg.metal.drawableSize != want { v.bg.metal.drawableSize = want }
+                    if let dr = v.bg.metal.nextDrawable() { scene.render(cmd, to: dr.texture, s.frame, view: s.view, data: v.world, y: y, c: c); drawables.append(dr) }
+                }
+            } else { pass(v.bg, v.world.isEmpty ? background : (show?.full ?? world), v.camera, [y, c], v.world, v.world.isEmpty ? sharp : quality, meshes: v.meshes, line: show?.mesh) }
             if !pieces.isEmpty {
                 v.hand.isHidden = false
                 pass(v.hand, bones, v.cutout, [y, c], [], sharp)

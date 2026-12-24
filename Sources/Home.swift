@@ -91,7 +91,6 @@ final class HomePanel: Panel {
     private var people: [Person]?
     private var chosen: Person?
     private var note = ""
-    static let perPage = 13
 
     init(open: @escaping (AppInfo) -> Void, go: @escaping (Int) -> Void, close: @escaping () -> Void, people: [Person]? = nil) {
         act = open
@@ -106,7 +105,7 @@ final class HomePanel: Panel {
         content.addSubview(bar)
         for (i, s) in ["square.grid.3x3.fill", "person.2.fill", "mountain.2.fill", "xmark"].enumerated() {
             let b = VButton(symbol: s, size: 32, base: .clear) { [weak self] in
-                if let t = Tab(rawValue: i) { DispatchQueue.main.async { self?.show(t) } } else { close() }
+                if let t = Tab(rawValue: i) { DispatchQueue.main.async { self?.folder = nil; self?.show(t) } } else { close() }
             }
             b.accessibilityLabel = ["Apps", "Pessoas", "Ambientes", "Fechar"][i]
             b.round = true
@@ -175,18 +174,37 @@ final class HomePanel: Panel {
         page.addSubview(l)
     }
 
+    private var folder: Int?
+    func openFolder(_ i: Int) { folder = i; show(.apps) }
+    /// Tela inicial com pastas; dentro da pasta, os aplicativos dela.
     private func apps() {
-        let all = AppInfo.all
-        pages = (all.count + Self.perPage - 1) / Self.perPage
-        let part = Array(all.dropFirst(index * Self.perPage).prefix(Self.perPage))
-        // fileiras de 4, 5 e 4, desencontradas
-        var i = 0
-        for (r, n) in [4, 5, 4].enumerated() {
-            let row = Array(part.dropFirst(i).prefix(n))
-            i += n
-            for (k, a) in row.enumerated() {
-                let x = 530 + (CGFloat(k) - CGFloat(n - 1) / 2) * 208
-                bubble(a.name, CGPoint(x: x, y: 96 + CGFloat(r) * 214), 134, VButton(symbol: a.symbol, size: 56, base: a.color) { [weak self] in self?.act(a) })
+        pages = 1
+        func spots(_ n: Int) -> [CGPoint] {
+            // fileiras desencontradas, como colmeia
+            let rows = n > 9 ? [3, 4, n - 7] : (n > 5 ? [n / 2, n - n / 2] : [n]), top = 96 + CGFloat(3 - rows.count) * 107
+            return rows.enumerated().flatMap { r, k in (0..<k).map { CGPoint(x: 530 + (CGFloat($0) - CGFloat(k - 1) / 2) * 224, y: top + CGFloat(r) * 214) } }
+        }
+        if let f = folder {
+            let list = Folder.all[f].apps.map(AppInfo.named), at = spots(list.count)
+            let t = UILabel(frame: CGRect(x: 230, y: 4, width: 600, height: 60))
+            t.text = Folder.all[f].name; t.font = Style.font(38, .bold); t.textColor = .white; t.textAlignment = .center; t.layer.shadowOpacity = 0.7; t.layer.shadowRadius = 5; t.layer.shadowOffset = .zero
+            page.addSubview(t)
+            for (a, p) in zip(list, at) { bubble(a.name, p, 150, VButton(symbol: a.symbol, size: 62, base: a.color) { [weak self] in self?.act(a) }) }
+            let back = VButton(symbol: "chevron.left", text: "Voltar", size: 26, base: Style.glass) { [weak self] in DispatchQueue.main.async { self?.folder = nil; self?.show(.apps) } }
+            back.frame = CGRect(x: 420, y: 640, width: 220, height: 72)
+            page.addSubview(back)
+            return
+        }
+        for (h, p) in zip(Folder.home, spots(Folder.home.count)) {
+            if let id = h.app { let a = AppInfo.named(id); bubble(a.name, p, 138, VButton(symbol: a.symbol, size: 58, base: a.color) { [weak self] in self?.act(a) }); continue }
+            let f = Folder.all[h.folder], b = VButton(base: Style.glass) { [weak self] in DispatchQueue.main.async { self?.openFolder(h.folder) } }
+            bubble(f.name, p, 146, b)
+            // miniaturas do que tem dentro
+            for (i, a) in f.apps.prefix(4).map(AppInfo.named).enumerated() {
+                let v = UIImageView(image: UIImage(systemName: a.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)))
+                v.tintColor = .white; v.contentMode = .center; v.backgroundColor = a.color; v.layer.cornerRadius = 22; v.clipsToBounds = true
+                v.frame = CGRect(x: 25 + CGFloat(i % 2) * 52, y: 25 + CGFloat(i / 2) * 52, width: 44, height: 44)
+                b.addSubview(v)
             }
         }
     }

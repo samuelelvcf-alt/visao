@@ -38,21 +38,52 @@ final class ArenaPanel: Panel {
     private let a = UILabel(), b = UILabel(), m = UILabel()
     struct Sculpt { var color: (Int) -> Void; var width: () -> Void; var mirror: () -> Bool; var undo: () -> Void; var clear: () -> Void }
 
-    init(title: String, again: (() -> Void)?, sculpt: Sculpt? = nil) {
-        super.init(appID: "arena", title: title, size: CGSize(width: 860, height: sculpt == nil ? 250 : 330), width: sculpt == nil ? 0.78 : 0.5)
+    private var made: [(VButton, () -> String)] = [], names: [String] = []
+    private let source: Buttoned?
+    private static let row: CGFloat = 78
+
+    /// Janela com botões: altura para as fileiras e, se tiver, o botão grandão.
+    init(title: String, game: Buttoned, again: (() -> Void)?) {
+        source = game
+        let list = game.buttons, big = list.contains { $0.big }, rows = max(game.panelRows, (list.filter { !$0.big }.count + 3) / 4)
+        super.init(appID: "arena", title: title, size: CGSize(width: 860, height: 250 + CGFloat(list.isEmpty ? 0 : rows) * ArenaPanel.row + (big ? 128 : 0)), width: 0.56)
+        head(again: again, y: 48)
+        fill(list)
+    }
+    /// Refaz os botões quando o jogo muda de etapa.
+    private func fill(_ list: [ArenaButton]) {
+        made.forEach { $0.0.removeFromSuperview() }; made = []; names = list.map(\.symbol)
+        let w = content.bounds.width; var y: CGFloat = 102
+        if let b = list.first(where: { $0.big }) {
+            let q = VButton(text: b.title(), size: 50, base: UIColor(red: 0.08, green: 0.62, blue: 0.28, alpha: 1), action: b.act)
+            q.frame = CGRect(x: 8, y: y, width: w - 16, height: 116); q.setNeedsLayout(); content.addSubview(q); made.append((q, b.title)); y += 128
+        }
+        let small = list.filter { !$0.big }, n = CGFloat(min(4, max(1, small.count))), tw = (w - 16 - (n - 1) * 10) / n
+        for (i, b) in small.enumerated() {
+            let q = VButton(symbol: b.symbol, text: b.title(), size: 21, action: b.act)
+            q.frame = CGRect(x: 8 + CGFloat(i % Int(n)) * (tw + 10), y: y + CGFloat(i / Int(n)) * ArenaPanel.row, width: tw, height: 68); content.addSubview(q); made.append((q, b.title))
+        }
+    }
+    private func head(again: (() -> Void)?, y: CGFloat) {
         let w = content.bounds.width
         for l in [a, b, m] { l.textColor = .white; l.adjustsFontSizeToFitWidth = true; content.addSubview(l) }
         a.font = Style.font(30, .bold); b.font = Style.font(30, .bold); b.textAlignment = .right
         a.textColor = UIColor(red: 0.55, green: 0.85, blue: 1, alpha: 1)
         m.font = Style.font(34, .semibold); m.textAlignment = .center
         a.frame = CGRect(x: 16, y: 0, width: w / 2 - 20, height: 44); b.frame = CGRect(x: w / 2, y: 0, width: w / 2 - 16, height: 44)
-        m.frame = CGRect(x: 10, y: sculpt == nil ? 48 : 0, width: w - 20, height: 46)
-        if let again {
-            let r = VButton(symbol: "arrow.counterclockwise", text: nil, size: 22, action: again)
-            r.accessibilityLabel = "Recomeçar"
-            r.frame = CGRect(x: bounds.width - 16 - 60 * 3 + 4, y: 10, width: 52, height: 52)
-            addSubview(r)
-        }
+        m.frame = CGRect(x: 10, y: y, width: w - 20, height: 46)
+        guard let again else { return }
+        let r = VButton(symbol: "arrow.counterclockwise", text: nil, size: 22, action: again)
+        r.accessibilityLabel = "Recomeçar"
+        r.frame = CGRect(x: bounds.width - 16 - 60 * 3 + 4, y: 10, width: 52, height: 52)
+        addSubview(r)
+    }
+
+    init(title: String, again: (() -> Void)?, sculpt: Sculpt? = nil) {
+        source = nil
+        super.init(appID: "arena", title: title, size: CGSize(width: 860, height: sculpt == nil ? 250 : 330), width: sculpt == nil ? 0.78 : 0.5)
+        let w = content.bounds.width
+        head(again: again, y: sculpt == nil ? 48 : 0)
         guard let s = sculpt else { return }
         let d: CGFloat = 74
         for (i, c) in Sculpture.colors.enumerated() {
@@ -76,5 +107,9 @@ final class ArenaPanel: Panel {
         if a.text != s.left { a.text = s.left }
         if b.text != s.right { b.text = s.right }
         if m.text != s.message { m.text = s.message }
+        guard let g = source else { return }
+        let list = g.buttons
+        if list.map(\.symbol) != names, !made.contains(where: { $0.0.hot }) || list.count != names.count { fill(list) }
+        for (b, t) in made { let x = t(); if b.label.text != x { b.label.text = x } }
     }
 }

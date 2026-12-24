@@ -26,7 +26,7 @@ jobs:
         run: |
           mkdir -p fotos
           gtimeout 120 xcrun simctl install "$ID" buildsim/Build/Products/Debug-iphonesimulator/Visao.app
-          for c in "exp10-6 0" "exp12-2 0" "exp14-4 0" "exp15-9 0" "exp16-7 0" "exp17-7 0" "exp18-8 0" "exp20-3 0" "exp21-150 0" "exp23-150 0" "exp24-130 0" "exp11-8 0"; do set -- $c
+          for c in "menu 0" "pasta0 0" "exp30-4 0" "exp31-4 0" "mundo6 0" "exp35-2 0" "exp34-3 0" "exp32-2 0" "exp25-60 0" "exp33-2 0" "exp30-24 1" "mundo5 0"; do set -- $c
             gtimeout 20 xcrun simctl terminate "$ID" br.samuel.visao 2>/dev/null || true
             gtimeout 40 xcrun simctl launch "$ID" br.samuel.visao -demo $1 -vr $2 || true; sleep 10
             gtimeout 40 xcrun simctl io "$ID" screenshot "fotos/$1-$2.png" || true; done

@@ -273,11 +273,14 @@ final class VisaoTests: XCTestCase {
             b.fire()
             RunLoop.main.run(until: Date() + 0.05)
         }
-        for (i, a) in AppInfo.all.enumerated() {
-            if i == HomePanel.perPage { p.swipe(-200) }
-            press(a.name)
+        // soltos na tela inicial e, depois, um por um dentro das pastas
+        for h in Folder.home { if let id = h.app { press(AppInfo.named(id).name) } }
+        for f in Folder.all {
+            press(f.name)
+            for id in f.apps { press(AppInfo.named(id).name) }
+            press("Voltar")
         }
-        XCTAssertEqual(opened, AppInfo.all.map(\.id))
+        XCTAssertEqual(Set(opened), Set(AppInfo.all.map(\.id))); XCTAssertEqual(opened.count, AppInfo.all.count)
         press("Ambientes"); press("Praia"); XCTAssertEqual(went, [2])
         press("Pessoas"); press("Ana Souza"); XCTAssertEqual(p.tab, .people)
     }
@@ -473,6 +476,87 @@ final class VisaoTests: XCTestCase {
             }
             XCTAssertEqual(went, items.map(\.id))
         }
-        XCTAssertEqual(Experience.all.count, 15)
+        XCTAssertEqual(Experience.all.count, 21)
+    }
+
+    // MARK: cenas com objetos
+
+    private func play(_ g: SceneArena, _ sec: Float, _ f: (Float) -> [GameHand] = { _ in [] }) -> [String] { var a: Arena = g; return run(&a, sec, hands: f) }
+    private func holding(_ p: SIMD3<Float>, _ t: Double, pinch: Bool = true) -> GameHand { var h = GameHand(position: p + SIMD3(0, -0.04, 0.03), time: t, open: false, tip: p); if pinch { h.pinch = p }; return h }
+
+    func testCenasCompilamEDesenham() {
+        guard let r = CameraRenderer() else { return XCTFail("sem placa") }
+        XCTAssertTrue(r.scene.buildNow(), "cena")
+        XCTAssertGreaterThan(Models.all.ranges[Shape.fish.rawValue].count, 3000, "peixe")
+        for e in Experience.real {
+            guard let g = Experience.make(e.id) as? SceneArena else { XCTFail(e.name); continue }
+            (g as? Placeable)?.spot = SIMD3(0, -0.5, -0.8); (g as? Placeable)?.confirm(eye: .zero)
+            _ = play(g, 3)
+            guard let f = r.scene.frame(g, eye: .zero, place: matrix_identity_float4x4) else { XCTFail(e.name); continue }
+            XCTAssertEqual(f.instances.length % MemoryLayout<Inst>.stride, 0)
+        }
+        XCTAssertNotNil(r.scene.frame(RideSea(ride: RideGame(kind: 5)), eye: .zero, place: matrix_identity_float4x4))
+        for e in [5, 6] { XCTAssertNotNil(r.scene.frame(WorldScene(env: e), eye: .zero, place: matrix_identity_float4x4)) }
+    }
+    func testCidadePegaCarroEDestroi() {
+        let g = CityGame(); g.demo(SIMD3(0, -0.5, -0.7)); _ = play(g, 1)
+        var t = 0.0, held = 0
+        for _ in 0..<12 {
+            guard let c = g.things.first(where: { $0.kind == .car && $0.fixed && abs($0.p.x) < 0.3 && abs($0.p.z) < 0.3 }) else { break }
+            let p = g.root.out(c.p + SIMD3(0, 0.006, 0))
+            _ = play(g, 0.25) { s in [self.holding(p, t + Double(s))] }
+            if g.things.contains(where: { if case .held = $0.state { return true }; return false }) { held += 1 }
+            _ = play(g, 0.6); t += 1
+        }
+        print("ERRO? cidade: pegou \(held) de 12")
+        XCTAssertGreaterThan(held, 9)
+        g.rebuild(); _ = play(g, 1.5); XCTAssertEqual(g.destroyed, 0, accuracy: 0.001)
+        g.meteor(); _ = play(g, 3); XCTAssertGreaterThan(g.destroyed, 0)
+        g.toggleRain(); g.shake(); g.tornado(); g.strike(); _ = play(g, 15); XCTAssertGreaterThan(g.destroyed, 0.05)
+        g.rebuild(); XCTAssertEqual(g.destroyed, 0, accuracy: 0.001)
+    }
+    func testTrilhoFechaECarrinhoDaVoltas() {
+        let l = TrackLine.shared; l.clear()
+        let g = TrackGame(); var t = 0.0
+        // três pinças separadas, soltando no meio, e volta ao começo
+        for part in 0..<3 {
+            _ = play(g, 2.0) { s in let a = (Float(part) * 2 + s) / 6 * 6.35, p = SIMD3<Float>(0.5 * cos(a), -0.4 + 0.12 * sin(a * 2), -1 + 0.4 * sin(a)); return [self.holding(p, t + Double(s))] }
+            t += 2; _ = play(g, 0.5); t += 0.5
+        }
+        XCTAssertTrue(l.closed); XCTAssertGreaterThan(l.length, 2.2); XCTAssertLessThan(l.length, 4)
+        for i in 2..<l.points.count { XCTAssertGreaterThan(simd_dot(simd_normalize(l.points[i] - l.points[i - 1]), simd_normalize(l.points[i - 1] - l.points[i - 2])), 0.75, "quina \(i)") }
+        g.start(); let e = play(g, 20); XCTAssertTrue(g.running); XCTAssertTrue(e.contains("trilho")); XCTAssertTrue(g.score.right.hasPrefix("Voltas") && g.score.right != "Voltas 0", g.score.right)
+        // trilho aberto: o carrinho voa e volta
+        l.undo(); g.stop(); XCTAssertFalse(l.closed); g.start(); XCTAssertTrue(play(g, 12).contains("sopro"))
+        l.clear(); XCTAssertTrue(l.points.isEmpty)
+    }
+    func testBlocosFicamEmPeEDominoCai() {
+        let g = BlockGame(); g.demo(SIMD3(0, -0.5, -0.6)); g.tower(); _ = play(g, 4)
+        XCTAssertGreaterThan(g.world.bodies.map(\.p.y).max() ?? 0, 0.70, "a torre caiu sozinha")
+        g.bomb(); _ = play(g, 5); XCTAssertLessThan(g.world.bodies.map(\.p.y).max() ?? 9, 0.40)
+        g.spiral(); _ = play(g, 1.5); XCTAssertEqual(g.world.bodies.filter { abs($0.r[1].y) > 0.9 }.count, 84)
+        let first = g.world.bodies[0], d = first.q.act(SIMD3(0, 0, -1)), from = first.p - d * 0.05 + SIMD3(0, 0.02, 0); let start = Date()
+        _ = play(g, 7) { s in var h = GameHand(position: .zero, time: Double(s), open: false); h.tip = g.root.out(from + d * min(0.06, s * 0.08)); h.position = h.tip; h.pointing = true; return [h] }
+        print("ERRO? dominós: \(g.world.bodies.filter { abs($0.r[1].y) < 0.7 }.count) de 84, \(Int(Date().timeIntervalSince(start) / 7 * 100))% do tempo")
+        XCTAssertGreaterThan(g.world.bodies.filter { abs($0.r[1].y) < 0.7 }.count, 80)
+    }
+    func testFogueteMontaEChegaNaLua() {
+        let g = RocketGame(); g.demo(SIMD3(0, -0.5, -0.7)); g.auto(); g.launch(); let e = play(g, 22)
+        XCTAssertEqual(g.stage, .moon); XCTAssertTrue(e.contains("som:13")); XCTAssertEqual(g.look.kind, 3)
+        g.home(); XCTAssertEqual(g.stage, .build)
+    }
+    func testFantasmaNaLuzECapturado() {
+        let g = GhostGame(); _ = play(g, 2)
+        for _ in 0..<200 where g.points < 3 { if let h = g.ghosts.first { g.forward = simd_normalize(h.p) }; _ = play(g, 0.15) }
+        XCTAssertGreaterThanOrEqual(g.points, 3)
+    }
+    func testBandaCadaBatidaTocaUmaVez() {
+        for m in [BandGame.Mode.drums, .piano] {
+            let g = BandGame(); g.set(m)
+            let at: SIMD3<Float> = m == .drums ? g.pads[0].p : SIMD3(0.0235, -0.27, -0.52)
+            let e = play(g, 4) { s in let p = at + SIMD3(0, 0.055 * cos(s * 2 * .pi), 0); return [self.holding(p, Double(s), pinch: false)] }.filter { $0.hasPrefix("musica:") }
+            print("ERRO? banda \(m): \(e.count) toques em 4 batidas"); XCTAssertEqual(e.count, 4)
+        }
+        XCTAssertTrue(Music.wave("caixa").contains { abs($0) > 0.2 }); XCTAssertTrue(Music.wave("n60").contains { abs($0) > 0.2 })
     }
 }

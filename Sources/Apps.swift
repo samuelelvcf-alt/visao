@@ -14,10 +14,18 @@ struct AppInfo {
     static func c(_ h: UInt32) -> UIColor {
         UIColor(red: CGFloat(h >> 16 & 255) / 255, green: CGFloat(h >> 8 & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: 1)
     }
+    /// Aplicativos que abrem direto numa experiência.
+    static let direct = ["cidade": 30, "trilhos": 31, "foguete": 32, "blocos": 33, "fantasmas": 34, "banda": 35]
     static func named(_ id: String) -> AppInfo { all.first { $0.id == id } ?? all[0] }
     static let all: [AppInfo] = [
         AppInfo(id: "youtube", name: "YouTube", symbol: "play.rectangle.fill", color: c(0xE62117), url: "https://m.youtube.com"),
         AppInfo(id: "multiverso", name: "Multiverso", symbol: "globe.americas.fill", color: c(0x5B2C9D)),
+        AppInfo(id: "cidade", name: "Cidade na mesa", symbol: "building.2.fill", color: c(0x1F7FB8)),
+        AppInfo(id: "trilhos", name: "Monte sua montanha-russa", symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", color: c(0xC92A4B)),
+        AppInfo(id: "foguete", name: "Foguete", symbol: "flame.fill", color: c(0xD9480F)),
+        AppInfo(id: "blocos", name: "Construtor maluco", symbol: "cube.fill", color: c(0xC77A1E)),
+        AppInfo(id: "fantasmas", name: "Caça-fantasmas", symbol: "flashlight.on.fill", color: c(0x1F6F6B)),
+        AppInfo(id: "banda", name: "Banda no ar", symbol: "pianokeys", color: c(0x7432B8)),
         AppInfo(id: "quarto", name: "Quarto Maluco", symbol: "wand.and.stars", color: c(0xE8590C)),
         AppInfo(id: "maos", name: "Mãos Mágicas", symbol: "hand.raised.fingers.spread.fill", color: c(0x0C8599)),
         AppInfo(id: "feras", name: "Feras e Batalhas", symbol: "flame.fill", color: c(0x9C1C28)),
@@ -40,6 +48,21 @@ struct AppInfo {
         AppInfo(id: "relogio", name: "Relógio", symbol: "clock.fill", color: c(0x3A3D4A)),
         AppInfo(id: "ajustes", name: "Ajustes", symbol: "gearshape.fill", color: c(0x6B7280))
     ]
+}
+
+/// Pasta da tela inicial.
+struct Folder {
+    var name: String
+    var apps: [String]
+    static let all = [
+        Folder(name: "Mundo em Miniatura", apps: ["cidade", "trilhos", "foguete", "blocos"]),
+        Folder(name: "Realidade Maluca", apps: ["quarto", "maos", "feras", "fantasmas", "russa"]),
+        Folder(name: "Jogos e Música", apps: ["pingpong", "luta", "banda", "spotify", "jogos"]),
+        Folder(name: "Redes", apps: ["whatsapp", "instagram", "tiktok", "email"]),
+        Folder(name: "Ferramentas", apps: ["web", "mapa", "agenda", "bolsa", "relogio", "respirar"])
+    ]
+    /// Tela inicial: aplicativo solto ou pasta (número).
+    static let home: [(app: String?, folder: Int)] = [("youtube", 0), ("multiverso", 0), (nil, 0), (nil, 1), (nil, 2), (nil, 3), ("fotos", 0), ("sono", 0), (nil, 4), ("ajustes", 0)]
 }
 
 enum Clock {

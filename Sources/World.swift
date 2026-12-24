@@ -189,6 +189,46 @@ final class Sound {
         case "nhac": return make(0.30) { t in
                 let q: Double = t.truncatingRemainder(dividingBy: 0.15)
                 return noise(0.8) * exp(-q * 45) * 0.8 }
+        case "madeira": return make(0.09) { t in (wave(540, t) + 0.6 * wave(1130, t)) * exp(-t * 75) * 0.35 }
+        case "quebra":
+            var l = 0.0
+            return make(0.55) { t in
+                l += (noise(1) - l) * 0.22
+                let crack: Bool = Double.random(in: 0...1) < 0.012 * exp(-t * 5)
+                return l * 1.6 * exp(-t * 8) + (crack ? noise(0.9) : 0) }
+        case "desaba":
+            var l = 0.0
+            return make(2.2) { t in
+                l += (noise(1) - l) * 0.045
+                let bump: Double = 0.6 + 0.4 * wave(11, t) * wave(3.7, t)
+                let hit: Double = wave(46, t) * exp(-t * 3) * 0.4
+                return l * 4.6 * bump * min(1, t * 9) * exp(-t * 1.6) + hit }
+        case "trovao":
+            var l = 0.0
+            return make(2.8) { t in
+                l += (noise(1) - l) * 0.035
+                let snap: Double = noise(1) * exp(-t * 26) * 0.8
+                return snap + l * 6.0 * exp(-t * 1.5) * (0.7 + 0.3 * wave(5, t)) }
+        case "fantasma": return make(1.8) { t in
+                let f: Double = 360 + 130 * sin(t * 3.2) + 14 * wave(6, t)
+                let a: Double = sin(min(1, t / 1.8) * Double.pi)
+                return (sin(t * 2 * Double.pi * f) + 0.4 * sin(t * 2 * Double.pi * f * 1.5)) * a * a * 0.22 }
+        case "sussurro":
+            var l = 0.0, p = 0.0
+            return make(1.1) { t in
+                let x = noise(1); l += (x - l) * 0.35; let h = l - p; p += (l - p) * 0.12
+                let syl: Double = max(0, wave(3.6, t)) * sin(min(1, t / 1.1) * Double.pi)
+                return h * syl * 0.75 }
+        case "susto":
+            var l = 0.0
+            return make(1.0) { t in
+                l += (noise(1) - l) * 0.3
+                let s: Double = wave(820 + 300 * wave(17, t), t) + wave(1170, t) * 0.7
+                return (s * 0.35 + l * 0.7) * exp(-t * 3.2) }
+        case "coracao": return make(0.42) { t in
+                let u: Double = t < 0.17 ? t : t - 0.17
+                return wave(52, u) * exp(-u * 24) * (t < 0.17 ? 0.9 : 0.65) }
+        case "sugou": return make(0.8) { t in (wave(260 + 1500 * t * t, t) * 0.25 + noise(0.18)) * sin(min(1, t / 0.8) * Double.pi) }
         case "ponto": return make(0.3) { t in wave(t < 0.12 ? 660 : 990, t) * exp(-t * 8) * 0.5 }
         default: // rachando
             var l = 0.0
