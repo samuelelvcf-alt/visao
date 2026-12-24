@@ -1,6 +1,6 @@
 name: Testar
 on:
-  push: { branches: [main], paths-ignore: ['.github/**'] }
+  push: { branches: [main], paths-ignore: ['.github/**', 'Sources/Assets.xcassets/**', 'project.yml'] }
   workflow_dispatch:
 permissions: { contents: write }
 concurrency: { group: testes, cancel-in-progress: true }
