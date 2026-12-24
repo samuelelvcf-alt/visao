@@ -242,4 +242,14 @@ final class VisaoTests: XCTestCase {
         XCTAssertEqual(p.up.z, 1, accuracy: 0.01); XCTAssertEqual(p.normal.y, -1, accuracy: 0.01)
         Pose.headUp = SIMD3(0, 1, 0)
     }
+    func testEconomiaProcuraAMaoMenosVezes() {
+        func runs(found: Double, eco: Bool) -> Int {
+            var last = -1.0, n = 0
+            for i in 0..<60 { let t = Double(i) / 60; if HandTracker.due(t, lastRun: last, lastFound: found, economy: eco) { last = t; n += 1 } }
+            return n
+        }
+        XCTAssertEqual(runs(found: -10, eco: false), 60)
+        XCTAssertEqual(runs(found: 0.5, eco: true), 30, accuracy: 2)
+        XCTAssertLessThan(runs(found: -10, eco: true), 9)
+    }
 }

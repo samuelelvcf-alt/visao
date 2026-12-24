@@ -218,12 +218,13 @@ final class CameraRenderer {
             e.endEncoding()
             drawables.append(dr)
         }
+        let sharp: CGFloat = Settings.shared.economy ? 1.5 : 2
         let heavy = eyes.contains { !$0.world.isEmpty }
         for v in eyes {
-            pass(v.bg, v.world.isEmpty ? background : world, v.camera, [y, c], v.world, v.world.isEmpty ? 2 : quality)
+            pass(v.bg, v.world.isEmpty ? background : world, v.camera, [y, c], v.world, v.world.isEmpty ? sharp : quality)
             if let alpha, let depth {
                 v.hand.isHidden = false
-                pass(v.hand, cutout, v.cutout, [y, c, alpha, depth], [], 2)
+                pass(v.hand, cutout, v.cutout, [y, c, alpha, depth], [], sharp)
             } else { v.hand.isHidden = true }
         }
         cmd.addCompletedHandler { [weak self] b in

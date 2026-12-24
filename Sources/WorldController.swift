@@ -93,6 +93,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private var night = SleepState()
     private var light: Float?
     private var marking = 0
+    private var sleeping = false
     private var resting: UIView?
     private let motion = CMMotionManager()
     private var motionToWorld: simd_quatf?
@@ -170,18 +171,33 @@ final class WorldController: UIViewController, ARSessionDelegate {
         super.viewDidAppear(animated)
         UIApplication.shared.isIdleTimerDisabled = true
         if demo != nil || !ARWorldTrackingConfiguration.isSupported { startDemo(); return }
+        renderer?.saving = Settings.shared.economy
         session.run(configuration(), options: [.resetTracking, .removeExistingAnchors])
         say("Mexa o iPhone devagar para ele conhecer o quarto", 5)
     }
 
     private func configuration() -> ARWorldTrackingConfiguration {
-        let c = ARWorldTrackingConfiguration()
+        let c = ARWorldTrackingConfiguration(), eco = Settings.shared.economy
         c.worldAlignment = .gravity
         c.planeDetection = [.horizontal] // para achar a altura da cama
-        if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
+        if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth), !(eco && sleeping) {
             c.frameSemantics.insert(.personSegmentationWithDepth)
         }
+        // 30 quadros só na mão: no óculos daria tontura
+        if eco, !vr {
+            let now = c.videoFormat
+            let slow = ARWorldTrackingConfiguration.supportedVideoFormats.first {
+                $0.framesPerSecond == 30 && $0.imageResolution == now.imageResolution && $0.captureDeviceType == now.captureDeviceType
+            }
+            if let slow { c.videoFormat = slow }
+        }
         return c
+    }
+    /// Reconfigura a câmera sem perder o quarto.
+    private func tuneEnergy() {
+        renderer?.saving = Settings.shared.economy || sleeping
+        guard demo == nil, resting == nil, session.currentFrame != nil else { return }
+        session.run(configuration())
     }
 
     override func viewDidLayoutSubviews() {
@@ -226,7 +242,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         dismiss(animated: false)
     }
     @objc private func menuButton() { showMenu() }
-    @objc private func toggleMode() { vr.toggle(); applyMode() }
+    @objc private func toggleMode() { vr.toggle(); applyMode(); tuneEnergy() }
     @objc private func holdTouch(_ g: UILongPressGestureRecognizer) { if vr && g.state == .began { toggleMode() } }
 
     // MARK: janelas
@@ -312,7 +328,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             case "multiverso": p = PlacesPanel { [weak self] in self?.travel($0) }
             case "sono": p = sleepPanel()
             case "relogio": p = ClockPanel()
-            case "ajustes": p = SettingsPanel(toggleMode: { [weak self] in self?.toggleMode() })
+            case "ajustes": p = SettingsPanel(toggleMode: { [weak self] in self?.toggleMode() }, economyChanged: { [weak self] in self?.tuneEnergy() })
             default:
                 guard let s = a.url, let u = URL(string: s) else { return }
                 let w = WebPanel(app: a, url: u)
@@ -405,13 +421,16 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if let s = score { close(s) }
         night.begin()
         world.go(to: e, frame: bed.frame)
-        renderer?.saving = true
+        sleeping = true
+        tuneEnergy()
         startMotion()
         Sound.shared.ambience(e)
         hint("Boa noite. Apaga sozinho em \(night.minutes) minutos", 5)
     }
     private func stopNight() {
-        renderer?.saving = false
+        let was = sleeping
+        sleeping = false
+        if was { tuneEnergy() } else { renderer?.saving = Settings.shared.economy }
         motion.stopDeviceMotionUpdates()
         motionToWorld = nil; goodEye = nil
     }
@@ -425,8 +444,9 @@ final class WorldController: UIViewController, ARSessionDelegate {
     /// Fim da noite: desliga câmera, imagem e som, e deixa o iPhone bloquear a tela.
     private func rest() {
         guard resting == nil else { return }
-        session.pause()
+        sleeping = false // antes de tudo, para não religar a câmera
         stopNight()
+        session.pause()
         Sound.shared.ambience(0)
         for p in panels { close(p) }
         world.jump(crack: nil)

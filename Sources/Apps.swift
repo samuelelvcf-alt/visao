@@ -250,13 +250,16 @@ final class Settings {
     func get(_ k: String) -> Float { d.object(forKey: k) as? Float ?? items.first { $0.key == k }?.base ?? 0 }
     func bump(_ i: Item, _ dir: Float) { d.set(min(i.range.upperBound, max(i.range.lowerBound, get(i.key) + dir * i.step)), forKey: i.key) }
     func reset() { items.forEach { d.removeObject(forKey: $0.key) } }
+    /// Gasta menos bateria: menos quadros na mão, imagem um pouco menos nítida e menos procura de mão.
+    var economy: Bool { get { d.object(forKey: "economy") as? Bool ?? true } set { d.set(newValue, forKey: "economy") } }
     var skeleton: Bool { get { d.object(forKey: "skeleton") as? Bool ?? true } set { d.set(newValue, forKey: "skeleton") } }
 }
 
 final class SettingsPanel: Panel {
     private var values: [UILabel] = []
-    init(toggleMode: @escaping () -> Void) {
-        super.init(appID: "ajustes", title: "Ajustes", size: CGSize(width: 860, height: 800), width: 0.46)
+    private weak var saver: VButton?
+    init(toggleMode: @escaping () -> Void, economyChanged: @escaping () -> Void) {
+        super.init(appID: "ajustes", title: "Ajustes", size: CGSize(width: 860, height: 884), width: 0.46)
         let s = Settings.shared, w = content.bounds.width
         for (i, it) in s.items.enumerated() {
             let y = CGFloat(i) * 78 + 6
@@ -276,11 +279,16 @@ final class SettingsPanel: Panel {
                   VButton(text: "Desenho da mão", size: 23) { s.skeleton.toggle() },
                   VButton(text: "Voltar ao padrão", size: 23) { [weak self] in s.reset(); self?.refresh() }]
         for (i, b) in bs.enumerated() { b.frame = CGRect(x: 12 + CGFloat(i) * (bw + 12), y: y, width: bw, height: 72); content.addSubview(b) }
+        let e = VButton(symbol: "battery.75percent", text: "", size: 23) { [weak self] in s.economy.toggle(); self?.refresh(); economyChanged() }
+        e.frame = CGRect(x: 12, y: y + 84, width: w - 24, height: 72)
+        content.addSubview(e)
+        saver = e
         refresh()
     }
     required init?(coder: NSCoder) { fatalError() }
     private func refresh() {
         let s = Settings.shared
         for (l, i) in zip(values, s.items) { l.text = i.show(s.get(i.key)) }
+        saver?.label.text = s.economy ? "Economia de bateria: ligada" : "Economia de bateria: desligada"
     }
 }

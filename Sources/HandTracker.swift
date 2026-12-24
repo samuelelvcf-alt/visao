@@ -150,11 +150,19 @@ final class HandTracker {
         return r
     }()
     private var busy = false
+    private var lastRun = -1.0, lastFound = -10.0
+
+    /// Economia: sem mão na frente, procura 7 vezes por segundo; com mão, 30.
+    static func due(_ now: Double, lastRun: Double, lastFound: Double, economy: Bool) -> Bool {
+        guard economy else { return true }
+        return now - lastRun >= (now - lastFound < 1 ? 0.030 : 0.14)
+    }
     var onResult: (([HandSample]) -> Void)?
 
     /// Chamar na thread principal.
     func process(_ buffer: CVPixelBuffer, time: Double, camera: simd_float4x4, intrinsics: simd_float3x3) {
-        guard !busy else { return }
+        guard !busy, HandTracker.due(time, lastRun: lastRun, lastFound: lastFound, economy: Settings.shared.economy) else { return }
+        lastRun = time
         busy = true
         queue.async { [weak self] in
             guard let self else { return }
@@ -172,6 +180,7 @@ final class HandTracker {
             }
             DispatchQueue.main.async {
                 self.busy = false
+                if !samples.isEmpty { self.lastFound = time }
                 self.onResult?(samples)
             }
         }
