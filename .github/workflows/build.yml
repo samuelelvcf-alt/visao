@@ -42,9 +42,9 @@ jobs:
         run: |
           mkdir -p fotos
           gtimeout 120 xcrun simctl install "$ID" buildsim/Build/Products/Debug-iphonesimulator/Visao.app
-          for c in "menu 1" "ajustes 0" "sono 1" "sono11 1" "luta 0"; do set -- $c
+          for c in "menu 0" "ajustes 0" "ajustes 1" "multiverso 0"; do set -- $c
             gtimeout 20 xcrun simctl terminate "$ID" br.samuel.visao 2>/dev/null || true
-            gtimeout 40 xcrun simctl launch "$ID" br.samuel.visao -demo $1 -vr $2 || true; sleep 8
+            gtimeout 40 xcrun simctl launch "$ID" br.samuel.visao -demo $1 -vr $2 || true; sleep 14
             gtimeout 40 xcrun simctl io "$ID" screenshot "fotos/$1-$2.png" || true; done
       - if: always()
         run: bash resultado.sh simulador "${{ github.sha }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"

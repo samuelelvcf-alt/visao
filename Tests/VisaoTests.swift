@@ -252,4 +252,15 @@ final class VisaoTests: XCTestCase {
         XCTAssertEqual(runs(found: 0.5, eco: true), 30, accuracy: 2)
         XCTAssertLessThan(runs(found: -10, eco: true), 9)
     }
+    func testAjustesAbreETrocaAEconomia() {
+        let was = Settings.shared.economy
+        var told = 0
+        let p = SettingsPanel(toggleMode: {}, economyChanged: { told += 1 })
+        let win = inWindow(p)
+        let y = CGFloat(Settings.shared.items.count) * 78 + 20 + 84 + 36
+        p.button(at: CGPoint(x: 430, y: Panel.top + y))?.fire()
+        XCTAssertEqual(told, 1); XCTAssertNotEqual(Settings.shared.economy, was)
+        Settings.shared.economy = was
+        win.isHidden = true
+    }
 }
