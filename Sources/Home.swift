@@ -97,7 +97,7 @@ final class HomePanel: Panel {
         act = open
         self.go = go
         self.people = people
-        super.init(appID: "menu", title: "", size: CGSize(width: 1180, height: 790), width: 0.74)
+        super.init(appID: "menu", title: "", size: CGSize(width: 1180, height: 790), width: 0.62)
         let bar = UIView(frame: CGRect(x: 0, y: 200, width: 100, height: 390))
         bar.backgroundColor = Style.glass
         bar.layer.cornerRadius = 50
@@ -321,7 +321,7 @@ final class DialPanel: Panel {
     init(_ v: Float, change: @escaping (Float) -> Void, close: @escaping () -> Void) {
         value = v
         self.change = change
-        super.init(appID: "girar", title: "", size: CGSize(width: 420, height: 300), width: 0.26)
+        super.init(appID: "girar", title: "", size: CGSize(width: 420, height: 300), width: 0.2)
         let back = UIView(frame: CGRect(x: 90, y: 0, width: 240, height: 240))
         back.backgroundColor = Style.glass
         back.layer.cornerRadius = 120

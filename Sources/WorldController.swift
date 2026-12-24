@@ -402,7 +402,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             if let self, let p = self.panels.first(where: { $0.appID == "girar" }) { self.close(p) }
         })
         add(d)
-        place(d, vr ? 0.6 : 0.75, pitch: -0.36)
+        place(d, vr ? 0.6 : 0.75, pitch: vr ? -0.3 : -0.19)
     }
 
     /// Tela de cinema: a janela fica gigante e longe, e o quarto escurece.
@@ -436,9 +436,9 @@ final class WorldController: UIViewController, ARSessionDelegate {
             }
         })
         add(p)
-        // do lado da janela do WhatsApp
-        let v = w.pose.position - eye
-        p.pose = .facing(eye, at: eye + simd_normalize(v + w.pose.right * simd_length(v) * 0.62) * max(0.5, simd_length(v)))
+        // as duas janelas lado a lado, na frente
+        place(w, 0.92, yaw: 0.28)
+        place(p, 0.92, yaw: -0.29)
     }
 
     private func call(_ s: CallWatcher.State) {
@@ -1037,7 +1037,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         case "pessoas": showMenu(); (panels.last as? HomePanel)?.show(.people)
         case "ambientes": showMenu(); (panels.last as? HomePanel)?.show(.places)
         case "apps2": showMenu(); (panels.last as? HomePanel)?.show(.apps, page: 1)
-        case "girar": world.go(to: 2, frame: here); world.jump(crack: nil); immersion = 0.3; immersionNow = 0.3; showDial()
+        case "girar": world.go(to: 2, frame: here); world.jump(crack: nil); immersion = 0.14; immersionNow = 0.14; showDial()
         case "cinema": open(AppInfo.all[0]); if let w = panels.last as? WebPanel { toggleCinema(w) }
         case "whats": open(AppInfo.all[2]); if let w = panels.last as? WebPanel { linkHelp(w) }
         case "ligando": showMenu(); call(.talking)

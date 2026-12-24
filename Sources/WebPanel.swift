@@ -43,7 +43,7 @@ final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate, WKScriptMessage
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
         SystemKeyboard.block(in: w)
         guard appID == "whatsapp", !asked else { return }
-        for t in [5.0, 12, 25] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in self?.checkLogin() } }
+        for t in [1.5, 5.0, 12, 25] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in self?.checkLogin() } }
     }
     private static let byNumberJS = """
     (function(go){ const l = [...document.querySelectorAll('button,[role=button],a,span,div')].filter(e => e.textContent.length < 70 && /n[úu]mero de (telefone|celular)|phone number/i.test(e.textContent));
@@ -51,6 +51,10 @@ final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate, WKScriptMessage
     """
     private func checkLogin() {
         guard !asked else { return }
+        // no iPhone ele primeiro pede para baixar o app: segue direto para o WhatsApp Web
+        web.evaluateJavaScript("""
+        (function(){ const l = [...document.querySelectorAll('a,button,[role=button]')].filter(e => e.textContent.length < 60 && /continu.*whatsapp web/i.test(e.textContent)); if (l.length) l[l.length - 1].click(); })()
+        """)
         web.evaluateJavaScript(Self.byNumberJS + "(false)") { [weak self] r, _ in
             if let self, r as? Bool == true, !self.asked { self.asked = true; self.onLoggedOut?(self) }
         }

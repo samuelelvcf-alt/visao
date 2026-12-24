@@ -318,4 +318,20 @@ final class VisaoTests: XCTestCase {
         wait(for: [e], timeout: 20)
         win.isHidden = true
     }
+    /// Só conta o que apareceu: depende do site do WhatsApp.
+    func testWhatsAppChegaNaConexao() {
+        let w = WebPanel(app: AppInfo.all[2], url: URL(string: "https://web.whatsapp.com")!)
+        let win = inWindow(w)
+        var out = false
+        w.onLoggedOut = { _ in out = true }
+        for _ in 0..<35 where !out { RunLoop.main.run(until: Date() + 1) }
+        let read = "document.body.innerText.replace(/\\s+/g, ' ').slice(0, 260)"
+        print("ERRO? WhatsApp pediu ajuda: \(out). Tela: \(js(w, read) ?? "-")")
+        let e = expectation(description: "numero")
+        w.enterByNumber { ok in print("ERRO? WhatsApp clicou no numero: \(ok)"); e.fulfill() }
+        wait(for: [e], timeout: 10)
+        RunLoop.main.run(until: Date() + 5)
+        print("ERRO? WhatsApp depois: \(js(w, read) ?? "-")")
+        win.isHidden = true
+    }
 }
