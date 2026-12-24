@@ -45,11 +45,11 @@ final class GhostGame: SceneArena, Buttoned {
             h.seen += ((lit ? 1 : 0) - h.seen) * min(1, dt * (lit ? 7 : 3))
             if h.caught > 0 {
                 // sugado para dentro do celular
-                h.caught += dt * 1.5; h.p += (eye + forward * 0.12 - P3(0, 0.05, 0) - h.p) * min(1, dt * (2 + h.caught * 6)); ghosts[i] = h
+                h.caught += dt * 1.5; var into: P3 = eye + forward * 0.12; into.y -= 0.05; let k: Float = min(1, dt * (2 + h.caught * 6)); h.p += (into - h.p) * k; ghosts[i] = h
                 continue
             }
             if h.lunge > 0 { // susto
-                h.lunge += dt; h.p += (eye + v / d * 0.38 - h.p) * min(1, dt * 7); h.mood = 1
+                h.lunge += dt; let face: P3 = eye + v * (0.38 / d), k: Float = min(1, dt * 7); h.p += (face - h.p) * k; h.mood = 1
                 if lit, look > 0.975 { h.lunge = 0; h.wait = uni(5, 8); h.life -= 0.3; say("Espantou!"); events.append("sopro"); h.goal = eye + v / d * 2 }
                 else if d < 0.48 { lives -= 1; flash = 1; h.lunge = 0; h.wait = uni(6, 9); h.p = eye - v / d * 1.6; h.goal = h.p; events += ["susto", "dor"]; say("BUUU!", 1.5); if lives <= 0 { end() ; return } }
                 ghosts[i] = h; continue

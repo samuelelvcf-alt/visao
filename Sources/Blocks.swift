@@ -272,7 +272,11 @@ final class BlockGame: SceneArena, Placeable, Buttoned {
         if let u { if line.count == 1, let i = world.bodies.indices.last { world.bodies[i].q = turnY(atan2(-u.x, -u.z)); world.bodies[i].asleep = false }; spawn(.domino, p + P3(0, y, 0), turnY(atan2(-u.x, -u.z))) } else { spawn(.domino, p + P3(0, y, 0)) }
         events.append("clique")
     }
-    var score: (left: String, right: String, message: String) { needsSpot ? ("", "", text) : ("Peças \(world.bodies.count)", world.bodies.isEmpty ? "" : "Altura \(Int((world.bodies.filter { !$0.held }.map { $0.p.y + $0.h.y }.max() ?? 0) * 100)) cm", text) }
+    var score: (left: String, right: String, message: String) {
+        if needsSpot { return ("", "", text) }
+        var top: Float = 0; for b in world.bodies where !b.held { top = max(top, b.p.y + b.h.y) }
+        return ("Peças \(world.bodies.count)", top > 0 ? "Altura \(Int(top * 100)) cm" : "", text)
+    }
     var look: SceneLook { var l = SceneLook(); l.center = root.p + P3(0, 0.15, 0); l.radius = 0.75; l.shadow = 0.6; return l }
     func items(eye: P3) -> [Item] {
         if needsSpot { guard let s = spot else { return [] }; return [Item(shape: .holo, p: root.into(s) + P3(0, 0.004, 0), s: P3(0.3, 1, 0.3), tint: SIMD4(1, 0.7, 0.25, 0.9), ext: SIMD4(1, 0, 0, 0), soft: true, shadow: false)] }

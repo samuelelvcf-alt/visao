@@ -81,7 +81,7 @@ struct HandPair {
                 h[i].loose = 0
                 if !h[i].pinching { h[i].pinching = true; h[i].began = true; h[i].pinch = q; h[i].pinchV = P3(0, 0, 0) } else {
                     let n = h[i].pinch + (q - h[i].pinch) * min(1, dt * 20)
-                    h[i].pinchV += ((n - h[i].pinch) / max(dt, 0.004) - h[i].pinchV) * min(1, dt * 14); h[i].pinch = n
+                    let now: P3 = (n - h[i].pinch) / max(dt, 0.004), k: Float = min(1, dt * 14); h[i].pinchV += (now - h[i].pinchV) * k; h[i].pinch = n
                 }
             } else if h[i].pinching { h[i].loose += dt; if h[i].loose > 0.11 { h[i].pinching = false; h[i].ended = true } }
         }

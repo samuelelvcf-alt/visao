@@ -130,7 +130,7 @@ final class CityGame: SceneArena, Placeable, Buttoned {
         let a = aimed(), top = things.filter { $0.solid && $0.fixed && abs($0.p.x - a.x) < 0.03 && abs($0.p.z - a.z) < 0.03 }.map(\.s.y).max() ?? 0
         var p = P3(a.x + uni(-0.08, 0.08), 0.62, a.z + uni(-0.08, 0.08)); bolt = [p]
         let end = P3(a.x, top, a.z)
-        for i in 1...9 { let k = Float(i) / 9; p = p + (end - p) * (1 / Float(10 - i)) + (i < 9 ? rnd3(0.022) * (1 - k * 0.4) : P3(0, 0, 0)); bolt.append(p) }
+        for i in 1...9 { let k = Float(i) / 9; let go: Float = 1 / Float(10 - i); p += (end - p) * go; if i < 9 { let j: Float = 0.022 * (1 - k * 0.4); p += rnd3(j) }; bolt.append(p) }
         boltLife = 0.45; flash = 1; blast(end, 0.06, 55, fire: true); events += ["trovao"]; say("Raio!")
     }
     func meteor() { let a = aimed(); rocks.append((a + P3(0.55, 1.05, -0.35), P3(-0.55, -1.05, 0.35) / 1.15)); say("Meteoro chegando!"); events.append("fogo") }
