@@ -6,7 +6,7 @@ permissions: { contents: write }
 concurrency: { group: app, cancel-in-progress: true }
 jobs:
   iphone:
-    strategy: { fail-fast: false, matrix: { mac: [macos-latest, macos-15] } }
+    strategy: { fail-fast: false, matrix: { mac: [macos-15, macos-26] } }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 20
     steps:
@@ -24,7 +24,7 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release create "v${{ github.run_number }}" Visao.ipa --title "Visão ${{ github.run_number }}" --notes "Baixe o Visao.ipa e instale pelo Sideloadly." || true
   simulador:
-    strategy: { fail-fast: false, matrix: { mac: [macos-latest, macos-15] } }
+    strategy: { fail-fast: false, matrix: { mac: [macos-15-intel, macos-26, macos-14, macos-15] } }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 45
     steps:
@@ -38,6 +38,8 @@ jobs:
           xcrun simctl boot "$ID" || true
           gtimeout 900 xcodebuild -project Visao.xcodeproj -scheme Visao -destination "id=$ID" -derivedDataPath buildsim build-for-testing > simulador.log 2>&1 || { grep "error:" simulador.log | sort -u; exit 1; }
           gtimeout 900 xcodebuild -project Visao.xcodeproj -scheme Visao -destination "id=$ID" -derivedDataPath buildsim test-without-building >> simulador.log 2>&1 || echo "TESTES: falhou ou demorou demais" >> simulador.log
+      - if: always()
+        run: bash resultado.sh teste "${{ github.sha }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
       - name: Fotos da tela
         run: |
           mkdir -p fotos
