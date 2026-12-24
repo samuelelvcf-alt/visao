@@ -58,6 +58,8 @@ struct WorldState {
         if e == SleepPlace.fly { mix = 1; phase = .still }
         if e == 1 { env = 1 }
     }
+    /// Atravessou um portal: já está lá.
+    mutating func arrive(_ e: Int, frame f: LocalFrame) { env = e; frame = f; mix = e == 0 ? 0 : 1; crack = 0; hole = .zero; grow = 0; phase = .still }
     mutating func leave() { if env != 0 { phase = .leaving; if mix < 1 && crack > 0 { mix = 1 }; crack = 0; hole = .zero } }
     /// Pula a animação (usado nas fotos de teste).
     mutating func jump(crack c: Float?, hole h: SIMD4<Float> = .zero) { if let c { crack = c; hole = h; phase = .still } else { mix = 1; phase = .still } }
@@ -143,6 +145,50 @@ final class Sound {
                 v += 0.4 * wave(2093, t)
                 return v * exp(-t * 4) * 0.4
             }
+        case "toque": return make(0.12) { t in (wave(420, t) + 0.5 * wave(910, t)) * exp(-t * 38) * 0.4 }
+        case "trilho": return make(0.07) { t in (noise(0.5) + 0.6 * wave(210, t)) * exp(-t * 60) * 0.30 }
+        case "tiro": return make(0.22) { t in wave(700 - 2200 * t, t) * exp(-t * 14) * 0.30 }
+        case "laser": return make(0.16) { t in (wave(1900 - 8200 * t, t) + 0.15 * noise(1)) * exp(-t * 20) * 0.32 }
+        case "sopro":
+            var l = 0.0
+            return make(0.45) { t in l += (noise(1) - l) * 0.18; return l * sin(min(1, t / 0.45) * Double.pi) * 1.1 }
+        case "corte":
+            var l = 0.0
+            return make(0.22) { t in
+                l += (noise(1) - l) * 0.5
+                let a: Double = l * exp(-t * 22) * 0.9
+                let b: Double = noise(0.6) * exp(-abs(t - 0.05) * 60) * 0.5
+                return a + b
+            }
+        case "fogo":
+            var l = 0.0
+            return make(0.9) { t in l += (noise(1) - l) * 0.07; return l * 3.2 * min(1, t * 12) * exp(-t * 2.6) }
+        case "splash":
+            var l = 0.0
+            return make(1.0) { t in l += (noise(1) - l) * 0.28; return l * exp(-t * 4) * (0.8 + 0.3 * wave(9, t)) }
+        case "explode":
+            var l = 0.0
+            return make(1.1) { t in
+                l += (noise(1) - l) * 0.05
+                let a: Double = l * 5.5 * exp(-t * 4)
+                let b: Double = wave(62 - 24 * t, t) * exp(-t * 5) * 0.7
+                return a + b
+            }
+        case "portal": return make(1.2) { t in
+                let up: Double = wave(180 + 420 * t, t) * 0.28
+                let sh: Double = wave(1210, t) * wave(7, t) * 0.10
+                return (up + sh + noise(0.05)) * sin(min(1, t / 1.2) * Double.pi) }
+        case "rugido":
+            var l = 0.0
+            return make(1.6) { t in
+                l += (noise(1) - l) * 0.10
+                let g: Double = wave(58 + 10 * sin(t * 9), t) + 0.6 * wave(87, t)
+                return (g * 0.45 + l * 1.8) * sin(min(1, t / 1.6) * Double.pi) * (0.75 + 0.25 * wave(23, t))
+            }
+        case "filhote": return make(0.42) { t in wave(620 + 520 * sin(t * 15), t) * sin(min(1, t / 0.42) * Double.pi) * 0.28 }
+        case "nhac": return make(0.30) { t in
+                let q: Double = t.truncatingRemainder(dividingBy: 0.15)
+                return noise(0.8) * exp(-q * 45) * 0.8 }
         case "ponto": return make(0.3) { t in wave(t < 0.12 ? 660 : 990, t) * exp(-t * 8) * 0.5 }
         default: // rachando
             var l = 0.0
@@ -215,6 +261,13 @@ final class Sound {
                 v = l * 0.6 + m * 0.02 * swell(2, t)
                 v += cricket(t, 4200, 1.5) * 0.012
                 v += cricket(t + 0.8, 3700, 2.25) * 0.010
+            case 30: // lava
+                if Double.random(in: 0...1) < 0.0012 { drop = Double.random(in: 0.3...0.9) }
+                drop *= 0.996
+                v = l * 2.3 + drop * m * 0.5 + wave(41, t) * 0.10 * swell(3, t)
+            case 31: v = l * 1.6 * (0.6 + 0.4 * swell(4, t)) + m * 0.05 * pow(swell(7, t), 3) + wave(52, t) * 0.08 * swell(2, t)
+            case 36: v = l * 1.1 + wave(49, t) * 0.12 * (0.5 + 0.5 * swell(9, t)) + wave(98, t) * 0.03
+            case 39: v = l * 2.0 * (0.6 + 0.4 * swell(3, t)) + m * 0.09 * (0.4 + 0.6 * swell(5, t))
             case 8: v = l * 1.9 + wave(60, t) * 0.05
             default: // espaço
                 v = wave(55, t)

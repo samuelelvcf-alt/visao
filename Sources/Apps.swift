@@ -14,13 +14,18 @@ struct AppInfo {
     static func c(_ h: UInt32) -> UIColor {
         UIColor(red: CGFloat(h >> 16 & 255) / 255, green: CGFloat(h >> 8 & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: 1)
     }
+    static func named(_ id: String) -> AppInfo { all.first { $0.id == id } ?? all[0] }
     static let all: [AppInfo] = [
         AppInfo(id: "youtube", name: "YouTube", symbol: "play.rectangle.fill", color: c(0xE62117), url: "https://m.youtube.com"),
+        AppInfo(id: "multiverso", name: "Multiverso", symbol: "globe.americas.fill", color: c(0x5B2C9D)),
+        AppInfo(id: "quarto", name: "Quarto Maluco", symbol: "wand.and.stars", color: c(0xE8590C)),
+        AppInfo(id: "maos", name: "Mãos Mágicas", symbol: "hand.raised.fingers.spread.fill", color: c(0x0C8599)),
+        AppInfo(id: "feras", name: "Feras e Batalhas", symbol: "flame.fill", color: c(0x9C1C28)),
+        AppInfo(id: "russa", name: "Montanha-russa", symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", color: c(0x3B5BDB)),
         AppInfo(id: "spotify", name: "Spotify", symbol: "music.note", color: c(0x1AA64B), url: "https://open.spotify.com"),
         AppInfo(id: "whatsapp", name: "WhatsApp", symbol: "message.fill", color: c(0x20B858), url: "https://web.whatsapp.com", desktop: true),
         AppInfo(id: "instagram", name: "Instagram", symbol: "camera.fill", color: c(0xD6336C), url: "https://www.instagram.com", portrait: true),
         AppInfo(id: "tiktok", name: "TikTok", symbol: "music.quarternote.3", color: c(0x22232B), url: "https://www.tiktok.com", portrait: true),
-        AppInfo(id: "multiverso", name: "Multiverso", symbol: "globe.americas.fill", color: c(0x5B2C9D)),
         AppInfo(id: "pingpong", name: "Pingue-pongue", symbol: "figure.table.tennis", color: c(0xD9480F)),
         AppInfo(id: "luta", name: "Luta", symbol: "figure.boxing", color: c(0xB02A37)),
         AppInfo(id: "jogos", name: "Jogos", symbol: "gamecontroller.fill", color: c(0x6C47E0), url: "https://poki.com/br"),
@@ -193,7 +198,7 @@ final class Settings {
     private let d = UserDefaults.standard
     struct Item { var key: String; var name: String; var base: Float; var step: Float; var range: ClosedRange<Float>; var show: (Float) -> String }
     let items: [Item] = [
-        Item(key: "push", name: "Quanto afundar o dedo", base: 28, step: 4, range: 12...60) { "\(Int($0)) mm" },
+        Item(key: "push", name: "Quanto afundar o dedo", base: 24, step: 4, range: 12...60) { "\(Int($0)) mm" },
         Item(key: "hand", name: "Distância da mão", base: 100, step: 5, range: 60...150) { "\(Int($0))%" },
         Item(key: "reach", name: "Até onde vale a minha mão", base: 75, step: 5, range: 40...120) { "\(Int($0)) cm" },
         Item(key: "ipd", name: "Distância entre os olhos", base: 63, step: 1, range: 52...74) { "\(Int($0)) mm" },

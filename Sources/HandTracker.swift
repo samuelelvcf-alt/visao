@@ -157,6 +157,41 @@ struct HandOwner {
     }
 }
 
+/// Distância da mão sem tremer. O tamanho absoluto da mão oscila muito de um quadro para o outro;
+/// a proporção entre dois quadros seguidos, não. Usa a proporção e corrige devagar pelo tamanho.
+struct SteadyDepth {
+    private static let joints: [HandSample.Joint] = [.wrist, .thumbCMC, .indexMCP, .middleMCP, .ringMCP, .littleMCP]
+    private var points: [HandSample.Joint: SIMD2<Float>] = [:]
+    private var depth: Float?
+    private var time = 0.0
+
+    mutating func reset() { depth = nil; points = [:] }
+    mutating func update(_ h: HandSample, raw: Float) -> Float {
+        defer { points = h.points; time = h.time }
+        guard let d = depth, h.time > time, h.time - time < 0.25 else {
+            if h.time == time, let d = depth { return d }
+            depth = raw
+            return raw
+        }
+        var r: [Float] = []
+        for (i, a) in Self.joints.enumerated() {
+            for b in Self.joints[(i + 1)...] {
+                guard let p = h.points[a], let q = h.points[b], let p0 = points[a], let q0 = points[b] else { continue }
+                let l = simd_length(p - q), l0 = simd_length(p0 - q0)
+                if l > 12, l0 > 12 { r.append(l / l0) }
+            }
+        }
+        guard r.count >= 5 else { depth = raw; return raw }
+        r.sort()
+        // média do miolo: ignora os pares que pularam
+        let mid = r[(r.count / 4)..<(r.count - r.count / 4)], k = max(0.7, min(1.4, mid.reduce(0, +) / Float(mid.count)))
+        let guess = d / k, off = abs(raw - guess) / max(guess, 0.05)
+        let out = guess + (raw - guess) * (off > 0.35 ? 0.4 : 0.05)
+        depth = out
+        return out
+    }
+}
+
 /// Procura a mão numa fila separada, para a tela não travar.
 final class HandTracker {
     private let queue = DispatchQueue(label: "maos", qos: .userInteractive)

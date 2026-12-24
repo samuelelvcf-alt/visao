@@ -2,7 +2,15 @@ import UIKit
 import simd
 
 /// Mão dentro do jogo, em metros, no canto do jogo.
-struct GameHand { var position: SIMD3<Float>; var time: Double; var open: Bool }
+struct GameHand {
+    var position: SIMD3<Float>
+    var time: Double
+    var open: Bool
+    /// Ponta do indicador, se está apontando, e o lugar da pinça (só fora das janelas).
+    var tip = SIMD3<Float>(repeating: 0)
+    var pointing = false
+    var pinch: SIMD3<Float>?
+}
 
 protocol Game {
     var id: Float { get }

@@ -9,6 +9,20 @@ final class MetalView: UIView {
 }
 
 /// Desenha a câmera no fundo e, por cima das janelas, o recorte da mão de verdade.
+/// Malha desenhada por cima do cenário (trilho, riscos de luz).
+struct MeshDraw {
+    var buffer: MTLBuffer
+    var range: Range<Int>
+    /// Do lugar da malha para a câmera.
+    var matrix: simd_float4x4
+    /// Olho no lugar da malha.
+    var eye: SIMD3<Float>
+    var fog = SIMD4<Float>(0, 0, 0, 0)
+    /// Cenário que pode esconder a malha (-1 = nenhum) e altura do chão.
+    var land: Float = -1
+    var ground: Float = 0
+}
+
 final class CameraRenderer {
     let device: MTLDevice
     private let queue: MTLCommandQueue
@@ -16,6 +30,10 @@ final class CameraRenderer {
     private let cutout: MTLRenderPipelineState
     private let bones: MTLRenderPipelineState
     private let world: MTLRenderPipelineState
+    /// Uma experiência por vez, montada só quando é aberta.
+    private var arenas: [Int: (full: MTLRenderPipelineState, mesh: MTLRenderPipelineState)] = [:]
+    private var building = Set<Int>()
+    private let source: String
     private let demo: (y: MTLTexture, c: MTLTexture)?
     /// Nitidez dos mundos: baixa sozinha se a placa de vídeo não der conta.
     private(set) var quality: CGFloat = 1
@@ -118,6 +136,72 @@ final class CameraRenderer {
     }
     """
 
+    private static let arenaMain = """
+
+    fragment vec4 arenaFrag(V in [[stage_in]], constant vec4* U [[buffer(0)]], texture2d<float> y [[texture(0)]], texture2d<float> c [[texture(1)]]) {
+        return arenaPixel(in.uv, U, y, c);
+    }
+    struct MV { float4 p; float4 t; float4 c; };
+    struct MU { float4x4 m; float4 eye; float4 view; float4 lens; float4 fog; float4 land; };
+    struct MO { float4 pos [[position]]; float4 c; float side; float kind; };
+    vertex MO meshVert(uint i [[vertex_id]], device const MV* v [[buffer(0)]], constant MU& u [[buffer(1)]]) {
+        MV a = v[i]; float3 p = a.p.xyz; MO o; o.side = 0; o.kind = a.t.w; o.c = a.c;
+        if (a.t.w > 0.5) { float3 s = cross(a.t.xyz, p - u.eye.xyz); p += s / max(length(s), 1e-5) * a.p.w; o.side = sign(a.p.w); }
+        float3 q = (u.m * float4(p, 1)).xyz; float w = -q.z;
+        float2 uv = float2(u.lens.x * q.x + u.lens.z * w, -u.lens.y * q.y + u.lens.w * w);
+        float2 n = (uv - u.view.xy * w) / u.view.zw;
+        o.pos = float4(n.x * 2 - w, w - n.y * 2, w - 0.05, w);
+        float d = length(p - u.eye.xyz);
+        o.c.rgb = mix(o.c.rgb, u.fog.rgb, 1 - exp(-d * u.fog.w));
+    #if ARENA == 19
+        // atrás de uma montanha, o trilho some
+        if (u.land.x > -0.5 && a.t.w < 0.5 && d > 14) { float hide = 0; float3 b = p + float3(0, 1.0, 0); for (int k = 1; k < 14; k++) { float3 e = mix(u.eye.xyz, b, float(k) / 14.0); hide = max(hide, smoothstep(0.2, 1.4, landH(e.xz, u.land.x) - e.y - u.land.y)); } o.c.a *= 1 - hide; }
+    #endif
+        return o;
+    }
+    fragment float4 meshFrag(MO in [[stage_in]]) {
+        if (in.kind < 0.5) return float4(in.c.rgb * in.c.a, in.c.a);
+        float e = abs(in.side), core = smoothstep(0.62, 0.25, e), glow = (1 - e) * (1 - e);
+        float3 c = in.c.rgb * (0.9 * glow + 0.9 * core) + float3(0.55) * core * core;
+        return float4(c * in.c.a, saturate(core + glow * 0.5) * in.c.a * 0.75);
+    }
+    """
+
+    /// Monta a experiência sem travar a tela.
+    func prepare(_ id: Int, done: (() -> Void)? = nil) {
+        guard arenas[id] == nil, !building.contains(id) else { if arenas[id] != nil { done?() }; return }
+        building.insert(id)
+        let d = device, code = source
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let o = Self.arena(d, code, id)
+            DispatchQueue.main.async { self?.building.remove(id); if let o { self?.arenas[id] = o }; done?() }
+        }
+    }
+    static func arena(_ d: MTLDevice, _ code: String, _ id: Int) -> (full: MTLRenderPipelineState, mesh: MTLRenderPipelineState)? {
+        do {
+            let o = MTLCompileOptions()
+            o.preprocessorMacros = ["ARENA": NSNumber(value: id)]
+            let lib = try d.makeLibrary(source: code, options: o)
+            func make(_ v: String, _ f: String, blend: Bool) throws -> MTLRenderPipelineState {
+                let p = MTLRenderPipelineDescriptor()
+                p.vertexFunction = lib.makeFunction(name: v)
+                p.fragmentFunction = lib.makeFunction(name: f)
+                let a = p.colorAttachments[0]!
+                a.pixelFormat = .bgra8Unorm
+                if blend {
+                    a.isBlendingEnabled = true
+                    a.sourceRGBBlendFactor = .one; a.sourceAlphaBlendFactor = .one
+                    a.destinationRGBBlendFactor = .oneMinusSourceAlpha; a.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+                }
+                return try d.makeRenderPipelineState(descriptor: p)
+            }
+            return (try make("vert", "arenaFrag", blend: false), try make("meshVert", "meshFrag", blend: true))
+        } catch { print("ERRO NA EXPERIENCIA \(id): \(error)"); return nil }
+    }
+    func has(_ id: Int) -> Bool { arenas[id] != nil }
+    /// Só para os testes.
+    func build(_ id: Int) -> Bool { arenas[id] = Self.arena(device, source, id); return arenas[id] != nil }
+
     init?() {
         guard let d = MTLCreateSystemDefaultDevice(), let q = d.makeCommandQueue(),
               let file = Bundle(for: CameraRenderer.self).url(forResource: "World", withExtension: "txt"),
@@ -128,6 +212,8 @@ final class CameraRenderer {
             return nil
         }
         device = d; queue = q
+        let extra = Bundle(for: CameraRenderer.self).url(forResource: "Arena", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+        source = Self.shader + "\n" + code + "\n" + extra + Self.arenaMain
         func pipeline(_ f: String) -> MTLRenderPipelineState? {
             let p = MTLRenderPipelineDescriptor()
             p.vertexFunction = lib.makeFunction(name: "vert")
@@ -181,6 +267,8 @@ final class CameraRenderer {
     }
 
     struct Eye {
+        var arena = 0
+        var meshes: [MeshDraw] = []
         var bg: MetalView
         var hand: MetalView
         /// Onde cai a imagem da câmera e onde cai o recorte da mão, em pontos.
@@ -212,7 +300,7 @@ final class CameraRenderer {
         }
         #endif
         var drawables: [CAMetalDrawable] = []
-        func pass(_ v: MetalView, _ p: MTLRenderPipelineState, _ r: CGRect, _ tex: [MTLTexture], _ data: [SIMD4<Float>], _ scale: CGFloat) {
+        func pass(_ v: MetalView, _ p: MTLRenderPipelineState, _ r: CGRect, _ tex: [MTLTexture], _ data: [SIMD4<Float>], _ scale: CGFloat, meshes: [MeshDraw] = [], line: MTLRenderPipelineState? = nil) {
             let b = v.bounds.size
             guard b.width > 0, b.height > 0, r.width > 0, r.height > 0 else { return }
             let want = CGSize(width: (b.width * scale).rounded(), height: (b.height * scale).rounded())
@@ -235,13 +323,23 @@ final class CameraRenderer {
             if p === cutout { e.setFragmentBytes(hands, length: MemoryLayout<SIMD4<Float>>.stride * hands.count, index: 1) }
             for (i, t) in tex.enumerated() { e.setFragmentTexture(t, index: i) }
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            if let line, !meshes.isEmpty {
+                e.setRenderPipelineState(line)
+                for m in meshes where !m.range.isEmpty {
+                    let u: [SIMD4<Float>] = [m.matrix.columns.0, m.matrix.columns.1, m.matrix.columns.2, m.matrix.columns.3, SIMD4(m.eye, 0), data[0], data[1], m.fog, SIMD4(m.land, m.ground, 0, 0)]
+                    e.setVertexBytes(u, length: MemoryLayout<SIMD4<Float>>.stride * u.count, index: 1)
+                    e.setVertexBuffer(m.buffer, offset: 0, index: 0)
+                    e.drawPrimitives(type: .triangle, vertexStart: m.range.lowerBound, vertexCount: m.range.count)
+                }
+            }
             e.endEncoding()
             drawables.append(dr)
         }
         let sharp: CGFloat = Settings.shared.economy ? 1.5 : 2
         let heavy = eyes.contains { !$0.world.isEmpty }
         for v in eyes {
-            pass(v.bg, v.world.isEmpty ? background : world, v.camera, [y, c], v.world, v.world.isEmpty ? sharp : quality)
+            let show = arenas[v.arena]
+            pass(v.bg, v.world.isEmpty ? background : (show?.full ?? world), v.camera, [y, c], v.world, v.world.isEmpty ? sharp : quality, meshes: v.meshes, line: show?.mesh)
             if !pieces.isEmpty {
                 v.hand.isHidden = false
                 pass(v.hand, bones, v.cutout, [y, c], [], sharp)

@@ -108,7 +108,7 @@ final class VisaoTests: XCTestCase {
         XCTAssertEqual(run { t in max(0.10, 0.45 - Float(t) * 0.35) }, 0)
     }
     func testSiteNaoAbreOTecladoDoIPhone() {
-        let w = WebPanel(app: AppInfo.all[0], url: URL(string: "about:blank")!)
+        let w = WebPanel(app: AppInfo.named("youtube"), url: URL(string: "about:blank")!)
         let v = SystemKeyboard.contentView(of: w.web)
         XCTAssertNotNil(v); XCTAssertNotNil(v?.inputView); XCTAssertEqual(v?.inputView?.bounds.height, 0); XCTAssertNil(v?.inputAccessoryView)
     }
@@ -159,7 +159,7 @@ final class VisaoTests: XCTestCase {
         return out
     }
     func testClicarNoCampoAbreSoOTecladoFlutuanteEDigita() {
-        let w = WebPanel(app: AppInfo.all[0], url: URL(string: "about:blank")!)
+        let w = WebPanel(app: AppInfo.named("youtube"), url: URL(string: "about:blank")!)
         let win = inWindow(w)
         w.web.loadHTMLString("<meta name=viewport content='width=device-width'><body style='margin:0'><input id=a style='position:absolute;left:100px;top:100px;width:300px;height:60px'><button id=b style='position:absolute;left:100px;top:300px;width:200px;height:60px' onclick='this.textContent=9'>x</button>", baseURL: nil)
         for _ in 0..<40 where js(w, "document.getElementById('b') ? 1 : 0") as? Int != 1 { RunLoop.main.run(until: Date() + 0.5) }
@@ -177,7 +177,7 @@ final class VisaoTests: XCTestCase {
         win.isHidden = true
     }
     func testYouTubeCarrega() throws {
-        let w = WebPanel(app: AppInfo.all[0], url: URL(string: "https://m.youtube.com")!)
+        let w = WebPanel(app: AppInfo.named("youtube"), url: URL(string: "https://m.youtube.com")!)
         let win = inWindow(w)
         var n = 0
         for _ in 0..<60 where n < 40 { RunLoop.main.run(until: Date() + 1); n = js(w, "document.querySelectorAll('body *').length") as? Int ?? 0 }
@@ -309,7 +309,7 @@ final class VisaoTests: XCTestCase {
         XCTAssertEqual(CallPanel.clock(125), "2:05")
     }
     func testCodigoDoWhatsApp() {
-        let w = WebPanel(app: AppInfo.all[2], url: URL(string: "about:blank")!)
+        let w = WebPanel(app: AppInfo.named("whatsapp"), url: URL(string: "about:blank")!)
         let win = inWindow(w)
         w.web.loadHTMLString("<body><button onclick=\"document.getElementById('c').innerHTML=[...'ABCD-1234'].map(x=>'<span>'+x+'</span> ').join('')\"><span>Entrar com número de telefone</span></button><div id=c></div>", baseURL: nil)
         for _ in 0..<40 where js(w, "document.getElementById('c') ? 1 : 0") as? Int != 1 { RunLoop.main.run(until: Date() + 0.5) }
@@ -320,7 +320,7 @@ final class VisaoTests: XCTestCase {
     }
     /// Só conta o que apareceu: depende do site do WhatsApp.
     func testWhatsAppChegaNaConexao() {
-        let w = WebPanel(app: AppInfo.all[2], url: URL(string: "https://web.whatsapp.com")!)
+        let w = WebPanel(app: AppInfo.named("whatsapp"), url: URL(string: "https://web.whatsapp.com")!)
         let win = inWindow(w)
         var out = false
         w.onLoggedOut = { _ in out = true }
@@ -333,5 +333,145 @@ final class VisaoTests: XCTestCase {
         RunLoop.main.run(until: Date() + 5)
         print("ERRO? WhatsApp depois: \(js(w, read) ?? "-")")
         win.isHidden = true
+    }
+
+    // MARK: toque
+
+    /// Mão de mentira a z metros, com tremor nos pontos, como a câmera vê.
+    private func fakeHand(_ z: Float, t: Double, noise: Float) -> HandSample {
+        let f: Float = 1450
+        let shape: [(HandSample.Joint, SIMD2<Float>)] = [(.wrist, SIMD2(0, 0)), (.thumbCMC, SIMD2(-0.03, -0.03)), (.indexMCP, SIMD2(-0.028, -0.088)), (.middleMCP, SIMD2(-0.006, -0.09)), (.ringMCP, SIMD2(0.014, -0.085)), (.littleMCP, SIMD2(0.033, -0.075)), (.indexTip, SIMD2(-0.035, -0.16))]
+        var p: [HandSample.Joint: SIMD2<Float>] = [:]
+        for (j, v) in shape { p[j] = SIMD2(960, 720) + v * f / z + SIMD2(Float.random(in: -noise...noise), Float.random(in: -noise...noise)) }
+        return HandSample(time: t, camera: matrix_identity_float4x4, intrinsics: simd_float3x3(SIMD3(f, 0, 0), SIMD3(0, f, 0), SIMD3(960, 720, 1)), points: p)
+    }
+    /// Quantos cliques certos em 40 tentativas, com e sem o novo cálculo de distância.
+    func testToqueComTremorAcertaMais() {
+        func score(_ smart: Bool) -> (ok: Int, ghost: Int) {
+            var ok = 0, ghost = 0
+            for _ in 0..<40 {
+                var push = PushDetector(), depth = SteadyDepth(), tip = OneEuro(), clicks: [Double] = []
+                push.depth = smart ? 0.024 : 0.028
+                for i in 0..<75 {
+                    let t = Double(i) / 30, go = max(0, min(1, (t - 1.2) / 0.18)) - max(0, min(1, (t - 1.7) / 0.2))
+                    let h = fakeHand(0.45 + 0.05 * Float(go), t: t, noise: 2.2), raw = h.depth(handScale: 1) ?? 0.45
+                    let z = smart ? depth.update(h, raw: raw) : raw
+                    let p = tip.filter(h.world(h.points[.indexTip]!, depth: z), at: t), d = 0.86 + p.z
+                    if push.update(t: t, pointing: true, distance: d, at: SIMD2(p.x, p.y), side: SIMD3(p.x, p.y, 0)).clickAt != nil { clicks.append(t) }
+                }
+                if clicks.contains(where: { $0 > 1.15 && $0 < 1.75 }) { ok += 1 }
+                ghost += clicks.filter { $0 <= 1.15 || $0 >= 1.75 }.count
+            }
+            return (ok, ghost)
+        }
+        let old = score(false), new = score(true)
+        print("ERRO? toque antigo \(old.ok)/40 e \(old.ghost) sem querer; novo \(new.ok)/40 e \(new.ghost) sem querer")
+        XCTAssertGreaterThanOrEqual(new.ok, 34); XCTAssertLessThanOrEqual(new.ghost, 3)
+    }
+
+    // MARK: experiências
+
+    private func run(_ g: inout Arena, _ sec: Float, eye: (Float) -> SIMD3<Float> = { _ in .zero }, hands: (Float) -> [GameHand] = { _ in [] }) -> [String] {
+        var all: [String] = []
+        for i in 0..<Int(sec * 60) { let t = Float(i) / 60; g.update(dt: 1 / 60, eye: eye(t), hands: hands(t)); all += g.events; g.events = [] }
+        return all
+    }
+    func testTodasAsExperienciasRodamECabemNosDados() {
+        for e in Experience.all {
+            var g = Experience.make(e.id)
+            _ = run(&g, 60, hands: { t in [GameHand(position: SIMD3(0.2 * sin(t * 3), -0.1, -0.5), time: Double(t), open: Int(t) % 6 < 2, tip: SIMD3(0.25 * sin(t * 5), 0.1 * cos(t * 4), -0.5), pointing: Int(t) % 6 > 3)] })
+            XCTAssertLessThanOrEqual(g.data.count, 39, e.name)
+            XCTAssertTrue(g.data.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && $0.w.isFinite }, e.name)
+        }
+    }
+    func testDesenhosDasExperienciasCompilam() {
+        guard let r = CameraRenderer() else { return XCTFail("sem placa") }
+        for id in 10...19 { XCTAssertTrue(r.build(id), "experiência \(id)") }
+    }
+    func testLavaDesviarSalva() {
+        func hits(_ dodge: Bool) -> Float {
+            var g = LavaGame(); g.shoot(at: .zero)
+            for i in 0..<150 { g.update(dt: 1 / 60, eye: dodge && i > 30 ? SIMD3(0.35, 0, 0) : .zero, hands: []) }
+            return g.energy
+        }
+        XCTAssertEqual(hits(true), 100); XCTAssertEqual(hits(false), 80)
+    }
+    func testPortalComCirculoNoAr() {
+        var g: Arena = PortalGame()
+        let e = run(&g, 4, hands: { t in [GameHand(position: .zero, time: Double(t), open: false, tip: SIMD3(0.1 * cos(t * 3), 0.1 * sin(t * 3), -0.5), pointing: t < 2.4)] })
+        XCTAssertTrue(e.contains("portal"))
+        // atravessa andando para a frente
+        let w = run(&g, 3, eye: { t in SIMD3(0, 0, -min(1.4, t * 0.9)) })
+        XCTAssertTrue(w.contains { $0.hasPrefix("mundo:") }, "\(w)")
+        var line: Arena = PortalGame()
+        XCTAssertFalse(run(&line, 3, hands: { t in [GameHand(position: .zero, time: Double(t), open: false, tip: SIMD3(0.2 * sin(t * 2), 0, -0.5), pointing: true)] }).contains("portal"))
+    }
+    func testMaoRapidaCortaEDevagarNao() {
+        var g = FruitGame(); g.throwFruit(0, x: 0)
+        for _ in 0..<40 { g.update(dt: 1 / 60, eye: .zero, hands: []) }
+        let p = g.fruits[0].p, far = p * 0.5
+        g.slice(from: far + SIMD3(0, 0.5, 0), to: far + SIMD3(0.2, 0.5, 0), eye: .zero); XCTAssertEqual(g.points, 0)
+        g.slice(from: far - SIMD3(0.15, 0, 0), to: far + SIMD3(0.15, 0, 0), eye: .zero); XCTAssertEqual(g.points, 1)
+    }
+    func testInvasaoAtiraESoma() {
+        var g = InvadeGame(); g.addDrone(at: SIMD3(0, 0, -1.5))
+        for _ in 0..<3 { g.shoot(from: SIMD3(0.1, -0.1, -0.4), dir: SIMD3(0, 0, -1), eye: .zero) }
+        XCTAssertTrue(g.drones.isEmpty); XCTAssertEqual(g.points, 5)
+    }
+    func testDragaoPousaNaMaoECome() {
+        var g = DragonGame(); let before = g.meals
+        for i in 0..<600 { g.update(dt: 1 / 60, eye: .zero, hands: [GameHand(position: SIMD3(0.1, -0.1, -0.5), time: Double(i) / 60, open: true)]) }
+        XCTAssertGreaterThan(g.sit, 0.9)
+        g.drop(SIMD3(-0.4, 0, -1))
+        for _ in 0..<480 { g.update(dt: 1 / 60, eye: .zero, hands: []) }
+        XCTAssertEqual(g.meals, before + 1)
+        UserDefaults.standard.set(before, forKey: "dragao.macas")
+    }
+    func testChefaoEscudoSeguraORaio() {
+        func after(_ shield: Bool) -> Float {
+            var g = BossGame(); g.skip(to: .charge(0.8))
+            for i in 0..<130 { g.update(dt: 1 / 60, eye: .zero, hands: shield ? [GameHand(position: SIMD3(0, -0.01, -0.45), time: Double(i) / 60, open: true)] : []) }
+            return g.energy
+        }
+        XCTAssertEqual(after(true), 100); XCTAssertLessThan(after(false), 100)
+        var g = BossGame(); g.skip(to: .core(4)); let was = g.life
+        for i in 0..<120 { g.update(dt: 1 / 60, eye: .zero, hands: [GameHand(position: SIMD3(0, -0.2, -0.5), time: Double(i) / 60, open: false, tip: SIMD3(0, -0.13, -0.5), pointing: true)]) }
+        XCTAssertLessThan(g.life, was - 10)
+    }
+    func testMontanhasRussasChegamAoFim() {
+        for k in 0..<6 {
+            let t = Track(kind: k, seat: 1.05)
+            // passo igual e sem quinas
+            for i in 2..<(t.points.count - 1) {
+                XCTAssertEqual(simd_length(t.points[i] - t.points[i - 1]), Track.step, accuracy: 0.12, "\(k) \(i)")
+                let a = simd_normalize(t.points[i] - t.points[i - 1]), b = simd_normalize(t.points[i + 1] - t.points[i])
+                XCTAssertGreaterThan(simd_dot(a, b), 0.93, "quina \(k) \(i)")
+            }
+            let m = t.mesh(kind: k, floor: 1.3)
+            XCTAssertEqual(m.starts[0] < m.vertices.count, true); XCTAssertEqual(m.starts[t.points.count - 2], 0)
+            var g = RideGame(kind: k), n = 0, turn: Float = 0, old = g.axes.z
+            while !g.done && n < 60 * 240 { g.update(dt: 1 / 60, eye: .zero, hands: []); n += 1; turn = max(turn, simd_length(g.axes.z - old)); old = g.axes.z }
+            print("ERRO? trilho \(k): \(n / 60) s, \(g.score.message), giro por quadro \(turn)")
+            XCTAssertTrue(g.done); XCTAssertLessThan(turn, 0.08)
+        }
+    }
+    func testEscultorGuardaEDesfaz() {
+        Sculpture.shared.clear()
+        var g: Arena = SculptGame()
+        _ = run(&g, 2, hands: { t in [GameHand(position: .zero, time: Double(t), open: false, pinch: SIMD3(0.2 * sin(t * 2), 0, -0.5))] })
+        XCTAssertGreaterThan(Sculpture.shared.vertices.count, 60)
+        Sculpture.shared.undo(); XCTAssertEqual(Sculpture.shared.vertices.count, 0)
+    }
+    func testAplicativosNovosTemTudoDentro() {
+        for (id, items) in [("quarto", Experience.room), ("maos", Experience.hands), ("feras", Experience.beasts), ("russa", Experience.rides)] {
+            var went: [Int] = []
+            guard let p = HubPanel.make(id, go: { went.append($0) }) else { return XCTFail(id) }
+            for b in p.content.subviews.compactMap({ $0 as? VButton }) where items.contains(where: { $0.name == b.accessibilityLabel }) {
+                XCTAssertTrue(p.button(at: b.convert(CGPoint(x: b.bounds.midX, y: b.bounds.midY), to: p)) === b)
+                b.fire()
+            }
+            XCTAssertEqual(went, items.map(\.id))
+        }
+        XCTAssertEqual(Experience.all.count, 15)
     }
 }

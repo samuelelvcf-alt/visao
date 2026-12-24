@@ -66,6 +66,15 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private var handSeen = 0.0
     private var tipFilter = OneEuro(), pinchFilter = OneEuro(minCutoff: 1.8, beta: 4)
     private var push = PushDetector()
+    private var steady = SteadyDepth()
+    /// Pinça rápida, sem arrastar: clica, como no Vision.
+    private var tap: (panel: Panel, at: CGPoint, button: VButton?, start: Double, from: SIMD3<Float>)?
+    // experiências
+    private var arenaPanel: ArenaPanel?
+    private var experience: Experience?
+    private var arenaStarted = 0.0, floorAt = 0.0
+    private var trackBuffer: (buffer: MTLBuffer, starts: [Int], cart: MTLBuffer, cartCount: Int)?
+    private var sculptBuffer: MTLBuffer?, sculptVersion = -1, sculptCount = 0
     private var pushTarget: ObjectIdentifier?
     private var pointedAt = -1.0
     private var owner = HandOwner()
@@ -108,7 +117,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private let motion = CMMotionManager()
     private var motionToWorld: simd_quatf?
     private var goodEye: SIMD3<Float>?
-    private var handDepth: Float = 0.5
+    private var handDepth: Float = 0.5, handZ: Float = 0.5
     private var lastTime = 0.0
     private let started = CACurrentMediaTime()
     private weak var hintPanel: HintPanel?
@@ -284,6 +293,11 @@ final class WorldController: UIViewController, ARSessionDelegate {
         mirrors.removeValue(forKey: ObjectIdentifier(p))?.removeFromSuperview()
         panels.removeAll { $0 === p }
         if p === score { score = nil; game = nil }
+        if p === arenaPanel {
+            arenaPanel = nil; game = nil; experience = nil; trackBuffer = nil
+            wantsPlanes = false
+            Sound.shared.ambience(world.env)
+        }
         if p === keyboard { keyboard = nil }
         if p === cinema?.panel { cinema = nil }
         if p.appID == "whatsapp", let a = panels.first(where: { $0.appID == "whatsajuda" }) { close(a) }
@@ -346,6 +360,9 @@ final class WorldController: UIViewController, ARSessionDelegate {
             switch a.id {
             case "fotos": p = PhotosPanel()
             case "multiverso": p = PlacesPanel { [weak self] in self?.travel($0) }
+            case "quarto", "maos", "feras", "russa":
+                guard let h = HubPanel.make(a.id, go: { [weak self] in self?.startExperience($0) }) else { return }
+                p = h
             case "sono": openedSleep(); p = sleepPanel()
             case "respirar": p = BreathPanel()
             case "relogio": p = ClockPanel()
@@ -603,6 +620,98 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if over { rest() }
     }
 
+    // MARK: experiências
+
+    private func startExperience(_ id: Int, restart: Bool = false) {
+        guard let e = Experience.all.first(where: { $0.id == id }) else { return }
+        if world.isSleep { stopNight(); world.arrive(0, frame: here) }
+        if let s = score { close(s) }
+        if let a = arenaPanel { close(a) }
+        panels.filter { $0.appID != "recado" }.forEach(close)
+        still.reset()
+        gameFrame = here
+        var g = Experience.make(id)
+        if g is SculptGame { if let f = Sculpture.shared.frame { gameFrame = f } else { Sculpture.shared.frame = gameFrame } }
+        if var p = g as? PortalGame { p.place = world.env; g = p }
+        if var r = g as? RideGame {
+            // no óculos, sem escolher nada, começa no modo que não enjoa
+            r.forceComfort = vr && UserDefaults.standard.object(forKey: "russa.conforto") == nil
+            g = r
+            let m = r.track.mesh(kind: r.kind, floor: g.floor), c = Track.cart(kind: r.kind, seat: RideGame.seat)
+            if let d = renderer?.device, let b = d.makeBuffer(bytes: m.vertices, length: m.vertices.count * MemoryLayout<MeshVertex>.stride), let k = d.makeBuffer(bytes: c, length: c.count * MemoryLayout<MeshVertex>.stride) {
+                trackBuffer = (b, m.starts, k, c.count)
+            }
+        }
+        game = g
+        experience = e
+        arenaStarted = lastTime; floorAt = 0
+        let shape = Int(g.id)
+        renderer?.prepare(shape)
+        var tools: ArenaPanel.Sculpt?
+        if g is SculptGame {
+            func change(_ f: @escaping (inout SculptGame) -> Void) { if var s = game as? SculptGame { f(&s); game = s } }
+            tools = ArenaPanel.Sculpt(color: { i in change { $0.color = i } }, width: { change { $0.width = ($0.width + 1) % SculptGame.widths.count } },
+                                      mirror: { [weak self] in change { $0.mirror.toggle() }; let on = (self?.game as? SculptGame)?.mirror ?? false; self?.hint(on ? "Espelho ligado: desenha dos dois lados" : "Espelho desligado", 2); return on },
+                                      undo: { Sculpture.shared.undo() }, clear: { Sculpture.shared.clear() })
+        }
+        let p = ArenaPanel(title: e.name, again: g is SculptGame ? nil : { [weak self] in DispatchQueue.main.async { self?.startExperience(id, restart: true) } }, sculpt: tools)
+        arenaPanel = p
+        add(p)
+        let at: SIMD3<Float> = g is SculptGame ? SIMD3(0, -0.30, -0.85) : (g is RideGame ? SIMD3(0, 0.52, -1.55) : SIMD3(0, 0.62, -1.9))
+        p.pose = .facing(eye, at: (g is SculptGame ? here : gameFrame).world(at))
+        if g is RideGame { p.metersPerPoint *= 0.72 }
+        if !restart, !e.help.isEmpty { hint(e.help, 6) }
+        wantsPlanes = true
+        tuneEnergy()
+        let sound = [10: 30, 11: 31, 13: 1, 16: 36, 18: 36, 19: 39][shape] ?? world.env
+        Sound.shared.ambience(sound)
+    }
+
+    /// Chão e parede de verdade, se o ARKit achar.
+    private func measureRoom() {
+        guard var g = game as? Arena, demo == nil, lastTime - floorAt > 0.7 else { return }
+        floorAt = lastTime
+        let down = ARRaycastQuery(origin: eye, direction: SIMD3(0, -1, 0), allowing: .existingPlaneInfinite, alignment: .horizontal)
+        let found = session.raycast(down).map { self.gameFrame.origin.y - $0.worldTransform.columns.3.y }.filter { $0 > 0.65 && $0 < 2.1 }.max()
+        if let f = found, abs(f - g.floor) > 0.02 { g.floor += (f - g.floor) * (g.time < 1.5 ? 1 : 0.3); game = g }
+    }
+
+    /// Malhas do quadro: trilho, carrinho e riscos de luz.
+    private func arenaMeshes(_ o: SIMD3<Float>) -> [MeshDraw] {
+        guard let g = game as? Arena, let device = renderer?.device else { return [] }
+        let r = simd_float3x3(camera.columns.0.xyz, camera.columns.1.xyz, camera.columns.2.xyz).transpose, t = -(r * o)
+        let view = simd_float4x4(SIMD4(r[0], 0), SIMD4(r[1], 0), SIMD4(r[2], 0), SIMD4(t, 1))
+        let x = gameFrame.world(SIMD3(1, 0, 0)) - gameFrame.origin, z = gameFrame.world(SIMD3(0, 0, 1)) - gameFrame.origin
+        let place = simd_float4x4(SIMD4(x, 0), SIMD4(0, 1, 0, 0), SIMD4(z, 0), SIMD4(gameFrame.origin, 1))
+        let m = view * place, e = gameFrame.local(o)
+        var out: [MeshDraw] = []
+        if let ride = g as? RideGame, let b = trackBuffer {
+            let n = b.starts.count, first = max(0, min(n - 2, Int((ride.s - 7) / Track.step))), last = max(first, min(n - 2, Int((ride.s + 150) / Track.step)))
+            let end = first == 0 ? b.buffer.length / MemoryLayout<MeshVertex>.stride : b.starts[first - 1]
+            let a = ride.axes, at = ride.place + a.x * e.x + a.y * e.y + a.z * e.z
+            let fogs: [SIMD4<Float>] = [SIMD4(0.80, 0.60, 0.46, 0.0042), SIMD4(0.24, 0.07, 0.04, 0.0065), SIMD4(0.10, 0.20, 0.28, 0.0060), SIMD4(0.02, 0.02, 0.06, 0.006), SIMD4(0.32, 0.12, 0.34, 0.0062), SIMD4(0.05, 0.30, 0.38, 0.030)]
+            let land: [Float] = [0, 1, 2, -1, -1, 3]
+            out.append(MeshDraw(buffer: b.buffer, range: b.starts[last]..<end, matrix: m * ride.toLocal, eye: at, fog: fogs[ride.kind], land: land[ride.kind], ground: ride.floor))
+            out.append(MeshDraw(buffer: b.cart, range: 0..<b.cartCount, matrix: m, eye: e))
+        }
+        if g is SculptGame {
+            let v = Sculpture.shared.vertices, size = MemoryLayout<MeshVertex>.stride
+            if sculptBuffer == nil { sculptBuffer = device.makeBuffer(length: (Sculpture.limit + 24) * size) }
+            if let b = sculptBuffer, Sculpture.shared.version != sculptVersion {
+                // só copia o que é novo
+                let from = v.count > sculptCount ? sculptCount : 0
+                v.withUnsafeBytes { s in if s.count > from * size, let p = s.baseAddress { memcpy(b.contents() + from * size, p + from * size, s.count - from * size) } }
+                sculptCount = v.count; sculptVersion = Sculpture.shared.version
+            }
+            if let b = sculptBuffer, !v.isEmpty { out.append(MeshDraw(buffer: b, range: 0..<v.count, matrix: m, eye: e)) }
+        }
+        for t in g.trails {
+            let v = MeshVertex.ribbon(t.points, t.width, t.color)
+            if !v.isEmpty, let b = device.makeBuffer(bytes: v, length: v.count * MemoryLayout<MeshVertex>.stride) { out.append(MeshDraw(buffer: b, range: 0..<v.count, matrix: m, eye: e)) }
+        }
+        return out
+    }
+
     private func startGame(_ a: AppInfo) {
         if let s = score { close(s) }
         panels.filter { $0.appID != "recado" }.forEach(close)
@@ -633,14 +742,30 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         if was == .cracking && world.phase == .still { Sound.shared.ambience(1); UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
         guard var g = game else { return }
+        still.reset()
+        if g is Arena {
+            // só começa quando o desenho estiver pronto
+            guard renderer?.has(Int(g.id)) ?? true else { arenaPanel?.show(("", "", "Preparando…")); return }
+            measureRoom()
+            g = game ?? g
+        }
         g.update(dt: dt, eye: gameFrame.local(eye), hands: gameHands)
         for e in g.events {
+            if e.hasPrefix("mundo:"), let n = Int(e.dropFirst(6)) {
+                world.arrive(n, frame: here)
+                immersion = 1; immersionNow = 1
+                Sound.shared.ambience(n)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                continue
+            }
             Sound.shared.play(e)
+            if e == "explode" || e == "corte" || e == "toque" { UIImpactFeedbackGenerator(style: e == "explode" ? .heavy : .light).impactOccurred() }
             if e == "bola" || e == "soco" || e == "dor" { UIImpactFeedbackGenerator(style: e == "bola" ? .light : .heavy).impactOccurred() }
         }
         g.events = []
         game = g
         score?.show(g.score)
+        if g is Arena { arenaPanel?.show(g.score) }
     }
 
     private func worldData(_ e: EyeView, _ i: Int) -> [SIMD4<Float>] {
@@ -649,7 +774,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let w = Float(imageSize.width), h = Float(imageSize.height), cam = imageRect(e, i)
         let o = eye + camera.columns.0.xyz * off
         _ = k
-        var u = [SIMD4<Float>](repeating: .zero, count: 24)
+        var u = [SIMD4<Float>](repeating: .zero, count: game is Arena ? 64 : 24)
         u[0] = SIMD4(Float(-r.minX / r.width), Float(-r.minY / r.height), Float(b.width / r.width), Float(b.height / r.height))
         u[1] = SIMD4(intrinsics[0][0] / w, intrinsics[1][1] / h, intrinsics[2][0] / w, intrinsics[2][1] / h)
         u[2] = SIMD4(Float((r.minX - cam.minX) / r.width), 0, 0, Float(CACurrentMediaTime() - started))
@@ -659,7 +784,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
         u[8] = SIMD4(world.crack, world.mix, game?.id ?? 0, world.isSleep || world.wantsHand ? 0 : 1 - immersionNow)
         u[9] = world.frame.data
         u[10] = gameFrame.data
-        for (n, d) in (game?.data ?? []).enumerated() where n < 8 { u[11 + n] = d }
+        if let a = game as? Arena {
+            u[24] = SIMD4(a.floor, a.wall, a.time, 0)
+            for (n, d) in a.data.enumerated() where n < 39 { u[25 + n] = d }
+        } else { for (n, d) in (game?.data ?? []).enumerated() where n < 8 { u[11 + n] = d } }
         if world.isSleep { for (n, d) in night.data(bed, env: world.env, mix: world.mix).enumerated() { u[19 + n] = d } }
         return u
     }
@@ -731,6 +859,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         world.frame.origin += d
         bed.frame.origin += d
         gameFrame.origin += d
+        Sculpture.shared.frame?.origin += d
     }
 
     /// Depois de acordar o iPhone está em outro lugar: traz as janelas para a frente de novo.
@@ -778,9 +907,14 @@ final class WorldController: UIViewController, ARSessionDelegate {
     }
 
     private func drawEyes(_ frame: ARFrame?) {
-        var v = [CameraRenderer.Eye(bg: left.bg, hand: left.hand, camera: imageRect(left, 0), cutout: handRect(left, 0), world: worldData(left, 0))]
-        if vr { v.append(CameraRenderer.Eye(bg: right.bg, hand: right.hand, camera: imageRect(right, 1), cutout: handRect(right, 1), world: worldData(right, 1))) }
-        renderer?.draw(frame, eyes: v, hands: cutouts, pieces: pieceData(), dim: dim)
+        let id = game is Arena ? Int(game?.id ?? 0) : 0
+        func one(_ e: EyeView, _ i: Int) -> CameraRenderer.Eye {
+            var v = CameraRenderer.Eye(bg: e.bg, hand: e.hand, camera: imageRect(e, i), cutout: handRect(e, i), world: worldData(e, i))
+            v.arena = id
+            if id > 0 { v.meshes = arenaMeshes(eye + camera.columns.0.xyz * lens(e, i).1) }
+            return v
+        }
+        renderer?.draw(frame, eyes: vr ? [one(left, 0), one(right, 1)] : [one(left, 0)], hands: cutouts, pieces: pieceData(), dim: dim)
     }
 
     /// A câmera é uma só: a imagem dela fica plana, na distância "ponto de encontro do 3D".
@@ -876,7 +1010,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
 
     private func lostHand() {
         hand = nil; cursor = nil; hot = nil; grab = nil; progress = 0; locked = nil; pointedAt = -1
-        push.reset(); tipFilter.reset(); pinchFilter.reset()
+        push.reset(); tipFilter.reset(); pinchFilter.reset(); steady.reset(); tap = nil
         openSince = nil; openProgress = 0
         gameHands = []; openPalm = nil
     }
@@ -899,12 +1033,27 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         let mine = owner.pick(seen.map(\.at), time: all.first?.time ?? handSeen, reach: Settings.shared.get("reach") / 100, limit: game == nil ? 1 : 2).map { seen[$0] }
         updateCutouts(mine.map(\.hand))
-        gameHands = game == nil ? [] : mine.map { GameHand(position: gameFrame.local($0.at.position), time: $0.hand.time, open: $0.hand.isOpen) }
         handle(mine.first?.hand)
+        gameHands = game == nil ? [] : mine.enumerated().map { n, m in
+            let h = m.hand, z = n == 0 ? handZ : m.at.depth
+            var g = GameHand(position: gameFrame.local(h.palm.map { h.world($0, depth: z) } ?? m.at.position), time: h.time, open: h.isOpen)
+            g.tip = gameFrame.local(h.points[.indexTip].map { h.world($0, depth: z) } ?? m.at.position)
+            g.pointing = h.isPointing
+            // a pinça só vale para o jogo se não pegou uma janela
+            if let gap = h.pinchGap, gap < 0.030, !h.isPointing, let p = h.pinchPoint {
+                let w = h.world(p, depth: z)
+                var free = pick(eye, simd_normalize(w - eye)) == nil
+                if n == 0, let k = grab { if case .nothing = k { free = true } else { free = false } }
+                if free { g.pinch = gameFrame.local(w) }
+            }
+            return g
+        }
     }
 
     private func handle(_ s: HandSample?) {
-        guard let s, let z = s.depth(handScale: Settings.shared.get("hand") / 100) else { return }
+        guard let s, let raw = s.depth(handScale: Settings.shared.get("hand") / 100) else { return }
+        let z = steady.update(s, raw: raw)
+        handZ = z
         hand = s
         handDepth += (z - handDepth) * 0.3
         openPalm = s.isOpen ? s.palm.map { s.world($0, depth: z) } : nil
@@ -917,17 +1066,37 @@ final class WorldController: UIViewController, ARSessionDelegate {
         // pinça: só arrasta
         if pinching, let px = s.pinchPoint {
             openSince = nil; openProgress = 0; progress = 0
-            push.reset()
-            drag(pinchFilter.filter(s.world(px, depth: z), at: s.time), from: o)
+            push.reset(); locked = nil
+            let w = pinchFilter.filter(s.world(px, depth: z), at: s.time)
+            if grab == nil {
+                tap = nil
+                if let (p, _, q) = pick(o, simd_normalize(w - o)) {
+                    let b = p.aimedButton(at: q, holding: hot)
+                    if b != nil || !p.isGrip(q) { tap = (p, q, b, s.time, w) }
+                    hot = b
+                }
+            } else if let t = tap, simd_length(w - t.from) > 0.035 || s.time - t.start > 0.6 { tap = nil; hot = nil }
+            drag(w, from: o)
             return
         }
-        if grab != nil { endGrab() }
+        if grab != nil {
+            endGrab()
+            if let t = tap, s.time - t.start <= 0.65, panels.contains(where: { $0 === t.panel }) {
+                tap = nil
+                front(t.panel)
+                Sound.shared.play("clique")
+                if let b = t.button { b.fire() } else { t.panel.click(at: t.at) }
+                hot = nil
+                return
+            }
+            tap = nil
+        }
         pinchFilter.reset()
 
         // indicador apontado: afundar clica. Ao afundar, o dedo encurta para a câmera e o formato
         // some por um instante; por isso continua valendo por um quarto de segundo
         if s.isPointing { pointedAt = s.time }
-        if s.isPointing || push.isPressed || (s.time - pointedAt < 0.25 && !s.isOpen), let px = s.points[.indexTip] {
+        if s.isPointing || push.isPressed || (s.time - pointedAt < 0.40 && !s.isOpen && gap > 0.028), let px = s.points[.indexTip] {
             openSince = nil; openProgress = 0
             let tip = tipFilter.filter(s.world(px, depth: z), at: s.time)
             cursor = tip
@@ -952,11 +1121,16 @@ final class WorldController: UIViewController, ARSessionDelegate {
             }
             return
         }
-        cursor = nil; hot = nil; progress = 0; locked = nil
+        progress = 0; locked = nil
         push.reset(); tipFilter.reset()
+        // dedos quase juntos: já mostra o que a pinça vai clicar
+        if gap < 0.055, !s.isOpen, let px = s.pinchPoint, let (p, _, q) = pick(o, simd_normalize(s.world(px, depth: z) - o)) {
+            cursor = s.world(px, depth: z)
+            hot = p.aimedButton(at: q, holding: hot)
+        } else { cursor = nil; hot = nil }
 
         // mão aberta e parada: menu
-        if s.isOpen, let c = s.palm {
+        if s.isOpen, !(game is Arena), let c = s.palm {
             if openSince == nil || simd_length(c - openAt) > 0.035 * (s.pixelsPerMeter ?? 1000) { openSince = s.time; openAt = c }
             let t = Float(s.time - (openSince ?? s.time))
             openProgress = openDone ? 0 : min(1, max(0, (t - 0.2) / (game == nil ? 0.6 : 2)))
@@ -1033,13 +1207,18 @@ final class WorldController: UIViewController, ARSessionDelegate {
 
     private func startDemo() {
         switch demo {
-        case "youtube", "teclado": open(AppInfo.all[0])
+        case "youtube", "teclado": open(AppInfo.named("youtube"))
         case "pessoas": showMenu(); (panels.last as? HomePanel)?.show(.people)
         case "ambientes": showMenu(); (panels.last as? HomePanel)?.show(.places)
         case "apps2": showMenu(); (panels.last as? HomePanel)?.show(.apps, page: 1)
+        case let d? where d.hasPrefix("exp"):
+            let n = d.dropFirst(3).split(separator: "-").compactMap { Int($0) }
+            _ = renderer?.build(min(19, n.first ?? 10))
+            startExperience(n.first ?? 10)
+            if let t = n.dropFirst().first { demoArena(Float(t)) }
         case "girar": world.go(to: 2, frame: here); world.jump(crack: nil); immersion = 0.14; immersionNow = 0.14; showDial()
-        case "cinema": open(AppInfo.all[0]); if let w = panels.last as? WebPanel { toggleCinema(w) }
-        case "whats": open(AppInfo.all[2]); if let w = panels.last as? WebPanel { linkHelp(w) }
+        case "cinema": open(AppInfo.named("youtube")); if let w = panels.last as? WebPanel { toggleCinema(w) }
+        case "whats": open(AppInfo.named("whatsapp")); if let w = panels.last as? WebPanel { linkHelp(w) }
         case "ligando": showMenu(); call(.talking)
         case "rachando": world.go(to: 1, frame: here); world.jump(crack: 0.36, hole: SIMD4(0.10, -0.05, -0.75, 0.042))
         case let d? where d.hasPrefix("sono"):
@@ -1066,6 +1245,21 @@ final class WorldController: UIViewController, ARSessionDelegate {
         camera.columns.3 = SIMD4(0.05, 0.02, 0, 1)
         link = CADisplayLink(target: self, selector: #selector(demoTick))
         link?.add(to: .main, forMode: .common)
+    }
+    /// Adianta a experiência e finge uma mão, para as fotos de teste.
+    private func demoArena(_ t: Float) {
+        guard var g = game as? Arena else { return }
+        if var r = g as? RideGame { r.skip(to: t); game = r; return }
+        for i in 0..<Int(t * 30) {
+            let q = Float(i) / 30, c = Double(q)
+            var h = GameHand(position: SIMD3(0.25, -0.12, -0.55), time: c, open: false)
+            if g is PortalGame { h.pointing = q > 0.3; h.tip = SIMD3(0.10 + 0.11 * cos(q * 4), 0.02 + 0.11 * sin(q * 4), -0.5) }
+            if g is SculptGame { let a = q * 2.2; h.pinch = SIMD3(0.26 * sin(a) * cos(a * 0.35), 0.16 * sin(a * 1.7), -0.75 + 0.18 * cos(a)) }
+            if g is FruitGame { h.tip = SIMD3(0.35 * sin(q * 6), 0.1 * cos(q * 9), -0.5) }
+            if g is InvadeGame { h.pointing = true; h.tip = SIMD3(0.12 * sin(q), 0, -0.5) }
+            g.update(dt: 1 / 30, eye: .zero, hands: g is LavaGame || g is ZeroGame ? [] : [h])
+        }
+        game = g
     }
     @objc private func demoTick() {
         CATransaction.begin()

@@ -599,6 +599,6 @@ vec4 worldPixel(vec2 view UA CA){
     vec2 q = max(vec2(abs(le.x - U[19].x) - U[19].z, abs(le.z + 0.60) - 1.05), vec2(0.0)); float w = smoothstep(0.22, 0.45, length(q)); if (w > 0.0) c = mix(c, CAM(camUV(rd UP)), w * 0.85 * mixv); }
   // se andar demais dentro de um ambiente, o quarto reaparece (segurança)
   if (e > 0.5 && e < 10.5 && mixv > 0.5) { float w = smoothstep(1.1, 1.6, length(le.xz)); if (w > 0.0) c = mix(c, CAM(camUV(rd UP)), w * 0.85); }
-  if (U[8].z > 0.5) { vec4 g = gameColor(yaw(eye - U[10].xyz, U[10].w), yaw(rd, U[10].w), t UP); c = mix(c, g.xyz, g.w); }
+  if (U[8].z > 0.5 && U[8].z < 9.5) { vec4 g = gameColor(yaw(eye - U[10].xyz, U[10].w), yaw(rd, U[10].w), t UP); c = mix(c, g.xyz, g.w); }
   return vec4(sat(c.x), sat(c.y), sat(c.z), 1.0);
 }
