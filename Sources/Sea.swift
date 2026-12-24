@@ -86,10 +86,10 @@ final class SeaScene {
         let paints: [P3] = [P3(1.0, 0.30, 0.22), P3(0.95, 0.42, 0.62), P3(1.0, 0.62, 0.18), P3(0.55, 0.28, 0.75), P3(0.92, 0.82, 0.45), P3(0.35, 0.62, 0.72)]
         for i in 0..<(ride ? 560 : 190) {
             let f = Float(i) + (ride ? 900 : 0), u = hash(f * 1.7 + 3); var x: Float, z: Float
-            if ride { let d = hash(f) * 575, s: Float = hash(f + 5) < 0.5 ? -1 : 1; x = Self.rail(d) + s * (2.6 + 15 * pow(hash(f + 8), 1.4)); z = -d } else { let a = hash(f) * 6.283, r = 2.3 + 17 * pow(hash(f + 8), 0.9); x = cos(a) * r; z = sin(a) * r }
+            if ride { let d = hash(f) * 575, s: Float = hash(f + 5) < 0.5 ? -1 : 1; x = Self.rail(d) + s * (2.2 + 11 * pow(hash(f + 8), 1.5)); z = -d } else { let a = hash(f) * 6.283, r = 2.3 + 17 * pow(hash(f + 8), 0.9); x = cos(a) * r; z = sin(a) * r }
             // juntos em manchas
             if noise(x * 0.35 + 20, z * 0.35) < 0.40, i % 5 != 0 { let k = noise(x * 0.5, z * 0.5 + 9) - 0.5; x += k * 3; z += k * 2 }
-            let y = h(x, z) - zero, q = turnY(hash(f + 1) * 6.28), c = paints[min(5, Int(hash(f + 2) * 6))], big: Float = ride ? 1.7 : 1, k = 0.7 + 0.8 * hash(f + 4)
+            let y = h(x, z) - zero, q = turnY(hash(f + 1) * 6.28), c = paints[min(5, Int(hash(f + 2) * 6))], big: Float = ride ? 2.6 : 1, k = 0.7 + 0.8 * hash(f + 4)
             var it = Item(shape: .coral, p: P3(x, y - 0.03, z), q: q)
             if u < 0.26 { it.s = P3(1, 1, 1) * 0.62 * k * big; it.tint = SIMD4(c, 1) }
             else if u < 0.42 { it.shape = .fan; it.s = P3(1, 1, 1) * 0.85 * k * big; it.tint = SIMD4([P3(0.62, 0.12, 0.42), P3(0.95, 0.42, 0.12), P3(0.85, 0.75, 0.15)][Int(hash(f + 6) * 2.99)], 1) }
@@ -103,22 +103,22 @@ final class SeaScene {
     var solids: [Solid] { [Solid(key: isRide ? "mar2" : "mar", version: 1, vertices: { [vertices] in vertices }, shadow: false)] }
     /// eye no lugar do mar; ahead = até onde vale a pena desenhar.
     func items(eye: P3, time t: Float) -> [Item] {
-        let reach: Float = isRide ? 46 : 26
+        let reach: Float = isRide ? 62 : 26
         var o = fixed.filter { simd_length($0.p - eye) < reach }
-        let c = isRide ? P3(Self.rail(-eye.z + 14), 0, eye.z - 14) : P3(0, 0, 0)
+        let c = isRide ? P3(Self.rail(-eye.z + 15), max(0, eye.y - 4.5), eye.z - 15) : P3(0, 0, 0)
         o.append(Item(shape: .water, p: P3(eye.x, isRide ? 24 : Self.surface, eye.z), s: P3(180, 1, 180), soft: false, shadow: false))
         // cardumes
         let looks: [(P3, P3, Float)] = [(P3(1.0, 0.42, 0.04), P3(0.95, 0.95, 0.92), 2), (P3(0.10, 0.32, 0.95), P3(0.98, 0.82, 0.10), 5), (P3(0.98, 0.85, 0.12), P3(0.10, 0.10, 0.14), 3), (P3(0.75, 0.80, 0.85), P3(0.62, 0.68, 0.76), 1)]
         for i in 0..<34 {
             let f = Float(i), g = i / 9, G = Float(g), dir: Float = g % 2 == 0 ? 1 : -1, sp: Float = 0.13 + 0.03 * G
-            let a: Float = dir * t * sp + G * 1.9 + (f - G * 9) * 0.085 + 0.05 * sin(t * 0.7 + f), R: Float = 2.7 + G * 1.25 + 0.7 * hash(f + 5)
+            let a: Float = dir * t * sp + G * 1.9 + (f - G * 9) * 0.085 + 0.05 * sin(t * 0.7 + f), R: Float = (2.7 + G * 1.25 + 0.7 * hash(f + 5)) * (isRide ? 1.6 : 1)
             let y: Float = 0.75 + G * 0.45 + 0.75 * hash(f + 9) + 0.10 * sin(t * 0.8 + f * 2)
-            let p = c + P3(cos(a) * R, y + (isRide ? 3 : 0), sin(a) * R), v = P3(-sin(a), 0.06 * cos(t * 0.8 + f * 2), cos(a)) * dir, L = looks[g % 4], s: Float = 0.17 + 0.10 * hash(f + 3) + (g == 3 ? 0.10 : 0)
+            let p = c + P3(cos(a) * R, y * (isRide ? 1.7 : 1), sin(a) * R), v = P3(-sin(a), 0.06 * cos(t * 0.8 + f * 2), cos(a)) * dir, L = looks[g % 4], s: Float = 0.17 + 0.10 * hash(f + 3) + (g == 3 ? 0.10 : 0) + (isRide ? 0.22 : 0)
             o.append(Item(shape: .fish, p: p, q: turnY(atan2(-v.x, -v.z)) * simd_quatf(angle: v.y, axis: P3(1, 0, 0)), s: P3(1.15, 1.1, 1) * s, tint: SIMD4(L.0, t * (7 + 2 * hash(f)) + f), ext: SIMD4(L.1, L.2)))
         }
         // os grandes, com a pele de verdade
         for i in 0..<5 {
-            let f = Float(i), a: Float = -t * (0.075 + 0.012 * f) + f * 1.35, R: Float = 3.4 + f * 1.5, p = c + P3(cos(a) * R, 1.1 + 0.55 * f + 0.2 * sin(t * 0.3 + f) + (isRide ? 4 : 0), sin(a) * R), v = P3(sin(a), 0, -cos(a)), s: Float = 0.85 + 0.35 * hash(f + 30)
+            let f = Float(i), a: Float = -t * (0.075 + 0.012 * f) + f * 1.35, R: Float = 3.4 + f * 1.5, p = c + P3(cos(a) * R, 1.1 + 0.55 * f + 0.2 * sin(t * 0.3 + f) + (isRide ? 1 : 0), sin(a) * R), v = P3(sin(a), 0, -cos(a)), s: Float = (0.85 + 0.35 * hash(f + 30)) * (isRide ? 2 : 1)
             o.append(Item(shape: .fish, p: p, q: turnY(atan2(-v.x, -v.z)), s: P3(1, 1, 1) * s, tint: SIMD4(1.05, 1.1, 1.15, t * 3.2 + f * 2)))
         }
         for i in 0..<26 { // bolhas
@@ -129,7 +129,7 @@ final class SeaScene {
     }
     func look(center: P3, up: P3 = P3(0, 1, 0), night: Float = 0) -> SceneLook {
         var l = SceneLook(); l.kind = 2; l.sun = simd_normalize(P3(-0.28, 1, 0.22)); l.sunColor = P3(0.86, 1.10, 1.12); l.sky = P3(0.20, 0.44, 0.58); l.ground = P3(0.12, 0.18, 0.20); l.exposure = 0.80
-        l.fog = isRide ? 0.042 : 0.062; l.fogColor = P3(0.010, 0.135, 0.235); l.center = center; l.radius = isRide ? 16 : 6; l.shadow = 0.8
+        l.fog = isRide ? 0.026 : 0.062; l.fogColor = P3(0.010, 0.135, 0.235); if isRide { l.sunColor *= 1.35; l.sky *= 1.25 }; l.center = center; l.radius = isRide ? 16 : 6; l.shadow = 0.8
         return l
     }
 }

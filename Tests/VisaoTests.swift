@@ -46,8 +46,9 @@ final class VisaoTests: XCTestCase {
     func testDesenhoCompila() { XCTAssertNotNil(CameraRenderer()) }
 
     func testRaquetePerfeitaMantemABola() {
+        // o robô erra por sorteio: joga até ele errar uma vez
         var g = PongGame(), hits = 0, lost = 0
-        for i in 0..<(60 * 60) {
+        for i in 0..<(60 * 240) where g.me == 0 || i < 3600 {
             let t = Double(i) / 60
             g.update(dt: 1 / 60, eye: .zero, hands: [GameHand(position: SIMD3(g.ball.x, g.ball.y, -0.46), time: t, open: false)])
             hits += g.events.filter { $0 == "bola" }.count

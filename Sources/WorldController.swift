@@ -773,7 +773,9 @@ final class WorldController: UIViewController, ARSessionDelegate {
             hadSpot = !p.needsSpot
             if hadSpot, let a = arenaPanel, let s = p.spot { // a janela vai para trás da miniatura
                 let f = SIMD3(s.x - gameFrame.local(eye).x, 0, s.z - gameFrame.local(eye).z), d = simd_length(f) > 0.01 ? simd_normalize(f) : SIMD3(0, 0, -1)
-                a.pose = .facing(eye, at: gameFrame.world(s + d * 0.62 + SIMD3(0, 0.52, 0)))
+                // ao lado da torre de blocos, acima do resto
+                let side = p is BlockGame ? SIMD3(-d.z, 0, d.x) * 0.46 : SIMD3<Float>(repeating: 0)
+                a.pose = .facing(eye, at: gameFrame.world(s + d * 0.55 + side + SIMD3(0, p is CityGame ? 0.36 : 0.30, 0)))
             }
         }
         guard p.needsSpot, demo == nil, lastTime - aimAt > 0.08 else { return }

@@ -21,7 +21,7 @@ struct AppInfo {
         AppInfo(id: "youtube", name: "YouTube", symbol: "play.rectangle.fill", color: c(0xE62117), url: "https://m.youtube.com"),
         AppInfo(id: "multiverso", name: "Multiverso", symbol: "globe.americas.fill", color: c(0x5B2C9D)),
         AppInfo(id: "cidade", name: "Cidade na mesa", symbol: "building.2.fill", color: c(0x1F7FB8)),
-        AppInfo(id: "trilhos", name: "Monte sua montanha-russa", symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", color: c(0xC92A4B)),
+        AppInfo(id: "trilhos", name: "Minha montanha-russa", symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", color: c(0xC92A4B)),
         AppInfo(id: "foguete", name: "Foguete", symbol: "flame.fill", color: c(0xD9480F)),
         AppInfo(id: "blocos", name: "Construtor maluco", symbol: "cube.fill", color: c(0xC77A1E)),
         AppInfo(id: "fantasmas", name: "Caça-fantasmas", symbol: "flashlight.on.fill", color: c(0x1F6F6B)),

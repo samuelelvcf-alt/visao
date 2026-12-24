@@ -248,7 +248,7 @@ struct RideSea: SceneArena {
     /// O trilho é o chão da conta: a pessoa é que anda.
     var solids: [Solid] {
         let r = ride
-        return SeaScene.ride.solids + [Solid(key: "trilhomar", version: 1, vertices: { Self.convert(r.track.mesh(kind: 5, floor: 0).vertices) }), Solid(key: "carromar", version: 1, vertices: { Self.convert(Track.cart(kind: 5, seat: RideGame.seat)) }, place: Root(p: r.place, tilt: simd_quatf(simd_float3x3(r.axes.x, r.axes.y, r.axes.z)).normalized))]
+        return SeaScene.ride.solids + [Solid(key: "trilhomar", version: 1, vertices: { Self.convert(r.track.mesh(kind: 5, floor: 0).vertices) }), Solid(key: "carromar", version: 1, vertices: { Self.convert(Track.cart(kind: 5, seat: RideGame.seat)) }, place: Root(p: r.place - r.axes.y * 0.17, tilt: simd_quatf(simd_float3x3(r.axes.x, r.axes.y, r.axes.z)).normalized))]
     }
     func items(eye: P3) -> [Item] { SeaScene.ride.items(eye: eye, time: ride.time) }
     var look: SceneLook { SeaScene.ride.look(center: ride.place - ride.axes.z * 9 - P3(0, 3, 0)) }

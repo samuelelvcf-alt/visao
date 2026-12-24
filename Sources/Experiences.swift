@@ -48,7 +48,7 @@ struct Experience {
     ]
     static let real = [
         Experience(id: 30, name: "Cidade na mesa", symbol: "building.2.fill", top: 0x2E9BD6, bottom: 0x16324F, help: "Mire na mesa e clique: pinça, dedo ou toque na tela"),
-        Experience(id: 31, name: "Monte sua montanha-russa", symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", top: 0xE8344E, bottom: 0x5A1030, help: "Faça uma pinça e ande com a mão: o trilho vai saindo. Solte para parar"),
+        Experience(id: 31, name: "Minha montanha-russa", symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", top: 0xE8344E, bottom: 0x5A1030, help: "Faça uma pinça e ande com a mão: o trilho vai saindo. Solte para parar"),
         Experience(id: 32, name: "Foguete", symbol: "flame.fill", top: 0xD9380B, bottom: 0x1A1440, help: "Mire na mesa e clique. Depois monte o foguete com a pinça"),
         Experience(id: 33, name: "Construtor maluco", symbol: "cube.fill", top: 0xE8A33A, bottom: 0x6A3A12, help: "Mire na mesa ou no chão e clique. Cada pinça cria uma peça"),
         Experience(id: 34, name: "Caça-fantasmas", symbol: "flashlight.on.fill", top: 0x3FA8A0, bottom: 0x0B1420, help: "O celular é a lanterna. Ilumine o fantasma até capturar. Ouviu um sussurro? Vire!"),
