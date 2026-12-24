@@ -55,9 +55,9 @@ struct Track {
             let k = (d - h[i].0) / (h[i + 1].0 - h[i].0)
             return h[i].1 + (h[i + 1].1 - h[i].1) * (k * k * (3 - 2 * k))
         }
-        func base(_ d: Float, _ side: Float) -> SIMD3<Float> { SIMD3(Self.railX(d) + side, height(d) - seat, -d) }
+        func base(_ d: Float, _ off: SIMD3<Float>) -> SIMD3<Float> { SIMD3(Self.railX(d), height(d) - seat, -d) + off }
         var raw: [(p: SIMD3<Float>, up: SIMD3<Float>?, g: Float)] = []
-        var d: Float = 0, side: Float = 0, next = 0
+        var d: Float = 0, side = SIMD3<Float>(repeating: 0), next = 0
         while d < end {
             if next < loops.count, d >= loops[next] {
                 next += 1
@@ -67,12 +67,12 @@ struct Track {
                     let c = a + SIMD3(0, R, 0) + s * 3.4 * q
                     raw.append((c + f * R * sin(t) - SIMD3(0, R * cos(t), 0), simd_normalize(SIMD3(0, cos(t), 0) - f * sin(t)), d))
                 }
-                side += 3.4 * s.x
+                side += s * 3.4
                 d += 0.25
                 continue
             }
             raw.append((base(d, side), nil, d))
-            side *= 0.994
+            side *= 0.996
             d += 0.25
         }
         // passo igual em todo o trilho
@@ -150,13 +150,13 @@ struct Track {
         let c: [SIMD3<Float>] = [SIMD3(0.75, 0.10, 0.08), SIMD3(0.85, 0.35, 0.05), SIMD3(0.12, 0.45, 0.75), SIMD3(0.42, 0.18, 0.80), SIMD3(0.80, 0.10, 0.50), SIMD3(0.85, 0.62, 0.08)]
         let k = c[kind], y: Float = -seat
         func col(_ s: Float) -> SIMD4<Float> { SIMD4(k * s, 1) }
-        let a = SIMD3<Float>(-0.52, y + 0.08, -1.55), b = SIMD3<Float>(0.52, y + 0.08, -1.55), t0 = SIMD3<Float>(-0.40, y + 0.42, -1.25), t1 = SIMD3<Float>(0.40, y + 0.42, -1.25), s0 = SIMD3<Float>(-0.52, y + 0.62, -0.72), s1 = SIMD3<Float>(0.52, y + 0.62, -0.72)
+        let a = SIMD3<Float>(-0.52, y + 0.08, -1.55), b = SIMD3<Float>(0.52, y + 0.08, -1.55), t0 = SIMD3<Float>(-0.38, y + 0.66, -1.25), t1 = SIMD3<Float>(0.38, y + 0.66, -1.25), s0 = SIMD3<Float>(-0.50, y + 0.82, -0.72), s1 = SIMD3<Float>(0.50, y + 0.82, -0.72)
         var v: [MeshVertex] = []
         v += MeshVertex.quad(SIMD3(-0.5, y + 0.06, -0.72), SIMD3(0.5, y + 0.06, -0.72), SIMD3(0.5, y + 0.06, 0.6), SIMD3(-0.5, y + 0.06, 0.6), SIMD4(0.10, 0.10, 0.12, 1))
         v += MeshVertex.quad(a, b, t1, t0, col(0.55))
-        for x in [Float(-0.52), 0.52] { v += MeshVertex.quad(SIMD3(x, y + 0.05, -0.75), SIMD3(x, y + 0.05, 0.6), SIMD3(x, y + 0.52, 0.6), SIMD3(x, y + 0.60, -0.75), col(0.62)) }
+        for x in [Float(-0.52), 0.52] { v += MeshVertex.quad(SIMD3(x, y + 0.05, -0.75), SIMD3(x, y + 0.05, 0.6), SIMD3(x, y + 0.52, 0.6), SIMD3(x, y + 0.80, -0.75), col(0.62)) }
         v += MeshVertex.quad(t0, t1, s1, s0, col(1.05))
-        v += MeshVertex.quad(SIMD3(-0.09, y + 0.425, -1.24), SIMD3(0.09, y + 0.425, -1.24), SIMD3(0.12, y + 0.622, -0.73), SIMD3(-0.12, y + 0.622, -0.73), SIMD4(0.95, 0.95, 0.95, 1))
+        v += MeshVertex.quad(SIMD3(-0.09, y + 0.662, -1.24), SIMD3(0.09, y + 0.662, -1.24), SIMD3(0.12, y + 0.822, -0.73), SIMD3(-0.12, y + 0.822, -0.73), SIMD4(0.95, 0.95, 0.95, 1))
         v += MeshVertex.quad(s0, s1, SIMD3(0.52, y + 0.05, -0.70), SIMD3(-0.52, y + 0.05, -0.70), SIMD4(0.07, 0.07, 0.09, 1))
         v += MeshVertex.quad(SIMD3(-0.42, y + 0.60, -0.50), SIMD3(0.42, y + 0.60, -0.50), SIMD3(0.42, y + 0.66, -0.52), SIMD3(-0.42, y + 0.66, -0.52), SIMD4(0.75, 0.76, 0.80, 1))
         return v

@@ -110,7 +110,7 @@ vec3 aFlood(vec3 bg, vec3 ro, vec3 rd, float t, bool imm UA CA){ float F = U[24]
 vec3 aPortal(vec3 bg, vec3 ro, vec3 rd, float t UA CA){ vec3 c = bg; float bk = 1e4; vec3 rim = vec3(0.0);
   for (int i = 0; i < 2; i++) { vec4 P = U[26 + i * 2]; if (P.w < 0.004) continue; vec4 N = U[27 + i * 2]; vec4 Fm = U[30 + i]; float dn = dot(rd, N.xyz); if (abs(dn) < 1e-3) continue; float k = dot(P.xyz - ro, N.xyz) / dn; if (k < 0.0) continue; vec3 q = ro + rd * k - P.xyz; vec3 u = normalize(cross(vec3(0.0, 1.0, 0.0), N.xyz)); vec3 v = cross(N.xyz, u); vec2 l = vec2(dot(q, u), dot(q, v)); float an = atan2_(l.y, l.x); float r = length(l); float wv = P.w * (1.0 + 0.018 * sin(an * 5.0 + t * 3.0) + 0.014 * sin(an * 9.0 - t * 4.0));
     if (r < wv && k < bk) { if (N.w < 0.5) c = CAM(camUV(yaw(rd, -U[10].w) UP)); else c = envColor(N.w, yaw(ro - Fm.xyz, Fm.w), yaw(rd, Fm.w), t); c = mix(c, vec3(1.0, 0.55, 0.15), smoothstep(wv - 0.05 * P.w, wv, r) * 0.7); bk = k; }
-    float sp = pow(ns2(vec2(an * 7.0 - t * 6.0, (r - wv) * 22.0 - t * 2.0)), 3.0) * 2.2; float a = (r - wv) / P.w; vec3 col = i == 0 ? vec3(1.0, 0.50, 0.12) : vec3(0.25, 0.65, 1.0); rim += col * (exp(-abs(a) * 26.0) * 1.3 + exp(-abs(a) * 7.0) * (0.10 + 0.8 * sp) * step(-0.12, a)); }
+    float sp = pow(ns2(vec2(an * 7.0 - t * 6.0, (r - wv) * 22.0 - t * 2.0)), 3.0) * 2.2; float a = (r - wv) / P.w; vec3 col = i == 0 ? vec3(1.0, 0.50, 0.12) : vec3(0.25, 0.65, 1.0); rim += col * (exp(-abs(a) * 26.0) * 1.0 + exp(-abs(a) * 8.0) * (0.05 + 0.55 * sp) * step(-0.12, a)); }
   return c + rim; }
 
 // ---- 13: gravidade zero ----

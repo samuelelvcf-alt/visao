@@ -347,14 +347,14 @@ final class VisaoTests: XCTestCase {
     }
     /// Quantos cliques certos em 40 tentativas, com e sem o novo cálculo de distância.
     func testToqueComTremorAcertaMais() {
-        func score(_ smart: Bool) -> (ok: Int, ghost: Int) {
+        func score(_ smart: Bool, _ shake: Float = 2.2) -> (ok: Int, ghost: Int) {
             var ok = 0, ghost = 0
             for _ in 0..<40 {
                 var push = PushDetector(), depth = SteadyDepth(), tip = OneEuro(), clicks: [Double] = []
                 push.depth = smart ? 0.024 : 0.028
                 for i in 0..<75 {
                     let t = Double(i) / 30, go = max(0, min(1, (t - 1.2) / 0.18)) - max(0, min(1, (t - 1.7) / 0.2))
-                    let h = fakeHand(0.45 + 0.05 * Float(go), t: t, noise: 2.2), raw = h.depth(handScale: 1) ?? 0.45
+                    let h = fakeHand(0.45 + 0.05 * Float(go), t: t, noise: shake), raw = h.depth(handScale: 1) ?? 0.45
                     let z = smart ? depth.update(h, raw: raw) : raw
                     let p = tip.filter(h.world(h.points[.indexTip]!, depth: z), at: t), d = 0.86 + p.z
                     if push.update(t: t, pointing: true, distance: d, at: SIMD2(p.x, p.y), side: SIMD3(p.x, p.y, 0)).clickAt != nil { clicks.append(t) }
@@ -364,6 +364,7 @@ final class VisaoTests: XCTestCase {
             }
             return (ok, ghost)
         }
+        for s in [Float(5), 8, 11] { let a = score(false, s), b = score(true, s); print("ERRO? tremor \(Int(s)): antigo \(a.ok)/40 e \(a.ghost) sem querer; novo \(b.ok)/40 e \(b.ghost) sem querer") }
         let old = score(false), new = score(true)
         print("ERRO? toque antigo \(old.ok)/40 e \(old.ghost) sem querer; novo \(new.ok)/40 e \(new.ghost) sem querer")
         XCTAssertGreaterThanOrEqual(new.ok, 34); XCTAssertLessThanOrEqual(new.ghost, 3)

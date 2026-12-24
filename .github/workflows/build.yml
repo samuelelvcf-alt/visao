@@ -39,12 +39,12 @@ jobs:
           gtimeout 900 xcodebuild -project Visao.xcodeproj -scheme Visao -destination "id=$ID" -derivedDataPath buildsim build-for-testing > simulador.log 2>&1 || { grep "error:" simulador.log | sort -u; exit 1; }
           gtimeout 900 xcodebuild -project Visao.xcodeproj -scheme Visao -destination "id=$ID" -derivedDataPath buildsim test-without-building >> simulador.log 2>&1 || echo "TESTES: falhou ou demorou demais" >> simulador.log
       - if: always()
-        run: bash resultado.sh teste "${{ github.sha }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+        run: cp simulador.log teste.log; bash resultado.sh teste "${{ github.sha }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
       - name: Fotos da tela
         run: |
           mkdir -p fotos
           gtimeout 120 xcrun simctl install "$ID" buildsim/Build/Products/Debug-iphonesimulator/Visao.app
-          for c in "menu 0" "quarto 0" "maos 0" "feras 0" "russa 0" "exp10-9 0" "exp11-20 0" "exp12-3 0" "exp13-6 0" "exp14-5 0" "exp15-9 0" "exp16-9 0" "exp17-5 0" "exp18-8 0" "exp18-8 1" "exp20-3 0" "exp20-55 0" "exp21-135 0" "exp22-110 0" "exp23-150 0" "exp24-90 0" "exp25-60 0"; do set -- $c
+          for c in "exp10-6 0" "exp12-2 0" "exp14-4 0" "exp15-9 0" "exp16-7 0" "exp17-7 0" "exp18-8 0" "exp20-3 0" "exp21-150 0" "exp23-150 0" "exp24-130 0" "exp11-8 0"; do set -- $c
             gtimeout 20 xcrun simctl terminate "$ID" br.samuel.visao 2>/dev/null || true
             gtimeout 40 xcrun simctl launch "$ID" br.samuel.visao -demo $1 -vr $2 || true; sleep 10
             gtimeout 40 xcrun simctl io "$ID" screenshot "fotos/$1-$2.png" || true; done

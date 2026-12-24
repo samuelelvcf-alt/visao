@@ -35,7 +35,7 @@ struct Experience {
     ]
     static let beasts = [
         Experience(id: 16, name: "Invasão", symbol: "bolt.fill", top: 0xD92B2B, bottom: 0x1A0A12, help: "Aponte o dedo para os robôs: ele atira sozinho. Desvie das bolas vermelhas"),
-        Experience(id: 17, name: "Dragão de estimação", symbol: "hare.fill", top: 0x1FA873, bottom: 0x8A4A12, help: "Mão aberta: ele pousa. Pinça: dá uma maçã. Dedo apontado: ele cospe fogo"),
+        Experience(id: 17, name: "Dragão de estimação", symbol: "lizard.fill", top: 0x1FA873, bottom: 0x8A4A12, help: "Mão aberta: ele pousa. Pinça: dá uma maçã. Dedo apontado: ele cospe fogo"),
         Experience(id: 18, name: "Chefão gigante", symbol: "figure.boxing", top: 0x8E1220, bottom: 0x120308, help: "Desvie do soco, soque a mão dele, abra a mão contra o raio e atire no peito quando abrir")
     ]
     static let rides = [
@@ -237,6 +237,8 @@ struct PortalGame: Arena {
         var env = 0
         if place == 0 || opened % 2 == 1 { repeat { env = order[step % order.count]; step += 1 } while env == place }
         doors[slot] = Door(center: eye + simd_normalize(c - eye) * 1.05, normal: -dir, radius: max(0.28, min(0.62, r * 2.1)), open: 0, env: env, from: eye, yaw: atan2(-dir.x, -dir.z), side: 1)
+        // não abre um em cima do outro
+        if doors[1 - slot].radius > 0, simd_length(doors[1 - slot].center - doors[slot].center) < 1.0 { doors[1 - slot] = Door() }
         slot = 1 - slot; opened += 1; line = []
         text = env == 0 ? "De volta ao quarto: atravesse" : "\(Place.all.first { $0.id == env }?.name ?? ""): chegue perto e atravesse"
         events.append("portal")
@@ -521,8 +523,8 @@ struct InvadeGame: Arena {
         for i in holes.indices { if i < need, !holes[i].on, time > 1 + Float(i) * 0.8 { holes[i].on = true; events.append("explode") }; if holes[i].on { holes[i].open = min(1, holes[i].open + dt / 1.2) } }
         spawn -= dt
         if spawn <= 0, left > 0, drones.count < min(6, 2 + wave / 2 + 1), let h = holes.filter({ $0.open > 0.95 }).randomElement() {
-            var r = Drone(p: spot(h), goal: .zero, wait: rnd(2, 4)); let a = rnd(-0.95, 0.95), k = rnd(1.15, 1.75)
-            r.goal = SIMD3(sin(a) * k, rnd(-0.25, 0.45), -cos(a) * k)
+            var r = Drone(p: spot(h), goal: .zero, wait: rnd(2, 4)); let a = rnd(-0.62, 0.62), k = rnd(1.25, 1.85)
+            r.goal = SIMD3(sin(a) * k, rnd(-0.28, 0.24), -cos(a) * k)
             drones.append(r); left -= 1; spawn = max(0.7, 2.2 - Float(wave) * 0.2)
         }
         for i in drones.indices {
@@ -533,7 +535,7 @@ struct InvadeGame: Arena {
             if drones[i].wait <= 0, shots.count < 6 {
                 let v = simd_normalize(eye - drones[i].p); shots.append((drones[i].p + v * 0.15, v * min(1.7, 0.95 + Float(wave) * 0.08), 0))
                 drones[i].wait = rnd(2.2, 4.2) * max(0.5, 1 - Float(wave) * 0.05)
-                if Float.random(in: 0...1) < 0.5 { let a = rnd(-0.95, 0.95), k = rnd(1.15, 1.75); drones[i].goal = SIMD3(sin(a) * k, rnd(-0.25, 0.45), -cos(a) * k) }
+                if Float.random(in: 0...1) < 0.5 { let a = rnd(-0.62, 0.62), k = rnd(1.25, 1.85); drones[i].goal = SIMD3(sin(a) * k, rnd(-0.28, 0.24), -cos(a) * k) }
                 events.append("tiro")
             }
         }
@@ -599,7 +601,7 @@ struct DragonGame: Arena {
             target = h.position + SIMD3(0, 0.075 * size + 0.02, -0.02); speed = 1.5
         } else {
             roam -= dt
-            if roam <= 0 || simd_length(goal - p) < 0.15 { roam = rnd(3, 6); let a = rnd(-1.1, 1.1), k = rnd(0.8, 1.7); goal = SIMD3(sin(a) * k, rnd(-0.2, 0.55), -cos(a) * k); target = goal }
+            if roam <= 0 || simd_length(goal - p) < 0.15 { roam = rnd(3, 6); let a = rnd(-0.55, 0.55), k = rnd(0.85, 1.6); goal = SIMD3(sin(a) * k, rnd(-0.22, 0.16), -cos(a) * k); target = goal }
             if simd_length(v) > 0.18 { face = v }
         }
         let landing = open > 0.4 && food == nil && aim <= 0.35 && palm != nil

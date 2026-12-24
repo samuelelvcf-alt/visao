@@ -657,9 +657,9 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let p = ArenaPanel(title: e.name, again: g is SculptGame ? nil : { [weak self] in DispatchQueue.main.async { self?.startExperience(id, restart: true) } }, sculpt: tools)
         arenaPanel = p
         add(p)
-        let at: SIMD3<Float> = g is SculptGame ? SIMD3(0, -0.30, -0.85) : (g is RideGame ? SIMD3(0, 0.52, -1.55) : SIMD3(0, 0.62, -1.9))
+        let at: SIMD3<Float> = g is SculptGame ? SIMD3(0, vr ? -0.30 : -0.17, -0.85) : (g is RideGame ? SIMD3(0, vr ? 0.52 : 0.33, -1.55) : SIMD3(0, vr ? 0.62 : 0.41, -1.9))
         p.pose = .facing(eye, at: (g is SculptGame ? here : gameFrame).world(at))
-        if g is RideGame { p.metersPerPoint *= 0.72 }
+        if g is RideGame { p.metersPerPoint *= 0.72 } else if !vr { p.metersPerPoint *= g is SculptGame ? 0.8 : 0.85 }
         if !restart, !e.help.isEmpty { hint(e.help, 6) }
         wantsPlanes = true
         tuneEnergy()
