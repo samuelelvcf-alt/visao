@@ -9,7 +9,7 @@ struct SceneFrame {
     var instances: MTLBuffer
     /// modelo, primeira cópia, quantas, transparente, faz sombra
     typealias Group = (model: Range<Int>, first: Int, count: Int, soft: Bool, shadow: Bool)
-    typealias Piece = (buffer: MTLBuffer, count: Int, instance: Int, shadow: Bool)
+    typealias Piece = (buffer: MTLBuffer, count: Int, instance: Int, shadow: Bool, soft: Bool, hide: Bool)
     var groups: [Group] = []
     var solids: [Piece] = []
     var look: SceneLook
@@ -23,7 +23,7 @@ struct SceneFrame {
 /// Desenha objetos 3D com luz, sombra e profundidade.
 final class SceneRenderer {
     private let device: MTLDevice, source: String
-    private var mesh: MTLRenderPipelineState?, soft: MTLRenderPipelineState?, back: MTLRenderPipelineState?, veil: MTLRenderPipelineState?, shadow: MTLRenderPipelineState?
+    private var mesh: MTLRenderPipelineState?, soft: MTLRenderPipelineState?, back: MTLRenderPipelineState?, veil: MTLRenderPipelineState?, hide: MTLRenderPipelineState?, shadow: MTLRenderPipelineState?
     private var write: MTLDepthStencilState?, read: MTLDepthStencilState?, none: MTLDepthStencilState?
     private var models: MTLBuffer?, textures: MTLTexture?, shadowMap: MTLTexture?
     private var color: MTLTexture?, depth: MTLTexture?
@@ -103,7 +103,7 @@ final class SceneRenderer {
     private func build() -> Bool {
         do {
             let lib = try device.makeLibrary(source: source, options: nil)
-            func make(_ v: String, _ f: String?, blend: Bool, shadow: Bool = false) throws -> MTLRenderPipelineState {
+            func make(_ v: String, _ f: String?, blend: Bool, shadow: Bool = false, hide: Bool = false) throws -> MTLRenderPipelineState {
                 let p = MTLRenderPipelineDescriptor()
                 p.vertexFunction = lib.makeFunction(name: v); p.fragmentFunction = f.flatMap { lib.makeFunction(name: $0) }
                 p.depthAttachmentPixelFormat = .depth32Float
@@ -111,11 +111,13 @@ final class SceneRenderer {
                 p.rasterSampleCount = Self.samples
                 let a = p.colorAttachments[0]!
                 a.pixelFormat = .bgra8Unorm
+                if hide { a.writeMask = [] }
                 if blend { a.isBlendingEnabled = true; a.sourceRGBBlendFactor = .one; a.sourceAlphaBlendFactor = .one; a.destinationRGBBlendFactor = .oneMinusSourceAlpha; a.destinationAlphaBlendFactor = .oneMinusSourceAlpha }
                 return try device.makeRenderPipelineState(descriptor: p)
             }
             mesh = try make("sceneVert", "sceneFrag", blend: false); soft = try make("sceneVert", "sceneFrag", blend: true)
             back = try make("backVert", "backFrag", blend: false); veil = try make("backVert", "veilFrag", blend: true)
+            hide = try make("sceneVert", "sceneFrag", blend: false, hide: true)
             shadow = try make("shadowVert", nil, blend: false, shadow: true)
         } catch { print("ERRO NA CENA: \(error)"); return false }
         func state(_ c: MTLCompareFunction, _ w: Bool) -> MTLDepthStencilState? { let d = MTLDepthStencilDescriptor(); d.depthCompareFunction = c; d.isDepthWriteEnabled = w; return device.makeDepthStencilState(descriptor: d) }
@@ -161,7 +163,7 @@ final class SceneRenderer {
         for s in g.solids {
             if cache[s.key]?.version != s.version { let v = s.vertices(); guard !v.isEmpty, let b = device.makeBuffer(bytes: v, length: v.count * MemoryLayout<SceneVertex>.stride) else { continue }; cache[s.key] = (s.version, b, v.count) }
             guard let c = cache[s.key] else { continue }
-            solids.append((c.buffer, c.count, list.count, s.shadow)); list.append(Inst(Item(shape: .box, p: P3(0, 0, 0), tint: s.tint), s.place ?? root))
+            solids.append((c.buffer, c.count, list.count, s.shadow, s.soft, s.hide)); list.append(Inst(Item(shape: .box, p: P3(0, 0, 0), tint: s.tint, ext: s.ext), s.place ?? root))
         }
         if list.isEmpty { list.append(Inst(Item(shape: .box, p: P3(0, -99, 0)), Root())) }
         guard let b = device.makeBuffer(bytes: list, length: list.count * MemoryLayout<Inst>.stride) else { return nil }
@@ -171,7 +173,7 @@ final class SceneRenderer {
     private func draw(_ e: MTLRenderCommandEncoder, _ f: SceneFrame, soft s: Bool, shadow: Bool) {
         let size = MemoryLayout<Inst>.stride
         e.setVertexBuffer(f.instances, offset: 0, index: 1)
-        if !s { for x in f.solids where !shadow || x.shadow { e.setVertexBuffer(x.buffer, offset: 0, index: 0); e.setVertexBufferOffset(x.instance * size, index: 1); e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: x.count) } }
+        for x in f.solids where x.soft == s && !x.hide && (!shadow || x.shadow) { e.setVertexBuffer(x.buffer, offset: 0, index: 0); e.setVertexBufferOffset(x.instance * size, index: 1); e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: x.count) }
         e.setVertexBuffer(models, offset: 0, index: 0)
         for g in f.groups where g.soft == s && (!shadow || g.shadow) && !g.model.isEmpty { e.setVertexBufferOffset(g.first * size, index: 1); e.drawPrimitives(type: .triangle, vertexStart: g.model.lowerBound, vertexCount: g.model.count, instanceCount: g.count) }
     }
@@ -217,6 +219,11 @@ final class SceneRenderer {
         e.setFragmentTexture(textures, index: 0); e.setFragmentTexture(shadowMap, index: 1); e.setFragmentTexture(y, index: 2); e.setFragmentTexture(c, index: 3)
         e.setRenderPipelineState(back); e.setDepthStencilState(none)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        // os móveis lidos só entram na profundidade: escondem, mas não aparecem
+        if let hide, f.solids.contains(where: \.hide) {
+            e.setRenderPipelineState(hide); e.setDepthStencilState(write); e.setVertexBuffer(f.instances, offset: 0, index: 1)
+            for x in f.solids where x.hide { e.setVertexBuffer(x.buffer, offset: 0, index: 0); e.setVertexBufferOffset(x.instance * MemoryLayout<Inst>.stride, index: 1); e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: x.count) }
+        }
         e.setRenderPipelineState(mesh); e.setDepthStencilState(write); draw(e, f, soft: false, shadow: false)
         e.setRenderPipelineState(soft); e.setDepthStencilState(read); draw(e, f, soft: true, shadow: false)
         if f.look.kind > 1.5, f.veil.x < 0.999 || f.veil.y > 0.001 || f.veil.z > 1.1 {

@@ -5,7 +5,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "4.0"
+    MARKETING_VERSION: "5.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     GENERATE_INFOPLIST_FILE: "NO"
@@ -31,6 +31,8 @@ targets:
         NSCameraUsageDescription: A câmera mostra o seu quarto e enxerga as suas mãos.
         NSPhotoLibraryUsageDescription: Para mostrar as suas fotos e vídeos nas janelas.
         NSContactsUsageDescription: Para você ligar para os seus contatos pela tela inicial.
+        NSLocalNetworkUsageDescription: Para o seu computador mandar objetos para o Por Dentro.
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
         NSMicrophoneUsageDescription: Alguns sites usam o microfone.
   VisaoTests:
     type: bundle.unit-test

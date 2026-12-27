@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Visão · Por Dentro</title>
+<style>
+:root{--bg:#0c1014;--ink:#eef3f5;--mut:#93a1a9;--line:#24303a;--pane:#131a20;--go:#ffb224;--cy:#54d3e6}
+*{box-sizing:border-box}html,body{margin:0;height:100%}body{background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif;display:grid;grid-template-columns:390px 1fr;height:100vh;overflow:hidden}
+aside{border-right:1px solid var(--line);background:var(--pane);padding:24px;overflow:auto;display:flex;flex-direction:column;gap:22px}
+h1{font-size:25px;margin:0;letter-spacing:-.02em}h2{font-size:14px;margin:0 0 9px;color:var(--mut);font-weight:600}p{margin:6px 0 0;color:var(--mut);font-size:14px}
+input[type=text],input[type=password]{width:100%;background:#0b0f13;border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:12px 13px;font:inherit}
+input:focus,button:focus-visible,#drop:focus-visible{outline:2px solid var(--cy);outline-offset:1px}
+#drop{margin-top:10px;border:1.5px dashed #37485a;border-radius:9px;min-height:104px;display:grid;place-items:center;text-align:center;color:var(--mut);font-size:14px;cursor:pointer;padding:10px;overflow:hidden}#drop.on{border-color:var(--go);color:var(--go)}#drop img{max-height:150px;max-width:100%;border-radius:6px;display:block}
+button{font:inherit;border:0;border-radius:9px;padding:12px 14px;cursor:pointer;background:#1f2a34;color:var(--ink)}button:hover{background:#283643}
+#go{width:100%;margin-top:10px;background:var(--go);color:#1c1200;font-weight:700;font-size:17px}#go:disabled{opacity:.5;cursor:wait}
+#list{display:grid;gap:7px}.it{display:flex;gap:7px}.it button:first-child{flex:1;text-align:left;display:flex;justify-content:space-between;gap:10px}.it small{color:var(--mut)}.it.on button:first-child{box-shadow:inset 0 0 0 2px var(--cy)}
+#msg{min-height:22px;font-size:14px;color:var(--go)}main{position:relative;min-width:0}canvas{display:block}
+#bar{position:absolute;left:26px;right:26px;bottom:24px;display:flex;align-items:center;gap:18px;background:#131a20e6;border:1px solid var(--line);border-radius:12px;padding:14px 18px}#bar input{flex:1;accent-color:var(--go)}
+#tip{position:absolute;left:26px;top:24px;max-width:430px}#tip b{font-size:27px;letter-spacing:-.02em;display:block}#tip span{color:#c0ccd2;display:block;margin-top:6px}
+a{color:var(--cy)}@media(max-width:860px){body{grid-template-columns:1fr;height:auto;overflow:auto}main{height:70vh}}
+</style></head><body>
+<aside>
+<div><h1>Por Dentro</h1><p>Escolha um objeto aqui e ele aparece no Visão, pronto para abrir com a mão.</p></div>
+<div><h2>O que você quer ver por dentro?</h2><input id="q" type="text" placeholder="Ex.: ventilador, coração, relógio" autocomplete="off">
+<div id="drop" tabindex="0" role="button" aria-label="Escolher foto">Arraste uma foto, cole com Ctrl+V<br>ou clique para escolher</div><input id="f" type="file" accept="image/*" hidden>
+<button id="go">Montar e mandar</button><div id="msg" role="status"></div></div>
+<div><h2>Chave do Gemini</h2><input id="k" type="password" placeholder="Cole a sua chave aqui" autocomplete="off"><p>Fica guardada só neste navegador. Crie de graça em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.</p></div>
+<div><h2>Objetos</h2><div id="list"></div></div>
+</aside>
+<main><div id="tip"><b id="n"></b><span id="d"></span></div><div id="bar"><span>Montado</span><input id="o" type="range" min="0" max="1" step="0.01" value="0" aria-label="Abrir o objeto"><span>Aberto</span></div></main>
+<script type="module">
+const $=i=>document.getElementById(i),B=location.pathname.replace(/\/$/,'');let photo=null,T=null,view=null,cur=-1;
+const say=(t,c)=>{$('msg').textContent=t;$('msg').style.color=c||''};
+try{$('k').value=localStorage.getItem('gemini')||''}catch{}
+$('k').onchange=()=>{try{localStorage.setItem('gemini',$('k').value.trim())}catch{}};
+const api=async(p,body)=>{const r=await fetch(B+p,body?{method:'POST',body}:{});if(!r.ok)throw Error(await r.text()||'O Visão não respondeu');return r.json()};
+function pick(f){if(!f||!f.type.startsWith('image/'))return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const s=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);photo=c.toDataURL('image/jpeg',.85);const v=new Image();v.src=photo;v.alt='Foto escolhida';$('drop').replaceChildren(v);URL.revokeObjectURL(u)};im.src=u}
+$('drop').onclick=()=>$('f').click();$('drop').onkeydown=e=>{if(e.key=='Enter'||e.key==' ')$('f').click()};$('f').onchange=e=>pick(e.target.files[0]);
+addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('on')});addEventListener('dragleave',()=>$('drop').classList.remove('on'));addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('on');pick(e.dataTransfer.files[0])});addEventListener('paste',e=>{for(const i of e.clipboardData.items)if(i.type.startsWith('image/'))pick(i.getAsFile())});
+
+const RULES=`Você monta modelos 3D didáticos que se desmontam, para um menino estudar como as coisas funcionam por dentro.
+Responda SÓ com JSON: {"name":"nome curto","about":"1 ou 2 frases simples de como funciona","parts":[...]}
+Cada peça: {"name","info" (1 ou 2 frases simples: o que é e o que faz),"shape","pos":[x,y,z],"rot":[x,y,z] em graus,"size":[largura,altura,profundidade],"color":"#rrggbb","gloss":0 a 1,"glass":true só se for transparente,"out":[x,y,z],"copies":[[dx,dy,dz],...] opcional}
+shape: "box" (cantos arredondados), "sphere", "cylinder" (eixo Y), "cone" (eixo Y), "capsule" (eixo Y), "ring" (rosca deitada, eixo Y; size x = diâmetro de fora, y = grossura), "halfsphere" (cúpula para +Y), "lathe" (perfil girado no eixo Y; use "profile":[[raio,altura],...] de baixo para cima, em volta de pos).
+Regras: o objeto inteiro tem uns 3 de tamanho, com o meio perto de [0,0,0]. X é direita, Y é cima, Z é para quem olha; a frente fica em +Z. Para deitar um cilindro no eixo Z use rot [90,0,0]; no eixo X use rot [0,0,90].
+Faça de 10 a 28 peças reais e corretas, de fora para dentro: casca (separe em frente e fundo), estrutura e o que tem DENTRO (placas, motores, molas, órgãos, lentes...). As peças de dentro têm que caber dentro da casca. Use "copies" para repetir parafusos, botões e dentes.
+"out" é para onde a peça vai quando abre: espalhe num eixo principal, em ordem, sem uma cobrir a outra, com distância de 0.6 a 3.5. A peça central pode ter [0,0.01,0].
+Use cores reais e números com 2 casas. Se não souber um detalhe, use o mais comum e não invente nome de peça. Português do Brasil.`;
+async function model(key){const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':key}});const j=await r.json();if(!r.ok)throw Error(r.status==400||r.status==403?'A chave do Gemini não funcionou. Confira se copiou inteira.':(j.error?.message||'O Gemini não respondeu'));
+ const v=n=>parseFloat((n.match(/gemini-(\d+(\.\d+)?)/)||[0,0])[1]);return (j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/','')).filter(n=>/^gemini-\d+(\.\d+)?-flash(-preview.*|-\d+)?$/.test(n)&&!/image|tts|live|audio|lite/.test(n)).sort((a,b)=>v(b)-v(a)||a.length-b.length)}
+async function make(){const key=$('k').value.trim(),q=$('q').value.trim();if(!q&&!photo)return say('Escreva o nome ou escolha uma foto.');if(!key)return say('Falta colar a chave do Gemini.');
+ $('go').disabled=true;const t0=Date.now(),tick=setInterval(()=>say('Montando as peças… '+Math.round((Date.now()-t0)/1000)+' s','#54d3e6'),500);
+ try{const ms=await model(key);if(!ms.length)throw Error('Sua chave não tem um modelo Gemini Flash liberado.');
+  const parts=[{text:'Objeto: '+(q||'o que aparece na foto')}];if(photo)parts.push({inline_data:{mime_type:'image/jpeg',data:photo.split(',')[1]}});let err='';
+  for(const m of ms.slice(0,3)){const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:JSON.stringify({system_instruction:{parts:[{text:RULES}]},contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json'}})});const j=await r.json();
+   if(!r.ok){err=r.status==429?'O limite grátis do Gemini acabou por agora. Tente mais tarde.':(j.error?.message||'O Gemini não respondeu');continue}
+   let s=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');s=s.slice(s.indexOf('{'),s.lastIndexOf('}')+1);let o;try{o=JSON.parse(s)}catch{err='A IA se atrapalhou. Tente de novo.';continue}
+   if(!Array.isArray(o.parts)||!o.parts.length){err='A IA não achou o objeto. Tente outra foto ou escreva o nome.';continue}
+   o.parts=o.parts.map(p=>({...p,name:String(p.name||'Peça'),shape:String(p.shape||'box'),pos:p.pos||[0,0,0],size:p.size||[.3,.3,.3],gloss:p.gloss==null?.4:+p.gloss,glass:!!p.glass}));o.name=String(o.name||q||'Objeto');
+   await api('/objeto',JSON.stringify(o));clearInterval(tick);say('Pronto! '+o.parts.length+' ' + (o.parts.length==1?' peça':' peças') + '. Já está no Visão.','#7ee787');await list(0);return}
+  throw Error(err||'Não deu certo. Tente de novo.')}catch(e){clearInterval(tick);say(e.message)}finally{clearInterval(tick);$('go').disabled=false}}
+$('go').onclick=make;$('q').onkeydown=e=>{if(e.key=='Enter')make()};
+
+async function list(open){const j=await api('/lista'),L=$('list');L.replaceChildren();j.objetos.forEach((o,i)=>{const d=document.createElement('div');d.className='it'+(i==(open??j.agora)?' on':'');const b=document.createElement('button');b.append(o.nome);const s=document.createElement('small');s.textContent=o.pecas+' peças';b.append(s);b.onclick=async()=>{await load(i);say('');try{await api('/mostrar?i='+i)}catch(e){say(e.message)}list(i)};d.append(b);if(o.meu){const x=document.createElement('button');x.textContent='Apagar';x.onclick=async()=>{await api('/apagar?i='+i);list()};d.append(x)}L.append(d)});const k=open??Math.max(0,j.agora);if(k!=cur||open===0)await load(k)}
+async function load(i){cur=i;const j=await api('/malha?i='+i);$('n').textContent=j.nome;$('d').textContent=j.sobre;$('o').value=0;if(view)view(j)}
+$('o').onchange=()=>api('/abrir?v='+($('o').value>.5?1:0)).catch(()=>{});
+try{T=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js')}catch{}
+if(T){const m=document.querySelector('main'),R=new T.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(2,devicePixelRatio));m.prepend(R.domElement);const S=new T.Scene(),C=new T.PerspectiveCamera(32,1,.1,200);S.add(new T.HemisphereLight(0xdff3ff,0x3a3028,1.6));const L=new T.DirectionalLight(0xfff1dc,2.6);L.position.set(-4,7,6);S.add(L);const G=new T.Group();S.add(G);let P=[],yaw=.6,pit=.25,dist=10,drag=0,hot=null,go=0;
+ const fit=()=>{R.setSize(m.clientWidth,m.clientHeight);C.aspect=m.clientWidth/m.clientHeight;C.updateProjectionMatrix()};addEventListener('resize',fit);fit();
+ view=j=>{G.clear();P=j.pecas.map(p=>{const f=new Float32Array(Uint8Array.from(atob(p.m),c=>c.charCodeAt(0)).buffer),b=new T.InterleavedBuffer(f,9),g=new T.BufferGeometry();g.setAttribute('position',new T.InterleavedBufferAttribute(b,3,0));g.setAttribute('normal',new T.InterleavedBufferAttribute(b,3,3));const c=new Float32Array(f.length/3);for(let i=0;i<f.length/9;i++)for(let k=0;k<3;k++)c[i*3+k]=Math.pow(p.terra?[.16,.38,.62][k]:f[i*9+6+k],2.2);g.setAttribute('color',new T.BufferAttribute(c,3));
+  const o=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:.15,side:T.DoubleSide,transparent:p.vidro,opacity:p.vidro?.32:1,depthWrite:!p.vidro}));o.quaternion.fromArray(p.giro);o.userData=p;G.add(o);return o});let r=1;for(const o of P){o.geometry.computeBoundingSphere();r=Math.max(r,o.geometry.boundingSphere.radius+Math.hypot(...o.userData.lugar))}dist=r*5.2;go=0};
+ const E=R.domElement,ray=new T.Raycaster(),mv=e=>{if(drag){yaw+=e.movementX*.008;pit=Math.max(-1.2,Math.min(1.2,pit+e.movementY*.006));return}const b=E.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2),C);const h=ray.intersectObjects(P)[0]?.object;if(h!=hot){hot?.material.emissive.set(0);hot=h;hot?.material.emissive.set(0x2a5560);if(h){$('n').textContent=h.userData.nome;$('d').textContent=h.userData.info}}};
+ E.onpointerdown=e=>{drag=1;E.setPointerCapture(e.pointerId)};E.onpointerup=()=>drag=0;E.onpointermove=mv;E.addEventListener('wheel',e=>{e.preventDefault();dist*=1+e.deltaY*.001},{passive:false});
+ const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;R.setAnimationLoop(()=>{go+=($('o').value-go)*.12;if(!drag&&!calm)yaw+=.0022;for(const o of P){const p=o.userData;o.position.set(p.lugar[0]+p.sai[0]*go,p.lugar[1]+p.sai[1]*go,p.lugar[2]+p.sai[2]*go)}const D=dist*(1+go*.55);C.position.set(Math.sin(yaw)*Math.cos(pit)*D,Math.sin(pit)*D,Math.cos(yaw)*Math.cos(pit)*D);C.lookAt(0,0,0);R.render(S,C)})}
+list().catch(e=>say(e.message));
+</script></body></html>

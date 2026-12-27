@@ -24,7 +24,7 @@ struct Experience {
     var help: String
 
     static let room = [
-        Experience(id: 10, name: "Chão de lava", symbol: "flame.fill", top: 0xFF6A1A, bottom: 0x4A0D05, help: "Fique na sua pedra. Desvie a cabeça das bolas de fogo ou rebata com a mão"),
+        Experience(id: 10, name: "Bolas de fogo", symbol: "flame.circle.fill", top: 0xD9481A, bottom: 0x3A0A05, help: "Fique na sua pedra. Desvie a cabeça das bolas de fogo ou rebata com a mão"),
         Experience(id: 11, name: "Quarto inundado", symbol: "water.waves", top: 0x1FA3B8, bottom: 0x062B40, help: "A água vai subir. Encoste nos peixes, e soque o tubarão se ele vier"),
         Experience(id: 12, name: "Portal", symbol: "circle.dashed", top: 0xFF9A2E, bottom: 0x2B1A6B, help: "Aponte o dedo e desenhe um círculo no ar. Depois atravesse"),
         Experience(id: 13, name: "Gravidade zero", symbol: "moon.stars.fill", top: 0x5B4BD6, bottom: 0x0B0D26, help: "Empurre as coisas com a mão, ou segure com uma pinça")
@@ -52,6 +52,8 @@ struct Experience {
         Experience(id: 32, name: "Foguete", symbol: "flame.fill", top: 0xD9380B, bottom: 0x1A1440, help: "Mire na mesa e clique. Depois monte o foguete com a pinça"),
         Experience(id: 33, name: "Construtor maluco", symbol: "cube.fill", top: 0xE8A33A, bottom: 0x6A3A12, help: "Mire na mesa ou no chão e clique. Cada pinça cria uma peça"),
         Experience(id: 34, name: "Caça-fantasmas", symbol: "flashlight.on.fill", top: 0x3FA8A0, bottom: 0x0B1420, help: "O celular é a lanterna. Ilumine o fantasma até capturar. Ouviu um sussurro? Vire!"),
+        Experience(id: 36, name: "O chão é lava", symbol: "flame.fill", top: 0xFF6A1A, bottom: 0x4A0D05, help: "Primeiro mostre a sala toda. Ande devagar, longe de escada e piscina"),
+        Experience(id: 37, name: "Por Dentro", symbol: "square.stack.3d.up.fill", top: 0x2B8C9E, bottom: 0x10262E, help: "Abra a mão para desmontar. Pinça pega uma peça. Mande objetos pelo computador"),
         Experience(id: 35, name: "Banda no ar", symbol: "pianokeys", top: 0x8A3FD6, bottom: 0x1E1038, help: "Bata nos tambores e aperte as teclas com a ponta do dedo")
     ]
     static let all = room + hands + beasts + rides + real
@@ -72,6 +74,8 @@ struct Experience {
         case 33: return BlockGame()
         case 34: return GhostGame()
         case 35: return BandGame()
+        case 36: return LavaRunGame()
+        case 37: return OpenUpGame()
         default: return RideGame(kind: id - 20)
         }
     }

@@ -1,3 +1,5 @@
 *.xcodeproj
 build/
 Info.plist
+
+Sources/Modelo/

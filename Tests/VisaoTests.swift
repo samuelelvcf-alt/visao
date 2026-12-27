@@ -1,3 +1,4 @@
+import CoreVideo
 import XCTest
 import simd
 @testable import Visao
@@ -477,7 +478,7 @@ final class VisaoTests: XCTestCase {
             }
             XCTAssertEqual(went, items.map(\.id))
         }
-        XCTAssertEqual(Experience.all.count, 21)
+        XCTAssertEqual(Experience.all.count, 23)
     }
 
     // MARK: cenas com objetos
@@ -559,5 +560,69 @@ final class VisaoTests: XCTestCase {
             print("ERRO? banda \(m): \(e.count) toques em 4 batidas"); XCTAssertEqual(e.count, 4)
         }
         XCTAssertTrue(Music.wave("caixa").contains { abs($0) > 0.2 }); XCTAssertTrue(Music.wave("n60").contains { abs($0) > 0.2 })
+    }
+
+    // MARK: sala lida e objetos
+
+    func testSalaLidaSoPoePedraNoChaoLivre() {
+        for _ in 0..<4 {
+            let g = LavaRunGame(); g.demo(6); XCTAssertGreaterThan(g.map.area, 5)
+            for k in g.map.free.indices where g.map.free[k] { let c = RoomMap.center(k); XCTAssertTrue(c.x > -1.29 && c.x < 2.05 && abs(c.y) < 2.45, "chão livre dentro de móvel ou parede: \(c)") }
+            _ = play(g, 7); g.spot = SIMD3(0, -1.3, 0.2); g.confirm(eye: .zero); g.spot = SIMD3(0.9, -1.3, -1.7); g.confirm(eye: .zero)
+            XCTAssertEqual(g.stage, .ready); XCTAssertGreaterThan(g.stones.count, 3)
+            for s in g.stones { XCTAssertGreaterThan(g.map.room(s.p.x, s.p.z), 0.16, "pedra perto demais do móvel") }
+            for (a, b) in zip(g.stones, g.stones.dropFirst()) { XCTAssertLessThan(simd_length(a.p - b.p), 0.75, "passo longo demais") }
+            // atravessa devagar, esperando os obstáculos, e toca no botão
+            g.go(); var a: Arena = g; for _ in 0..<200 { a.update(dt: 1 / 60, eye: g.stones[0].p + SIMD3(0, 1.3, 0), hands: []) }
+            XCTAssertEqual(g.stage, .run); XCTAssertEqual(g.lives, 3)
+            let e = g.end! + SIMD3(0, 1.3, 0.35), h = GameHand(position: g.end! + SIMD3(0, 1.05, 0.03), time: 0, open: false, tip: g.end! + SIMD3(0, 1.02, 0))
+            for i in 0..<40 { var k = h; k.time = Double(i) / 60; a.update(dt: 1 / 60, eye: e, hands: [k]) }
+            XCTAssertEqual(g.stage, .won)
+            // marcar perigo tira o lugar do mapa
+            let m = SIMD3<Float>(0.6, -1.3, 0.6); g.map.mark(m); XCTAssertEqual(g.map.room(0.6, 0.6), 0)
+        }
+    }
+    func testForaDaPedraQueima() {
+        let g = LavaRunGame(); g.demo(11); XCTAssertEqual(g.stage, .run); var a: Arena = g
+        for _ in 0..<210 { a.update(dt: 1 / 60, eye: g.stones[0].p + SIMD3(0, 1.3, 0), hands: []) }; let n = g.lives
+        for _ in 0..<100 { a.update(dt: 1 / 60, eye: SIMD3(1.8, 0, 2.2), hands: []) }; XCTAssertLessThan(g.lives, n)
+    }
+    func testRedeNeuralDeDistanciaCarregaERoda() throws {
+        guard let m = DepthScanner.load() else { return XCTFail("a rede neural não veio na montagem") }
+        var b: CVPixelBuffer?; CVPixelBufferCreate(nil, 640, 480, kCVPixelFormatType_32BGRA, nil, &b)
+        CVPixelBufferLockBaseAddress(b!, []); let r = CVPixelBufferGetBytesPerRow(b!), a = CVPixelBufferGetBaseAddress(b!)!.assumingMemoryBound(to: UInt8.self)
+        // um corredor desenhado: claro perto, escuro longe
+        for y in 0..<480 { for x in 0..<640 { let k = max(abs(Double(x) - 320) / 320, abs(Double(y) - 240) / 240), v = UInt8(40 + k * 190 * ((Int(k * 12) % 2 == 0) ? 1 : 0.8)); for c in 0..<3 { a[y * r + x * 4 + c] = v } } }
+        CVPixelBufferUnlockBaseAddress(b!, [])
+        guard let o = DepthScanner.infer(m, b!) else { return XCTFail("a rede não respondeu") }
+        let mid = o.map[o.h / 2 * o.w + o.w / 2], edge = o.map[(o.h - 12) * o.w + o.w / 2]
+        print("ERRO? rede \(o.w)x\(o.h): meio \(mid), beirada \(edge)"); XCTAssertGreaterThan(o.w, 100); XCTAssertGreaterThan(edge, mid, "perto tem que dar número maior")
+    }
+    func testNumeroDe16Bits() { XCTAssertEqual(DepthScanner.half(0x3C00), 1); XCTAssertEqual(DepthScanner.half(0xC000), -2); XCTAssertEqual(DepthScanner.half(0x3555), 0.3333, accuracy: 0.001) }
+    func testSiteDoComputadorRecebeObjeto() {
+        let s = PCServer.shared, g = OpenUpGame(), ok = expectation(description: "site"); s.handle = { PCSite.handle($0, $1, $2) { g } }
+        s.changed = {
+            func ask(_ p: String, _ body: String? = nil, _ f: @escaping (Int, Data) -> Void) { var r = URLRequest(url: URL(string: "http://127.0.0.1:\(s.port)/\(p)")!); if let body { r.httpMethod = "POST"; r.httpBody = Data(body.utf8) }; URLSession.shared.dataTask(with: r) { d, x, e in if let e { print("ERRO? site \(e)") }; DispatchQueue.main.async { f((x as? HTTPURLResponse)?.statusCode ?? 0, d ?? Data()) } }.resume() }
+            ask("0000/lista") { c, _ in XCTAssertEqual(c, 404)
+                ask("\(s.pin)/") { c, d in XCTAssertEqual(c, 200); XCTAssertTrue(String(decoding: d, as: UTF8.self).contains("Por Dentro"))
+                    ask("\(s.pin)/objeto", "{\"name\":\"Teste\",\"parts\":[{\"name\":\"Bola\",\"shape\":\"sphere\",\"pos\":[0,0,0],\"size\":[1,1,1]},{\"name\":\"Caixa\",\"shape\":\"box\",\"pos\":[0,1,0],\"size\":[1,1,1]}]}") { c, _ in
+                        XCTAssertEqual(c, 200); XCTAssertEqual(g.thing.name, "Teste"); XCTAssertEqual(g.thing.pieces.count, 2)
+                        ask("\(s.pin)/objeto", "nada") { c, _ in XCTAssertEqual(c, 400); ask("\(s.pin)/malha?i=0") { c, d in XCTAssertEqual(c, 200); XCTAssertGreaterThan(d.count, 1000); PCSite.remove(0); s.stop(); ok.fulfill() } }
+                    } } }
+        }
+        s.start(); wait(for: [ok], timeout: 30); s.changed = nil
+    }
+    func testMedidaDaDistancia() {
+        var s: [(d: Float, inv: Float)] = []; for i in 0..<60 { let z = 0.6 + Float(i) * 0.06; s.append((d: (1 / z - 0.05) / 0.4 * (1 + Float(i % 5 - 2) * 0.01), inv: i % 6 == 0 ? 3 : 1 / z)) }
+        guard let f = DepthFit.solve(s) else { return XCTFail("sem ajuste") }
+        XCTAssertEqual(f.a, 0.4, accuracy: 0.03); XCTAssertEqual(f.b, 0.05, accuracy: 0.03)
+    }
+    func testObjetoAbreComAMaoEPegaPeca() {
+        let g = OpenUpGame(); g.show(Library.ready[0]); XCTAssertLessThan(g.open, 0.01)
+        _ = play(g, 0.6) { t in [GameHand(position: SIMD3(0.1, -0.1, -0.4), time: Double(t), open: true)] }; _ = play(g, 1.5); XCTAssertGreaterThan(g.open, 0.9)
+        // pinça em cima da córnea
+        let p = g.solids[0].place!.p; _ = play(g, 0.5) { t in [self.holding(p, 10 + Double(t))] }; XCTAssertEqual(g.held?.piece, 0); XCTAssertTrue(g.detail?.contains("Córnea") == true)
+        _ = play(g, 1); _ = play(g, 0.6) { t in [GameHand(position: SIMD3(0.1, -0.1, -0.4), time: 20 + Double(t), open: true)] }; _ = play(g, 3); XCTAssertLessThan(g.open, 0.05)
+        for t in Library.ready { XCTAssertGreaterThan(t.pieces.count, 6); for p in t.pieces { XCTAssertFalse(p.mesh.isEmpty, p.name); XCTAssertFalse(p.info.isEmpty, p.name) } }
     }
 }

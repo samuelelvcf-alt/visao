@@ -76,6 +76,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
     /// Mundos com objetos de verdade (Lua e fundo do mar).
     private var realWorld: WorldScene?
     private var pinchOn = [false, false]
+    private let scanner = DepthScanner()
+    private var planesAt = 0.0
     private var trackBuffer: (buffer: MTLBuffer, starts: [Int], cart: MTLBuffer, cartCount: Int)?
     private var sculptBuffer: MTLBuffer?, sculptVersion = -1, sculptCount = 0
     private var pushTarget: ObjectIdentifier?
@@ -210,7 +212,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func configuration() -> ARWorldTrackingConfiguration {
         let c = ARWorldTrackingConfiguration(), eco = Settings.shared.economy
         c.worldAlignment = .gravity
-        if wantsPlanes || Settings.shared.saver < 2 { c.planeDetection = [.horizontal] } // para achar a altura da cama
+        if wantsPlanes || Settings.shared.saver < 2 || game is LavaRunGame { c.planeDetection = game is LavaRunGame ? [.horizontal, .vertical] : [.horizontal] } // para achar a altura da cama
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth), !(eco && sleeping), Settings.shared.saver < 2 {
             c.frameSemantics.insert(.personSegmentationWithDepth)
         }
@@ -302,7 +304,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if p === arenaPanel {
             arenaPanel = nil; game = nil; experience = nil; trackBuffer = nil
             wantsPlanes = false
-            Music.shared.stop()
+            Music.shared.stop(); PCServer.shared.stop(); OpenUpGame.address = nil
             Sound.shared.ambience(world.env)
         }
         if p === keyboard { keyboard = nil }
@@ -657,6 +659,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let shape = Int(g.id)
         if g is SceneArena { renderer?.scene.prepare() } else { renderer?.prepare(shape); if (g as? RideGame)?.kind == 5 { renderer?.scene.prepare() } }
         if g is BandGame { Music.shared.prepare() }
+        if g is LavaRunGame { scanner.prepare(); planesAt = 0 }
+        if g is OpenUpGame { startPC() }
         hadSpot = !((g as? Placeable)?.needsSpot ?? false)
         var tools: ArenaPanel.Sculpt?
         if g is SculptGame {
@@ -665,7 +669,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
                                       mirror: { [weak self] in change { $0.mirror.toggle() }; let on = (self?.game as? SculptGame)?.mirror ?? false; self?.hint(on ? "Espelho ligado: desenha dos dois lados" : "Espelho desligado", 2); return on },
                                       undo: { Sculpture.shared.undo() }, clear: { Sculpture.shared.clear() })
         }
-        let once = g is TrackGame || g is CityGame || g is BlockGame || g is BandGame
+        let once = g is LavaRunGame || g is OpenUpGame || g is TrackGame || g is CityGame || g is BlockGame || g is BandGame
         let p = (g as? Buttoned).map { b in ArenaPanel(title: e.name, game: b, again: once ? nil : { [weak self] in DispatchQueue.main.async { self?.startExperience(id, restart: true) } }) } ?? ArenaPanel(title: e.name, again: g is SculptGame ? nil : { [weak self] in DispatchQueue.main.async { self?.startExperience(id, restart: true) } }, sculpt: tools)
         arenaPanel = p
         add(p)
@@ -685,6 +689,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         floorAt = lastTime
         let down = ARRaycastQuery(origin: eye, direction: SIMD3(0, -1, 0), allowing: .existingPlaneInfinite, alignment: .horizontal)
         let found = session.raycast(down).map { self.gameFrame.origin.y - $0.worldTransform.columns.3.y }.filter { $0 > 0.65 && $0 < 2.1 }.max()
+        if found != nil { (g as? LavaRunGame)?.floorSeen = true }
         if let f = found, abs(f - g.floor) > 0.02 { g.floor += (f - g.floor) * (g.time < 1.5 ? 1 : 0.3); game = g }
     }
 
@@ -767,11 +772,51 @@ final class WorldController: UIViewController, ARSessionDelegate {
         f?.veil = SIMD4(world.mix, 1 - immersionNow, simd_length(SIMD2(e.x, e.z)), 0)
         return f
     }
+    /// Lê a sala para o jogo da lava: profundidade da câmera e superfícies do ARKit.
+    private func scanRoom(_ f: ARFrame) {
+        guard let g = game as? LavaRunGame, g.wantsScan else { return }
+        if planesAt == 0 { session.run(configuration()) } // passa a procurar paredes também
+        guard g.floorSeen else { return }
+        let frame = gameFrame, map = g.map, floor = gameFrame.origin.y - g.floor
+        if f.timestamp - planesAt > 0.8 {
+            planesAt = f.timestamp
+            for case let p as ARPlaneAnchor in f.anchors {
+                // cada superfície vira pontinhos a cada 10 cm
+                let e = p.planeExtent, turn = simd_quatf(angle: e.rotationOnYAxis, axis: SIMD3(0, 1, 0)), y = p.transform.columns.3.y, wallish = p.alignment == .vertical
+                if !wallish, y > eye.y - 0.15 { continue }
+                if !wallish, abs(y - floor) > 0.06, y < floor { continue }
+                for i in 0...min(60, Int(e.width / 0.1)) { for j in 0...min(60, Int(e.height / 0.1)) {
+                    let q = p.center + turn.act(SIMD3((Float(i) + 0.5) * 0.1 - e.width / 2, 0, (Float(j) + 0.5) * 0.1 - e.height / 2))
+                    guard Self.inside(q, p.geometry.boundaryVertices) else { continue }
+                    map.add(frame.local((p.transform * SIMD4(q, 1)).xyz), eye: frame.local(eye), color: SIMD3(0.55, 0.62, 0.66), weight: 0.35)
+                } }
+            }
+        }
+        scanner.read(f, floor: floor, local: { frame.local($0) }) { [weak self] list in
+            guard let self, let now = self.game as? LavaRunGame, now === g, now.wantsScan else { return }
+            let e = self.gameFrame.local(f.camera.transform.columns.3.xyz)
+            for x in list { map.add(x.p, eye: e, color: x.color, weight: x.w) }
+        }
+    }
+    private static func inside(_ p: SIMD3<Float>, _ poly: [SIMD3<Float>]) -> Bool {
+        var c = false, j = poly.count - 1
+        for i in poly.indices { let a = poly[i], b = poly[j]; if (a.z > p.z) != (b.z > p.z), p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x { c.toggle() }; j = i }
+        return c
+    }
+    /// Liga o site do computador enquanto o Por Dentro está aberto.
+    private func startPC() {
+        PCSite.load()
+        let s = PCServer.shared
+        s.handle = { [weak self] p, q, d in PCSite.handle(p, q, d) { self?.game as? OpenUpGame } }
+        s.changed = { OpenUpGame.address = PCServer.shared.address }
+        s.start(); OpenUpGame.address = s.address
+        if let g = game as? OpenUpGame, let f = OpenUpGame.sent.first { g.show(f) }
+    }
     /// Procura a mesa ou o chão para onde a pessoa aponta.
     private func findSpot(_ p: Placeable) {
         if hadSpot != !p.needsSpot {
             hadSpot = !p.needsSpot
-            if hadSpot, let a = arenaPanel, let s = p.spot { // a janela vai para trás da miniatura
+            if hadSpot, !(p is LavaRunGame), let a = arenaPanel, let s = p.spot { // a janela vai para trás da miniatura
                 let f = SIMD3(s.x - gameFrame.local(eye).x, 0, s.z - gameFrame.local(eye).z), d = simd_length(f) > 0.01 ? simd_normalize(f) : SIMD3(0, 0, -1)
                 // ao lado da torre de blocos, acima do resto
                 let side = p is BlockGame ? SIMD3(-d.z, 0, d.x) * 0.46 : SIMD3<Float>(repeating: 0)
@@ -806,7 +851,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     }
     /// Quem anda pela casa leva a janela junto.
     private func keepPanel(_ g: Game) {
-        guard g is TrackGame || g is BlockGame || g is CityGame, let a = arenaPanel, grab == nil, demo == nil else { return }
+        guard g is TrackGame || g is BlockGame || g is CityGame || g is LavaRunGame, let a = arenaPanel, grab == nil, demo == nil else { return }
         let v = a.pose.position - eye, d = simd_length(v), away = d > 2.2 || simd_dot(v / max(d, 0.01), -camera.columns.2.xyz) < 0.25
         lonely = away ? lonely + 1 : 0
         if lonely > 75 { lonely = 0; place(a, 0.95, pitch: 0.12) }
@@ -937,6 +982,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if world.isSleep || callPanel != nil { still.reset() } else if placed, still.update(eye, -camera.columns.2.xyz, time: frame.timestamp) { rest(keep: true); return }
         tracker.process(frame.capturedImage, time: frame.timestamp, camera: camera, intrinsics: intrinsics)
         if frame.timestamp - handSeen > 0.25 { lostHand() }
+        scanRoom(frame)
         // quando o ARKit se corrige, tudo dá um pulo junto: leva o mundo com ele
         if let l = lastEye, placed, simd_length(eye - l) > 0.18 { shiftWorld(eye - l) }
         lastEye = eye
@@ -1386,6 +1432,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if let c = game as? CityGame, t > 20 { c.toggleRain(); c.meteor() }
         if let r = game as? RocketGame, t > 8 { r.auto(); r.launch() }
         if let b = game as? BlockGame { if t > 8 { b.spiral() } else { b.tower() } }
+        if let g = game as? LavaRunGame { g.demo(t) }
+        if let g = game as? OpenUpGame { g.demo(Int(t) % 5, open: t >= 5 ? 1 : 0) }
         if let g = game as? GhostGame { g.add(at: -0.1, kind: 0) }
         if game is TrackGame { let l = TrackLine.shared; l.clear(); for i in 0...330 { let a = Float(i) / 330 * 6.2; let p = SIMD3<Float>(0.45 * cos(a), -0.30 + 0.14 * sin(a * 2), -1.0 + 0.30 * sin(a)); if i == 0 { l.begin(at: p) } else { l.extend(to: p) } }; l.finish(); (game as? TrackGame)?.start() }
         guard var g = game else { return }

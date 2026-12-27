@@ -39,8 +39,9 @@ protocol Placeable: AnyObject {
     var spot: P3? { get set }
     func confirm(eye: P3)
 }
-protocol Buttoned: AnyObject { var buttons: [ArenaButton] { get }; var panelRows: Int { get } }
-extension Buttoned { var panelRows: Int { 1 } }
+protocol Buttoned: AnyObject { var buttons: [ArenaButton] { get }; var panelRows: Int { get }; /// Texto de explicação, embaixo dos botões.
+    var detail: String? { get } }
+extension Buttoned { var panelRows: Int { 1 }; var detail: String? { nil } }
 
 /// As duas mãos, com a pinça firme e a velocidade.
 struct HandTrack {

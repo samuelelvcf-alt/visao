@@ -11,6 +11,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Rede neural de distância (site da Apple)
+        run: |
+          mkdir -p Sources/Modelo && curl -fsSL --retry 4 -o m.zip https://ml-assets.apple.com/coreml/models/Image/DepthEstimation/DepthAnything/DepthAnythingV2SmallF16P6.mlpackage.zip && unzip -qo m.zip -d Sources/Modelo && rm -rf m.zip Sources/Modelo/__MACOSX; find Sources/Modelo -maxdepth 2
       - run: brew install xcodegen && xcodegen generate && xcodebuild -version
       - name: Montar para o iPhone (sem assinatura)
         run: |

@@ -35,7 +35,7 @@ final class HubPanel: Panel {
 
 /// Placar da experiência, com sair e recomeçar. No escultor, as cores.
 final class ArenaPanel: Panel {
-    private let a = UILabel(), b = UILabel(), m = UILabel()
+    private let a = UILabel(), b = UILabel(), m = UILabel(), info = UILabel()
     struct Sculpt { var color: (Int) -> Void; var width: () -> Void; var mirror: () -> Bool; var undo: () -> Void; var clear: () -> Void }
 
     private var made: [(VButton, () -> String)] = [], names: [String] = []
@@ -46,8 +46,9 @@ final class ArenaPanel: Panel {
     init(title: String, game: Buttoned, again: (() -> Void)?) {
         source = game
         let list = game.buttons, big = list.contains { $0.big }, rows = max(game.panelRows, (list.filter { !$0.big }.count + 3) / 4)
-        super.init(appID: "arena", title: title, size: CGSize(width: 860, height: 250 + CGFloat(list.isEmpty ? 0 : rows) * ArenaPanel.row + (big ? 128 : 0)), width: 0.56)
+        super.init(appID: "arena", title: title, size: CGSize(width: 860, height: 250 + CGFloat(list.isEmpty ? 0 : rows) * ArenaPanel.row + (big || game is LavaRunGame ? 128 : 0) + (game.detail == nil ? 0 : 190)), width: 0.56)
         head(again: again, y: 48)
+        if game.detail != nil { info.frame = CGRect(x: 16, y: content.bounds.height - 200, width: content.bounds.width - 32, height: 190); info.numberOfLines = 0; info.font = Style.font(28, .medium); info.textColor = .white; info.adjustsFontSizeToFitWidth = true; info.minimumScaleFactor = 0.6; content.addSubview(info) }
         fill(list)
     }
     /// Refaz os botões quando o jogo muda de etapa.
@@ -108,6 +109,7 @@ final class ArenaPanel: Panel {
         if b.text != s.right { b.text = s.right }
         if m.text != s.message { m.text = s.message }
         guard let g = source else { return }
+        if let d = g.detail, info.text != d { info.text = d }
         let list = g.buttons
         if list.map(\.symbol) != names, !made.contains(where: { $0.0.hot }) || list.count != names.count { fill(list) }
         for (b, t) in made { let x = t(); if b.label.text != x { b.label.text = x } }

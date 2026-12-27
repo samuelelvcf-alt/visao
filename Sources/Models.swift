@@ -13,6 +13,7 @@ enum Shape: Int, CaseIterable {
     case car, bus, truck, heli, rotor, tree, pine, person, wheel, frame, fountain, tank, antenna, lamp
     case ghost, drum, cymbal, stand, white, black
     case cart, engine, hull, cabin, nose, fin, flag, rock
+    case axe, button, balloon
     case fish, coral, fan, brain, kelp, star
 }
 
@@ -52,7 +53,9 @@ struct Root {
 
 /// Malha própria da cena (terreno, trilho), guardada pelo nome e pela versão.
 struct Solid { var key: String; var version: Int; var vertices: () -> [SceneVertex]; var tint = SIMD4<Float>(1, 1, 1, 1); var shadow = true; /// Lugar próprio (o carrinho anda com a pessoa).
-    var place: Root? = nil }
+    var place: Root? = nil; var ext = SIMD4<Float>(0, 0, 0, 0); /// Transparente.
+    var soft = false; /// Invisível, mas esconde o que está atrás.
+    var hide = false }
 
 func turnY(_ a: Float) -> simd_quatf { simd_quatf(angle: a, axis: P3(0, 1, 0)) }
 
@@ -226,6 +229,9 @@ enum Models {
         case .fin: finM(&b)
         case .flag: flagM(&b)
         case .rock: rockM(&b)
+        case .axe: axeM(&b)
+        case .button: buttonM(&b)
+        case .balloon: balloonM(&b)
         case .fish: fishM(&b)
         case .coral: coralM(&b)
         case .fan: fanM(&b)
@@ -410,6 +416,22 @@ enum Models {
     }
     private static func rockM(_ b: inout Build) {
         b.paint(1, 1, 1, 0.02, plain: false); b.ball(P3(0, 0, 0), P3(0.5, 0.38, 0.44), 16, wob: { (d: P3) -> Float in let n1: Float = noise(d.x * 1.9 + 3, d.y * 1.9 + d.z * 2.3); let n2: Float = noise(d.x * 6, d.z * 6 + d.y * 5); return 0.72 + 0.42 * n1 + 0.16 * n2 }, shade: { (p: P3) -> (P3, Float) in let l: Float = 0.72 + 0.45 * noise(p.x * 14 + 3, p.z * 14 + p.y * 11); return (P3(l, l, l), 0.55 + 0.45 * smooth(p.y * 2 + 0.7)) })
+    }
+    /// Machado de pêndulo: pendurado em (0,0,0), lâmina 1,35 para baixo, corta em x.
+    private static func axeM(_ b: inout Build) {
+        b.paint(0.09, 0.09, 0.11, 0.6); b.pipe(P3(0, 0.02, 0), P3(0, -1.42, 0), 0.020, 0.020, 12); b.pipe(P3(0, 0, -0.07), P3(0, 0, 0.07), 0.05, 0.05, 14); b.box(P3(0, -1.32, 0), P3(0.055, 0.075, 0.030)); b.paint(0.7, 0.72, 0.76, 1); b.pipe(P3(0, -1.42, 0), P3(0, -1.50, 0), 0.02, 0.002, 10)
+        for s in [Float(-1), 1] {
+            // lâmina em leque, grossa no meio e fina no corte
+            var f: [[P3]] = [], k: [[P3]] = []
+            for i in 0...6 { let t = Float(i) / 6, x = s * (0.05 + 0.24 * t), h: Float = 0.055 + 0.20 * pow(t, 1.7), z: Float = 0.020 * (1 - t) + 0.001; var r0: [P3] = [], r1: [P3] = []; for j in 0...10 { let u = Float(j) / 5 - 1, cut: Float = 0.05 * t * (1 - u * u), p = P3(x + s * cut, -1.32 + u * h, 0); r0.append(p + P3(0, 0, z)); r1.append(p - P3(0, 0, z)) }; f.append(r0); k.append(r1) }
+            b.paint(0.42, 0.45, 0.50, 1); b.grid(f, closed: false, flip: s > 0); b.grid(k, closed: false, flip: s < 0)
+        }
+    }
+    private static func buttonM(_ b: inout Build) {
+        b.paint(0.14, 0.14, 0.16, 0.7); b.lathe([SIMD2(0.17, 0), SIMD2(0.17, 0.03), SIMD2(0.06, 0.06), SIMD2(0.045, 0.5), SIMD2(0.055, 0.88), SIMD2(0.12, 0.94), SIMD2(0.12, 0.985), SIMD2(0.001, 0.985)], 32); b.paint(0.95, 0.70, 0.15, 1); b.lathe([SIMD2(0.122, 0.955), SIMD2(0.128, 0.965), SIMD2(0.128, 0.985), SIMD2(0.085, 0.992), SIMD2(0.08, 0.985)], 32)
+    }
+    private static func balloonM(_ b: inout Build) {
+        b.gloss = 1; b.lathe([SIMD2(0.001, -0.60), SIMD2(0.035, -0.61), SIMD2(0.018, -0.565), SIMD2(0.07, -0.52), SIMD2(0.22, -0.38), SIMD2(0.37, -0.18), SIMD2(0.445, 0.05), SIMD2(0.43, 0.24), SIMD2(0.33, 0.40), SIMD2(0.17, 0.49), SIMD2(0.001, 0.52)], 30)
     }
     private static func fishM(_ b: inout Build) {
         b.v = fishMesh()
