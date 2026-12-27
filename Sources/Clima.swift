@@ -34,7 +34,7 @@ final class OrbPanel: Panel {
         let tint = AppInfo.c(c.color)
         glow.type = .radial
         glow.frame = ball.insetBy(dx: -58, dy: -58)
-        glow.colors = [tint.withAlphaComponent(0.55).cgColor, tint.withAlphaComponent(0.30).cgColor, UIColor.clear.cgColor]
+        glow.colors = [tint.withAlphaComponent(0.55).cgColor, tint.withAlphaComponent(0.30).cgColor, tint.withAlphaComponent(0).cgColor]
         glow.locations = [0.55, 0.74, 1]
         glow.startPoint = CGPoint(x: 0.5, y: 0.5); glow.endPoint = CGPoint(x: 1, y: 1)
         content.layer.addSublayer(glow)
@@ -57,7 +57,7 @@ final class OrbPanel: Panel {
         let edge = CAGradientLayer()
         edge.type = .radial
         edge.frame = b.bounds
-        edge.colors = [UIColor.clear.cgColor, UIColor.clear.cgColor, tint.withAlphaComponent(0.75).cgColor]
+        edge.colors = [tint.withAlphaComponent(0).cgColor, tint.withAlphaComponent(0).cgColor, tint.withAlphaComponent(0.75).cgColor]
         edge.locations = [0, 0.68, 1]
         edge.startPoint = CGPoint(x: 0.5, y: 0.5); edge.endPoint = CGPoint(x: 1, y: 1)
         b.layer.insertSublayer(edge, above: picture.layer)

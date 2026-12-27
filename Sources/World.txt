@@ -537,7 +537,7 @@ vec3 envHouse(vec3 ro, vec3 rd, float t, float warm UA){ vec3 c; ro = clamp(ro, 
   float fl = hsFloor(ro, rd UP); if (fl < 0.999) { c = rd.y > 0.0 ? hsSky(rd, t, warm UP) + hsStrike(rd UP) : hsWater(ro, rd, t, warm UP); vec4 r = hsRail(ro, rd, warm UP); c = mix(c, r.xyz, r.w); } else c = vec3(0.0);
   if (fl > 0.0) { float k = (U[20].w - ro.y) / rd.y; vec2 q = (ro + rd * k).xz; vec2 g = abs(fract(q * 1.6) - vec2(0.5)); vec3 f = vec3(0.05, 0.055, 0.065) * (0.7 + 0.6 * fb2l(q * 3.0)) * smoothstep(0.5, 0.485, max(g.x, g.y)); c = mix(c, f * (warm > 0.5 ? vec3(4.5, 3.6, 3.4) : vec3(1.0)), fl); }
   if (U[19].x > 0.01) c += rainAir(rd, t) * U[19].x * (warm > 0.5 ? 1.6 : 1.1 + 5.0 * U[19].w);
-  c = max(c, vec3(0.0)); return pow(c * (vec3(1.0) + c * 0.12) / (vec3(1.0) + c * 0.42), vec3(0.80)); }
+  c = max(c, vec3(0.0)) * (warm > 0.5 ? 1.0 : 1.45); return pow(c * (vec3(1.0) + c * 0.12) / (vec3(1.0) + c * 0.42), vec3(0.80)); }
 
 vec3 anyColor(float e, vec3 ro, vec3 rd, float t UA){ if (e > 8.5 && e < 10.5) return envHouse(ro, rd, t, e > 9.5 ? 1.0 : 0.0 UP); if (e > 10.5) return sleepColor(e, ro, rd, t UP); return envColor(e, ro, rd, t); }
 
@@ -645,7 +645,7 @@ vec4 worldPixel(vec2 view UA CA){
   if (e > 10.5) { c *= U[20].z; vec4 b = bedColor(le, lr, rd, t UP CP); c = mix(c, b.xyz * mix(1.0, U[20].z, 0.8), b.w * mixv * U[20].x);
     vec2 q = max(vec2(abs(le.x - U[19].x) - U[19].z, abs(le.z + 0.60) - 1.05), vec2(0.0)); float w = smoothstep(0.22, 0.45, length(q)); if (w > 0.0) c = mix(c, CAM(camUV(rd UP)), w * 0.85 * mixv); }
   // varanda: o seu chão e o que está nele continuam lá, na luz do lugar
-  if (e > 8.5 && e < 10.5 && mixv > 0.001) { float f = hsFloor(clamp(le, vec3(-2.0, -1.0, -2.0), vec3(2.0, 1.0, 2.0)), lr UP) * smoothstep(0.3, 1.0, mixv); if (f > 0.0) { vec3 k = CAM(camUV(rd UP)); float g = dot(k, vec3(0.30, 0.59, 0.11)); vec3 w = e > 9.5 ? mix(vec3(g), k, 0.85) * vec3(0.88, 0.68, 0.60) : mix(vec3(g), k, 0.45) * vec3(0.24, 0.28, 0.35) + mix(vec3(g), k, 0.4) * vec3(0.5, 0.56, 0.7) * U[19].w; c = mix(c, w, f); } }
+  if (e > 8.5 && e < 10.5 && mixv > 0.001) { float f = hsFloor(clamp(le, vec3(-2.0, -1.0, -2.0), vec3(2.0, 1.0, 2.0)), lr UP) * smoothstep(0.3, 1.0, mixv); if (f > 0.0) { vec3 k = CAM(camUV(rd UP)); float g = dot(k, vec3(0.30, 0.59, 0.11)); vec3 w = e > 9.5 ? mix(vec3(g), k, 0.85) * vec3(0.88, 0.68, 0.60) : mix(vec3(g), k, 0.45) * vec3(0.32, 0.37, 0.46) + mix(vec3(g), k, 0.4) * vec3(0.5, 0.56, 0.7) * U[19].w; c = mix(c, w, f); } }
   // se andar demais dentro de um ambiente, o quarto reaparece (segurança)
   if (e > 0.5 && e < 10.5 && mixv > 0.5) { float w = smoothstep(1.1, 1.6, length(le.xz)); if (w > 0.0) c = mix(c, CAM(camUV(rd UP)), w * 0.85); }
   if (U[8].z > 0.5 && U[8].z < 9.5) { vec4 g = gameColor(yaw(eye - U[10].xyz, U[10].w), yaw(rd, U[10].w), t UP); c = mix(c, g.xyz, g.w); }

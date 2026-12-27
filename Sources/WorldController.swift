@@ -515,7 +515,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if let t = table { t.start(for: w); return }
         if let s = setup { close(s) }
         let s = TableSetupPanel { [weak self] in DispatchQueue.main.async { if let self, let s = self.setup { self.close(s); self.wantsPlanes = false; self.showKeyboard(w) } } }
-        s.text = "Apoie as duas mãos abertas na mesa"
+        s.text = "Apoie as mãos abertas na mesa"
         setup = s; setupFor = w; setupSince = nil; setupStart = lastTime
         add(s)
         place(s, 0.62, pitch: 0.10)
@@ -537,17 +537,19 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func watchSetup(_ mine: [HandSample], _ scale: Float) {
         guard let s = setup else { return }
         let palms = mine.compactMap { h in h.isOpen || h.points.count > 17 ? h.palm.flatMap { p in h.depth(handScale: scale).map { h.world(p, depth: $0) } } : nil }
-        guard palms.count == 2, let now = mine.first?.time, palms.allSatisfy({ $0.y < eye.y - 0.12 }) else { setupSince = nil; s.progress = max(0, s.progress - 0.06); s.text = palms.count == 1 ? "Falta a outra mão" : "Apoie as duas mãos abertas na mesa"; return }
-        let still = setupAt.count == 2 && palms.allSatisfy { p in setupAt.contains { simd_length($0 - p) < 0.045 } }
+        guard !palms.isEmpty, let now = mine.first?.time, palms.allSatisfy({ $0.y < eye.y - 0.12 }) else { setupSince = nil; s.progress = max(0, s.progress - 0.06); s.text = "Apoie as mãos abertas na mesa"; return }
+        // com o iPhone na mão só sobra uma: vale também, segurando um pouco mais
+        let still = setupAt.count == palms.count && palms.allSatisfy { p in setupAt.contains { simd_length($0 - p) < 0.045 } }
         if !still || setupSince == nil { setupSince = now; setupAt = palms }
-        let k = Float(now - (setupSince ?? now)) / 1.3
+        let k = Float(now - (setupSince ?? now)) / (palms.count == 2 ? 1.3 : 2.4)
         s.text = "Segure assim…"; s.progress = CGFloat(min(1, k))
         guard k >= 1 else { return }
         let hits = palms.compactMap(tableHit)
-        var a = palms[0], b = palms[1]
-        if hits.count == 2, abs(hits[0].y - hits[1].y) < 0.05 { a = hits[0]; b = hits[1] } else if now - setupStart < 4 { s.text = "Procurando a mesa… mexa a cabeça devagar"; return }
+        var a = palms[0], b = palms[palms.count - 1]
+        let found = hits.count == palms.count && abs(hits[0].y - hits[hits.count - 1].y) < 0.05
+        if found { a = hits[0]; b = hits[hits.count - 1] } else if now - setupStart < 4 { s.text = "Procurando a mesa… mexa a cabeça devagar"; return }
         // sem achar a mesa, vale a altura das próprias mãos
-        let y = min(a.y, b.y) - (hits.count == 2 ? 0 : 0.015), w = setupFor
+        let y = min(a.y, b.y) - (found ? 0 : 0.015), w = setupFor
         close(s)
         guard let w else { return }
         let pose = Self.tablePose(a, b, y: y, eye: eye)
