@@ -78,6 +78,13 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private var pinchOn = [false, false]
     private let scanner = DepthScanner()
     private var planesAt = 0.0
+    // clima da casa e menu da mão
+    private var weather = Weather(), orbs: [OrbPanel] = [], orbTime: Float = 0, houseFloor: Float = -1.35, houseAt = 0.0
+    private var brightness: Float = 1, loud: Float = 1
+    // teclado na mesa
+    private var table: TablePanel?, setup: TableSetupPanel?
+    private weak var setupFor: WebPanel?
+    private var setupSince: Double?, setupAt: [SIMD3<Float>] = [], setupStart = 0.0
     private var trackBuffer: (buffer: MTLBuffer, starts: [Int], cart: MTLBuffer, cartCount: Int)?
     private var sculptBuffer: MTLBuffer?, sculptVersion = -1, sculptCount = 0
     private var pushTarget: ObjectIdentifier?
@@ -311,6 +318,9 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if p === cinema?.panel { cinema = nil }
         if p.appID == "whatsapp", let a = panels.first(where: { $0.appID == "whatsajuda" }) { close(a) }
         if let k = keyboard, k.target === p { close(k) }
+        if p === table { table = nil; wantsPlanes = false }
+        if p === setup { setup = nil }
+        if let t = table, t.target === p { close(t) }
     }
 
     private func front(_ p: Panel) {
@@ -372,6 +382,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             case "quarto", "maos", "feras", "russa":
                 guard let h = HubPanel.make(a.id, go: { [weak self] in self?.startExperience($0) }) else { return }
                 p = h
+            case "clima": showOrbs(); return
             case "sono": openedSleep(); p = sleepPanel()
             case "respirar": p = BreathPanel()
             case "relogio": p = ClockPanel()
@@ -413,11 +424,173 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if e == 1 {
             Sound.shared.ambience(0)
             hint("Abra a mão na frente da câmera e segure", 7)
+        } else if e == 9 || e == 10 {
+            weather.set(env: e)
+            immersion = 1; houseFloor = -1.35; houseAt = 0; wantsPlanes = true
+            tuneEnergy()
+            Sound.shared.ambience(e)
+            hint("Fique no lugar. Abra a mão para mexer na chuva, nos raios e nas ondas", 5)
         } else {
             Sound.shared.ambience(e)
             hint("Fique no lugar: você não vê os móveis. Se andar, o quarto reaparece", 5)
             showDial()
         }
+    }
+
+    // MARK: clima da casa
+
+    /// As bolas de clima flutuam em volta da pessoa.
+    private func showOrbs() {
+        closeOrbs()
+        if let m = panels.first(where: { $0.appID == "menumao" }) { close(m) }
+        orbTime = 0
+        let list = Climate.all, dir = gaze(), yaw = atan2(-dir.x, -dir.z)
+        for (i, c) in list.enumerated() {
+            let o = OrbPanel(c) { [weak self] in DispatchQueue.main.async { self?.choose(c.env) } }
+            // três na frente, as outras dos lados
+            let a = yaw + [0.42, 0, -0.42, 0.86, -0.86, 1.30][i % 6], d: Float = vr ? 0.58 : 0.72
+            o.home = eye + SIMD3(-sin(a) * d, -0.05, -cos(a) * d)
+            o.float(eye: eye, time: 0, seed: Float(i))
+            add(o); orbs.append(o)
+        }
+        hint("Ponha a mão aberta dentro de uma bola e segure", 6)
+    }
+    private func closeOrbs() { let o = orbs; orbs = []; o.forEach(close) }
+    private func choose(_ e: Int) {
+        closeOrbs()
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Sound.shared.play(e == 0 ? "ponto" : "portal")
+        travel(e)
+    }
+    private func climateStep(_ dt: Float) {
+        if !orbs.isEmpty {
+            orbTime += dt
+            var done: OrbPanel?
+            let inside = openPalm.flatMap { p in orbs.first { $0.holds(p, eye: eye) } }
+            for (i, o) in orbs.enumerated() {
+                o.fill = max(0, min(1, o.fill + (o === inside ? dt / 1.3 : -dt * 1.6)))
+                if o.fill > 0 { orbTime = 0 }
+                if o.fill >= 1 { done = o }
+                o.float(eye: eye, time: Float(lastTime.truncatingRemainder(dividingBy: 3600)), seed: Float(i) * 1.7)
+            }
+            if let d = done { choose(d.climate.env) } else if orbTime > 45 || game != nil { closeOrbs() }
+        }
+        guard world.env == 9 || world.env == 10 else { return }
+        let f = world.frame.localDir(-camera.columns.2.xyz)
+        if weather.update(dt, ahead: atan2(f.x, -f.z)) { Sound.shared.play("trovao"); UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: 0.7) }
+        // chão de verdade, para a varanda nascer nele
+        if demo == nil, lastTime - houseAt > 0.8 {
+            houseAt = lastTime
+            let q = ARRaycastQuery(origin: eye, direction: SIMD3(0, -1, 0), allowing: .existingPlaneInfinite, alignment: .horizontal)
+            if let y = session.raycast(q).map({ $0.worldTransform.columns.3.y - world.frame.origin.y }).filter({ $0 < -0.65 && $0 > -2.1 }).min() { houseFloor += (y - houseFloor) * 0.5 }
+        }
+    }
+    /// Menu que nasce em cima da mão aberta.
+    private func showHandMenu(_ palm: SIMD3<Float>?) {
+        if let m = panels.first(where: { $0.appID == "menumao" }) { close(m) }
+        func shut() { if let m = panels.first(where: { $0.appID == "menumao" }) { close(m) } }
+        var bars = [HandMenu.Bar(symbol: "speaker.wave.2.fill", name: "Som", value: loud) { [weak self] in self?.loud = $0; Sound.shared.loud($0) },
+                    HandMenu.Bar(symbol: "sun.max.fill", name: "Luz", value: brightness) { [weak self] in self?.brightness = $0 }]
+        if world.env == 9 || world.env == 10 {
+            bars += [HandMenu.Bar(symbol: "cloud.rain.fill", name: "Chuva", value: weather.rain) { [weak self] in self?.weather.rain = $0 },
+                     HandMenu.Bar(symbol: "cloud.bolt.fill", name: "Raios", value: weather.storm) { [weak self] in self?.weather.storm = $0 },
+                     HandMenu.Bar(symbol: "water.waves", name: "Ondas", value: weather.waves) { [weak self] in self?.weather.waves = $0 }]
+        }
+        if world.env != 0, !world.isSleep { bars.append(HandMenu.Bar(symbol: "circle.lefthalf.filled", name: "Imersão", value: immersion) { [weak self] in self?.immersion = $0 }) }
+        let m = HandMenu(bars: bars, apps: ["youtube", "spotify", "whatsapp", "notas"].map(AppInfo.named), open: { [weak self] a in DispatchQueue.main.async { shut(); self?.open(a) } },
+                         all: { [weak self] in DispatchQueue.main.async { shut(); self?.showMenu() } }, climate: { [weak self] in DispatchQueue.main.async { self?.showOrbs() } },
+                         home: world.env == 0 ? nil : { [weak self] in DispatchQueue.main.async { shut(); self?.travel(0) } }, close: { DispatchQueue.main.async { shut() } })
+        add(m)
+        if let p = palm {
+            // em cima da mão, sem ficar perto demais do rosto
+            let v = p + SIMD3(0, 0.15, 0) - eye, d = max(0.46, min(0.62, simd_length(v)))
+            m.pose = .facing(eye, at: eye + simd_normalize(v) * d)
+        } else { place(m, 0.62) }
+    }
+
+    // MARK: teclado na mesa
+
+    private func startTable(_ w: WebPanel) {
+        if let k = keyboard { close(k) }
+        if let t = table { t.start(for: w); return }
+        if let s = setup { close(s) }
+        let s = TableSetupPanel { [weak self] in DispatchQueue.main.async { if let self, let s = self.setup { self.close(s); self.wantsPlanes = false; self.showKeyboard(w) } } }
+        s.text = "Apoie as duas mãos abertas na mesa"
+        setup = s; setupFor = w; setupSince = nil; setupStart = lastTime
+        add(s)
+        place(s, 0.62, pitch: 0.10)
+        wantsPlanes = true
+        tuneEnergy()
+    }
+    /// Onde a reta do olho até este ponto bate na mesa.
+    private func tableHit(_ p: SIMD3<Float>) -> SIMD3<Float>? {
+        let d = simd_normalize(p - eye)
+        guard d.y < -0.1 else { return nil }
+        for t in [ARRaycastQuery.Target.existingPlaneGeometry, .estimatedPlane, .existingPlaneInfinite] {
+            for h in session.raycast(ARRaycastQuery(origin: eye, direction: d, allowing: t, alignment: .horizontal)) {
+                let q = h.worldTransform.columns.3.xyz, near = simd_length(q - eye), hand = simd_length(p - eye)
+                if near < 1.2, abs(near - hand) < 0.16 + hand * 0.12 { return q }
+            }
+        }
+        return nil
+    }
+    private func watchSetup(_ mine: [HandSample], _ scale: Float) {
+        guard let s = setup else { return }
+        let palms = mine.compactMap { h in h.isOpen || h.points.count > 17 ? h.palm.flatMap { p in h.depth(handScale: scale).map { h.world(p, depth: $0) } } : nil }
+        guard palms.count == 2, let now = mine.first?.time, palms.allSatisfy({ $0.y < eye.y - 0.12 }) else { setupSince = nil; s.progress = max(0, s.progress - 0.06); s.text = palms.count == 1 ? "Falta a outra mão" : "Apoie as duas mãos abertas na mesa"; return }
+        let still = setupAt.count == 2 && palms.allSatisfy { p in setupAt.contains { simd_length($0 - p) < 0.045 } }
+        if !still || setupSince == nil { setupSince = now; setupAt = palms }
+        let k = Float(now - (setupSince ?? now)) / 1.3
+        s.text = "Segure assim…"; s.progress = CGFloat(min(1, k))
+        guard k >= 1 else { return }
+        let hits = palms.compactMap(tableHit)
+        var a = palms[0], b = palms[1]
+        if hits.count == 2, abs(hits[0].y - hits[1].y) < 0.05 { a = hits[0]; b = hits[1] } else if now - setupStart < 4 { s.text = "Procurando a mesa… mexa a cabeça devagar"; return }
+        // sem achar a mesa, vale a altura das próprias mãos
+        let y = min(a.y, b.y) - (hits.count == 2 ? 0 : 0.015), w = setupFor
+        close(s)
+        guard let w else { return }
+        let pose = Self.tablePose(a, b, y: y, eye: eye)
+        let t = TablePanel(pose: pose)
+        table = t
+        add(t)
+        t.start(for: w)
+        wantsPlanes = true
+        Sound.shared.play("ponto")
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        hint("Levante o dedo e bata na tecla. O quadrado da direita é o mouse", 5)
+    }
+    static func tablePose(_ a: SIMD3<Float>, _ b: SIMD3<Float>, y: Float, eye: SIMD3<Float>) -> Pose {
+        let mid = SIMD3((a.x + b.x) / 2, y, (a.z + b.z) / 2)
+        var f = SIMD3(mid.x - eye.x, 0, mid.z - eye.z)
+        f = simd_length(f) < 0.03 ? SIMD3(0, 0, -1) : simd_normalize(f)
+        let n = SIMD3<Float>(0, 1, 0), r = simd_normalize(simd_cross(f, n))
+        // as teclas ficam no meio das mãos; o mouse sobra para a direita
+        return Pose(position: mid + f * 0.035 + r * (TableKeys.size.x / 2 - 550) * TableKeys.meters, right: r, up: f, normal: n)
+    }
+    /// Mãos sobre o teclado da mesa: digita e não mexe nas janelas.
+    private func typeOnTable(_ mine: [HandSample], _ scale: Float) -> Bool {
+        guard let t = table, !mine.isEmpty else { return false }
+        let w = TableKeys.size
+        var list: [TypingHands.Hand] = [], over = false, finger: SIMD2<Float>?
+        let tips: [HandSample.Joint] = [.thumbTip, .indexTip, .middleTip, .ringTip, .littleTip], bones: [HandSample.Joint] = [.thumbMP, .indexMCP, .middleMCP, .ringMCP, .littleMCP]
+        for h in mine {
+            let o = h.camera.columns.3.xyz
+            func at(_ j: HandSample.Joint) -> SIMD2<Float>? { h.points[j].flatMap { t.spot(eye: o, tip: h.world($0, depth: 1)) } }
+            let a = tips.map(at), b = bones.map(at)
+            guard let c = b[2] ?? b[1] else { continue }
+            let z = h.depth(handScale: scale) ?? 0.5
+            // só vale perto da mesa: mão no alto, na frente do teclado, é para as janelas
+            let low = h.palm.map { t.pose.distance(to: h.world($0, depth: z)) < 0.14 } ?? false
+            guard low, a.contains(where: { p in p.map { $0.x > -90 && $0.x < w.x + 60 && $0.y > -40 && $0.y < w.y + 90 } ?? false }) else { continue }
+            over = true
+            list.append(TypingHands.Hand(tips: a, knuckles: b, center: c))
+            if let p = a[1], p.x > TableKeys.pad.x { finger = p }
+        }
+        guard over, let now = mine.first?.time else { t.pad(nil, at: 0); return false }
+        for k in t.typing.update(list, at: now) where t.tapped(k.at) != nil { Sound.shared.play("toque"); UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        t.pad(finger, at: now)
+        return true
     }
 
     // MARK: sono
@@ -880,7 +1053,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
         nightStep(dt)
         immersionNow += (immersion - immersionNow) * min(1, dt * 8)
         if abs(immersion - immersionNow) < 0.002 { immersionNow = immersion }
-        dim += ((cinema == nil ? 1 : 0.10) - dim) * min(1, dt * 2.5)
+        // luz da sala: cinema, barra do menu e a mão dentro de uma bola
+        let lamp: Float = 0.06 + 0.94 * brightness, orb: Float = 1 - 0.75 * (orbs.map(\.fill).max() ?? 0)
+        dim += ((cinema == nil ? 1 : 0.10) * lamp * orb - dim) * min(1, dt * 5)
+        climateStep(dt)
         world.update(dt: dt, palm: openPalm)
         if was != .cracking && world.phase == .cracking {
             Sound.shared.play("rachando")
@@ -942,17 +1118,20 @@ final class WorldController: UIViewController, ARSessionDelegate {
             u[24] = SIMD4(a.floor, a.wall, a.time, 0)
             for (n, d) in a.data.enumerated() where n < 39 { u[25 + n] = d }
         } else { for (n, d) in (game?.data ?? []).enumerated() where n < 8 { u[11 + n] = d } }
+        if world.env == 9 || world.env == 10 { let d = weather.data(floor: houseFloor); u[19] = d[0]; u[20] = d[1] }
         if world.isSleep { for (n, d) in night.data(bed, env: world.env, mix: world.mix).enumerated() { u[19 + n] = d } }
         return u
     }
 
     private func showKeyboard(_ w: WebPanel) {
-        if keyboard?.target === w { return }
+        if keyboard?.target === w || setup != nil { return }
+        if let t = table { if t.target !== w { t.start(for: w) }; return }
         let k = keyboard ?? KeyboardPanel()
         if keyboard == nil {
             keyboard = k
             add(k)
             k.onDone = { [weak self, weak k] in if let k { self?.close(k) } }
+            k.onTable = { [weak self] w in DispatchQueue.main.async { self?.startTable(w) } }
         }
         k.start(for: w)
         front(k)
@@ -1189,8 +1368,17 @@ final class WorldController: UIViewController, ARSessionDelegate {
             guard let c = h.palm, let z = h.depth(handScale: scale) else { return nil }
             return (h, HandOwner.Candidate(position: h.world(c, depth: z), depth: z, up: h.up))
         }
-        let mine = owner.pick(seen.map(\.at), time: all.first?.time ?? handSeen, reach: Settings.shared.get("reach") / 100, limit: game == nil ? 1 : 2).map { seen[$0] }
+        let mine = owner.pick(seen.map(\.at), time: all.first?.time ?? handSeen, reach: Settings.shared.get("reach") / 100, limit: game == nil && table == nil && setup == nil ? 1 : 2).map { seen[$0] }
         updateCutouts(mine.map(\.hand))
+        if setup != nil { watchSetup(mine.map(\.hand), scale) }
+        if typeOnTable(mine.map(\.hand), scale), let h = mine.first {
+            // a mão é do teclado: nada de mira, pinça ou menu
+            if grab != nil { endGrab() }
+            hand = h.hand; handSeen = h.hand.time
+            cursor = nil; hot = nil; tap = nil; progress = 0; locked = nil; openSince = nil; openProgress = 0; openPalm = nil
+            push.reset(); steady.reset(); tipFilter.reset(); pinchFilter.reset()
+            return
+        }
         handle(mine.first?.hand)
         gameHands = game == nil ? [] : mine.enumerated().map { n, m in
             let h = m.hand, z = n == 0 ? handZ : m.at.depth
@@ -1292,11 +1480,11 @@ final class WorldController: UIViewController, ARSessionDelegate {
         } else { cursor = nil; hot = nil }
 
         // mão aberta e parada: menu
-        if s.isOpen, !(game is Arena), let c = s.palm {
+        if s.isOpen, !(game is Arena), orbs.isEmpty, setup == nil, let c = s.palm {
             if openSince == nil || simd_length(c - openAt) > 0.035 * (s.pixelsPerMeter ?? 1000) { openSince = s.time; openAt = c }
             let t = Float(s.time - (openSince ?? s.time))
             openProgress = openDone ? 0 : min(1, max(0, (t - 0.2) / (game == nil ? 0.6 : 2)))
-            if openProgress >= 1 { openDone = true; openProgress = 0; if let s = score { close(s) }; showMenu(); UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
+            if openProgress >= 1 { openDone = true; openProgress = 0; if let s = score { close(s); showMenu() } else if game != nil { showMenu() } else { showHandMenu(openPalm) }; UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
         } else { openSince = nil; openProgress = 0; openDone = false }
     }
 
@@ -1373,6 +1561,13 @@ final class WorldController: UIViewController, ARSessionDelegate {
         case "pessoas": showMenu(); (panels.last as? HomePanel)?.show(.people)
         case "ambientes": showMenu(); (panels.last as? HomePanel)?.show(.places)
         case "apps2": showMenu(); (panels.last as? HomePanel)?.show(.apps, page: 1)
+        case "clima": travel(0); showOrbs(); orbs.first?.fill = 0
+        case "tempestade": open(AppInfo.named("spotify")); travel(9); world.jump(crack: nil); weather.strike(ahead: 0.1)
+        case "mardourado": travel(10); world.jump(crack: nil); showHandMenu(nil)
+        case "menumao": travel(9); world.jump(crack: nil); showHandMenu(nil)
+        case "mesa":
+            open(AppInfo.named("notas"))
+            if let w = panels.last as? WebPanel { let t = TablePanel(pose: Self.tablePose(SIMD3(-0.12, -0.32, -0.55), SIMD3(0.12, -0.32, -0.55), y: -0.34, eye: .zero)); table = t; add(t); t.start(for: w) }
         case let d? where d.hasPrefix("exp"):
             let n = d.dropFirst(3).split(separator: "-").compactMap { Int($0) }
             let k = n.first ?? 10
@@ -1406,7 +1601,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if demo == "teclado", let w = panels.last as? WebPanel { showKeyboard(w) }
         // cabeça um pouco virada, para conferir a perspectiva
         let a: Float = 0.16
-        camera = simd_float4x4(simd_quatf(angle: a, axis: SIMD3(0, 1, 0)) * simd_quatf(angle: demo == "teclado" ? -0.16 : (demo?.hasPrefix("exp36") == true ? -0.5 : 0), axis: SIMD3(1, 0, 0)))
+        camera = simd_float4x4(simd_quatf(angle: a, axis: SIMD3(0, 1, 0)) * simd_quatf(angle: demo == "teclado" ? -0.16 : (demo?.hasPrefix("exp36") == true ? -0.5 : (demo == "mesa" ? -0.32 : 0)), axis: SIMD3(1, 0, 0)))
         camera.columns.3 = SIMD4(0.05, 0.02, 0, 1)
         link = CADisplayLink(target: self, selector: #selector(demoTick))
         link?.add(to: .main, forMode: .common)

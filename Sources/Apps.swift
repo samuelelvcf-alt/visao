@@ -20,6 +20,7 @@ struct AppInfo {
     static let all: [AppInfo] = [
         AppInfo(id: "youtube", name: "YouTube", symbol: "play.rectangle.fill", color: c(0xE62117), url: "https://m.youtube.com"),
         AppInfo(id: "multiverso", name: "Multiverso", symbol: "globe.americas.fill", color: c(0x5B2C9D)),
+        AppInfo(id: "clima", name: "Clima da casa", symbol: "cloud.sun.rain.fill", color: c(0x2B6CB0)),
         AppInfo(id: "cidade", name: "Cidade na mesa", symbol: "building.2.fill", color: c(0x1F7FB8)),
         AppInfo(id: "trilhos", name: "Minha montanha-russa", symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", color: c(0xC92A4B)),
         AppInfo(id: "foguete", name: "Foguete", symbol: "flame.fill", color: c(0xD9480F)),
@@ -47,6 +48,7 @@ struct AppInfo {
         AppInfo(id: "respirar", name: "Respirar", symbol: "wind", color: c(0x2AA79B)),
         AppInfo(id: "email", name: "E-mail", symbol: "envelope.fill", color: c(0x2F6FDE), url: "https://mail.google.com"),
         AppInfo(id: "agenda", name: "Agenda", symbol: "calendar", color: c(0xC2413A), url: "https://calendar.google.com"),
+        AppInfo(id: "notas", name: "Notas", symbol: "note.text", color: c(0xC79A1B), url: "https://notas.visao.app/"),
         AppInfo(id: "relogio", name: "Relógio", symbol: "clock.fill", color: c(0x3A3D4A)),
         AppInfo(id: "ajustes", name: "Ajustes", symbol: "gearshape.fill", color: c(0x6B7280))
     ]
@@ -61,10 +63,10 @@ struct Folder {
         Folder(name: "Realidade Maluca", apps: ["lava", "quarto", "maos", "feras", "fantasmas", "russa"]),
         Folder(name: "Jogos e Música", apps: ["pingpong", "luta", "banda", "spotify", "jogos"]),
         Folder(name: "Redes", apps: ["whatsapp", "instagram", "tiktok", "email"]),
-        Folder(name: "Ferramentas", apps: ["web", "mapa", "agenda", "bolsa", "relogio", "respirar"])
+        Folder(name: "Ferramentas", apps: ["web", "notas", "mapa", "agenda", "bolsa", "relogio", "respirar"])
     ]
     /// Tela inicial: aplicativo solto ou pasta (número).
-    static let home: [(app: String?, folder: Int)] = [("youtube", 0), ("multiverso", 0), ("pordentro", 0), (nil, 0), (nil, 1), (nil, 2), (nil, 3), ("fotos", 0), ("sono", 0), (nil, 4), ("ajustes", 0)]
+    static let home: [(app: String?, folder: Int)] = [("youtube", 0), ("multiverso", 0), ("pordentro", 0), (nil, 0), (nil, 1), (nil, 2), (nil, 3), ("fotos", 0), ("sono", 0), ("clima", 0), (nil, 4), ("ajustes", 0)]
 }
 
 enum Clock {

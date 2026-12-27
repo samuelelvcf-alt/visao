@@ -630,4 +630,88 @@ final class VisaoTests: XCTestCase {
         print("ERRO? peças certas: \(ok) de \(all)"); XCTAssertGreaterThan(Float(ok), Float(all) * 0.85)
         for t in Library.ready { XCTAssertGreaterThan(t.pieces.count, 6); for p in t.pieces { XCTAssertFalse(p.mesh.isEmpty, p.name); XCTAssertFalse(p.info.isEmpty, p.name) } }
     }
+
+    // MARK: teclado na mesa e clima
+
+    /// Dedos de mentira sobre a mesa, vistos por uma câmera a 45 graus: levantar o dedo empurra a sombra dele para a frente.
+    private func typing(_ text: [String], noise: Float, seed: UInt64, fps: Double = 30) -> [String] {
+        struct R: RandomNumberGenerator { var s: UInt64; mutating func next() -> UInt64 { s = s &* 6364136223846793005 &+ 1442695040888963407; return (s >> 22) ^ s } }
+        var r = R(s: seed)
+        func n() -> SIMD2<Float> { SIMD2(Float.random(in: -1...1, using: &r) + Float.random(in: -1...1, using: &r), Float.random(in: -1...1, using: &r) + Float.random(in: -1...1, using: &r)) * noise * 0.7 / TableKeys.meters / 1000 }
+        var hands = TypingHands(), out: [String] = [], t = 0.0
+        // repouso no meio de cada lado
+        var at = [SIMD2<Float>(250, 330), SIMD2<Float>(850, 330)]
+        func frame(_ lift: [Float]) {
+            t += 1 / fps
+            var l: [TypingHands.Hand] = []
+            for h in 0..<2 {
+                let side: Float = h == 0 ? -1 : 1
+                func tip(_ f: Int) -> SIMD2<Float> { at[h] + SIMD2(-side * Float(f - 1) * -72, Float([90, 0, -14, -6, 26][f])) + n() + SIMD2(0, -(f == 1 ? lift[h] : lift[h] * 0.35) / TableKeys.meters) }
+                func bone(_ f: Int) -> SIMD2<Float> { at[h] + SIMD2(side * Float(f - 1) * 60, 170) + n() }
+                l.append(TypingHands.Hand(tips: (0..<5).map(tip), knuckles: (0..<5).map(bone), center: at[h] + SIMD2(0, 170)))
+            }
+            for k in hands.update(l, at: t) { if let q = TableKeys.key(at: k.at) { out.append(q.id) } }
+        }
+        for _ in 0..<20 { frame([0, 0]) }
+        for id in text {
+            let k = TableKeys.all.first { $0.id == id }!, goal = SIMD2(k.x + k.w / 2, k.y + k.h / 2), h = goal.x < 550 ? 0 : 1, from = at[h]
+            // vai até a tecla com o dedo um pouco levantado, bate e para
+            for i in 1...9 { let u = Float(i) / 9; at[h] = from + (goal - from) * u; var l: [Float] = [0, 0]; l[h] = 0.020 * min(1, u * 2); frame(l) }
+            for u in [Float(0.6), 0.15, 0, 0, 0, 0, 0] { var l: [Float] = [0, 0]; l[h] = 0.020 * u; frame(l) }
+        }
+        for _ in 0..<30 { frame([0, 0]) }
+        return out
+    }
+    func testTecladoNaMesaAcertaAsTeclas() {
+        let words = ["ola mundo", "samuel", "varginha 2026", "teclado"].map { $0.map { $0 == " " ? "espaco" : String($0) } }
+        var good = 0, all = 0, extra = 0
+        for (i, w) in words.enumerated() { for k in 0..<5 {
+            let o = typing(w, noise: 1.5, seed: UInt64(i * 10 + k + 1))
+            // conta letras na ordem certa
+            var j = 0; for c in o where j < w.count { if c == w[j] { j += 1; good += 1 } else if let n = w[j...].firstIndex(of: c) { good += 1; j = n + 1 } else { extra += 1 } }
+            all += w.count
+        } }
+        print("ERRO? mesa: \(good) de \(all) teclas, \(extra) sem querer")
+        XCTAssertGreaterThan(Float(good), Float(all) * 0.93); XCTAssertLessThan(Float(extra), Float(all) * 0.05)
+        // mão parada na mesa não digita
+        var idle = 0; for k in 0..<6 { idle += typing([], noise: 2, seed: UInt64(k + 90)).count }; XCTAssertEqual(idle, 0)
+    }
+    func testTeclasEAcentos() {
+        for k in TableKeys.all { XCTAssertEqual(TableKeys.key(at: SIMD2(k.x + k.w / 2, k.y + k.h / 2))?.id, k.id); XCTAssertTrue(k.x >= 0 && k.x + k.w <= 1100 && k.y + k.h <= TableKeys.size.y, k.id) }
+        XCTAssertEqual(TableKeys.key(at: SIMD2(1400, 300))?.id, "mouse"); XCTAssertEqual(Set(TableKeys.all.map(\.id)).count, TableKeys.all.count)
+        XCTAssertEqual(TableKeys.join("´", "e"), "é"); XCTAssertEqual(TableKeys.join("~", "a"), "ã"); XCTAssertEqual(TableKeys.join("^", "o"), "ô")
+    }
+    func testTempestadeTemRaioETrovaoSemPiscarRapido() {
+        var w = Weather(); w.set(env: 9); w.storm = 1
+        var bangs = 0, times: [Float] = [], last: Float = 9
+        for i in 0..<7200 { if w.update(1 / 60, ahead: 0) { bangs += 1 }; if w.age < last { times.append(Float(i) / 60) }; last = w.age; XCTAssertTrue(w.flash >= 0 && w.flash <= 1.3) }
+        XCTAssertGreaterThan(bangs, 10); for (a, b) in zip(times, times.dropFirst()) { XCTAssertGreaterThan(b - a, 2.4, "raios perto demais") }
+        w.storm = 0; w.set(env: 10); bangs = 0; for _ in 0..<3600 { if w.update(1 / 60, ahead: 0) { bangs += 1 } }; XCTAssertEqual(bangs, 0)
+    }
+    func testBolasDeClimaEMenuDaMao() {
+        for c in Climate.all where c.env != 0 { XCTAssertNotNil(Bundle(for: OrbPanel.self).url(forResource: "Clima\(c.env)", withExtension: "jpg"), c.name) }
+        var went = 0; let o = OrbPanel(Climate.all[0]) { went += 1 }; o.home = SIMD3(0.1, -0.05, -0.7); o.float(eye: .zero, time: 0, seed: 0)
+        XCTAssertTrue(o.holds(SIMD3(0.09, -0.04, -0.55), eye: .zero)); XCTAssertFalse(o.holds(SIMD3(0.30, -0.04, -0.6), eye: .zero))
+        for f: Float in [0, 0.5, 1] { o.fill = f; o.float(eye: .zero, time: 1, seed: 0); let m = o.pose.hit(origin: .zero, direction: simd_normalize(o.pose.position - o.pose.up * o.drop))!; XCTAssertNotNil(o.button(at: o.point(at: m))) }
+        o.button(at: CGPoint(x: 210, y: 340))?.fire(); XCTAssertEqual(went, 1)
+        var v: Float = -1; let m = HandMenu(bars: [HandMenu.Bar(symbol: "sun.max.fill", name: "Luz", value: 0.5) { v = $0 }, HandMenu.Bar(symbol: "cloud.rain.fill", name: "Chuva", value: 0) { _ in }], apps: ["youtube", "notas"].map(AppInfo.named), open: { _ in }, all: {}, climate: {}, home: {}, close: {})
+        m.layoutIfNeeded(); let s = m.sliders[0], p = s.convert(CGPoint(x: s.bounds.midX, y: 0), to: m)
+        m.click(at: p); XCTAssertEqual(v, 1); m.dragged(from: p, to: CGPoint(x: p.x, y: p.y + 600), start: p); XCTAssertEqual(v, 0)
+    }
+    func testTecladoDaMesaEscreveNasNotas() {
+        let app = AppInfo.named("notas"), w = WebPanel(app: app, url: URL(string: app.url!)!)
+        let win = UIWindow(frame: CGRect(x: 0, y: 0, width: 1200, height: 900)); win.addSubview(w); win.isHidden = false
+        let end = expectation(description: "notas")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            w.web.evaluateJavaScript("document.getElementById('t').value='';document.getElementById('t').focus();document.activeElement.id") { r, e in
+                XCTAssertEqual(r as? String, "t", "\(String(describing: e))")
+                let t = TablePanel(pose: WorldController.tablePose(SIMD3(-0.1, -0.3, -0.5), SIMD3(0.1, -0.3, -0.5), y: -0.3, eye: .zero)); t.start(for: w)
+                for id in ["maiuscula", "o", "l", "´", "a", "espaco", "x", "apagar", "s"] { let k = TableKeys.all.first { $0.id == id }!; XCTAssertEqual(t.tapped(SIMD2(k.x + 20, k.y + 20)), id) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { w.web.evaluateJavaScript("document.getElementById('t').value") { r, _ in XCTAssertEqual(r as? String, "Olá s"); end.fulfill() } }
+            }
+        }
+        wait(for: [end], timeout: 20)
+        // a mesa fica deitada, virada para cima, e o meio das teclas entre as mãos
+        let q = WorldController.tablePose(SIMD3(-0.1, -0.3, -0.5), SIMD3(0.1, -0.3, -0.5), y: -0.3, eye: .zero); XCTAssertEqual(q.normal.y, 1); XCTAssertEqual(q.right.x, 1, accuracy: 0.01)
+    }
 }

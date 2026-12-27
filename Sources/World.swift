@@ -280,6 +280,18 @@ final class Sound {
             case 4: v = l * 2.2 * (0.15 + 0.7 * swell(1, t) + 0.15 * swell(3, t))
             case 6: v = l * 2.4 + wave(55, t) * 0.12 * swell(2, t)
             case 7: v = l * 1.7 * (0.4 + 0.6 * swell(2, t))
+            case 9: // vento forte, chuva e mar bravo
+                let gust: Double = 0.45 + 0.55 * swell(2, t) * swell(3, t + 1)
+                let sea: Double = pow(swell(3, t), 2)
+                deep += (w - deep) * 0.05
+                v = l * 3.2 * (0.35 + 0.9 * sea)
+                v += m * 0.16 + w * 0.035
+                v += deep * 1.1 * gust
+            case 10: // ondas grandes e calmas
+                let a: Double = pow(swell(2, t), 2.2)
+                let b: Double = pow(swell(3, t + 5), 3)
+                v = l * 2.8 * (0.22 + a)
+                v += m * 0.24 * (0.05 + a * 0.8 + b * 0.35)
             case 11, 16: // água calminha e noite
                 let a: Double = pow(swell(5, t), 3)
                 let b: Double = pow(swell(8, t + 2), 4)
@@ -338,6 +350,9 @@ final class Sound {
     func resume() { queue.async { try? AVAudioSession.sharedInstance().setActive(true); self.ambient?.play() } }
     /// Abaixa o som aos poucos, junto com a imagem.
     func fade(_ v: Float, over s: Double) { queue.async { self.ambient?.setVolume(v, fadeDuration: s) } }
+    /// Volume do ambiente, escolhido na barra (0 a 1).
+    private var level: Float = 1, base: Float = 0.8
+    func loud(_ v: Float) { queue.async { self.level = v; self.ambient?.setVolume(self.base * v, fadeDuration: 0.1) } }
     func ambience(_ e: Int) {
         queue.async {
             guard e != self.ambientID else { return }
@@ -347,7 +362,8 @@ final class Sound {
             p.numberOfLoops = -1
             p.volume = 0
             p.play()
-            p.setVolume(e > 10 ? 0.6 : 0.8, fadeDuration: 3)
+            self.base = e > 10 ? 0.6 : 0.8
+            p.setVolume(self.base * self.level, fadeDuration: 3)
             self.ambient = p
         }
     }

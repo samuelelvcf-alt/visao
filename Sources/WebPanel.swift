@@ -33,12 +33,12 @@ final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate, WKScriptMessage
         if app.desktop { web.customUserAgent = Self.desktopUA }
         content.addSubview(web)
         addTool("keyboard", slot: 0) { [weak self] in guard let self else { return }; self.onNeedsKeyboard?(self) }
-        addTool("arrow.clockwise", slot: 1) { [weak self] in self?.web.reload() }
+        addTool("arrow.clockwise", slot: 1) { [weak self] in if self?.appID != "notas" { self?.web.reload() } }
         addTool("chevron.left", slot: 2) { [weak self] in self?.web.goBack() }
         if !app.portrait { addTool(app.id == "whatsapp" ? "link" : "tv.fill", slot: 3) { [weak self] in guard let self else { return }; self.onExtra?(self) } }
         c.userContentController.add(WeakHandler(self), name: "teclado")
         SystemKeyboard.block(in: web)
-        web.load(URLRequest(url: url))
+        if app.id == "notas" { web.loadHTMLString(Notes.page, baseURL: Notes.base) } else { web.load(URLRequest(url: url)) }
     }
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
         SystemKeyboard.block(in: w)
@@ -284,10 +284,15 @@ final class KeyboardPanel: Panel {
             self?.onDone?()
         }
         typed = ""
+        let t = VButton(symbol: "table.furniture.fill", text: "Na mesa", size: 22) { [weak self] in if let self, let w = self.target { self.onTable?(w) } }
+        t.frame = CGRect(x: bounds.width - 390, y: 10, width: 220, height: 52)
+        addSubview(t)
     }
     required init?(coder: NSCoder) { fatalError() }
 
     func start(for w: WebPanel) { target = w; typed = "" }
+    /// Passar o teclado para a mesa de verdade.
+    var onTable: ((WebPanel) -> Void)?
 
     private func key(_ c: Character) {
         let s = upper ? String(c).uppercased() : String(c)
