@@ -78,9 +78,15 @@ final class LavaRunGame: SceneArena, Placeable, Buttoned {
         stones = [Stone(p: a, r: min(0.34, max(0.2, map.room(a.x, a.z))), seed: 1)]
         var walked: Float = 0, last = a, i = 0
         let total = length(road), step = total / max(1, (total / 0.46).rounded())
-        for p in road.dropFirst() {
-            walked += simd_length(p - last); last = p
-            if walked >= step * 0.995, simd_length(p - b) > step * 0.55 { walked = 0; i += 1; let c = map.room(p.x, p.z), s: Float = i % 2 == 0 ? 0.035 : -0.035; let q = p + P3(s, 0, -s); stones.append(Stone(p: map.room(q.x, q.z) >= gap ? q : p, r: min(0.21, max(0.16, c)), seed: Float(i) + 2)) }
+        // uma pedra a cada passo certinho, inclusive o último
+        for r in road.dropFirst() {
+            let seg: Float = simd_length(r - last); guard seg > 1e-5 else { continue }
+            while walked + seg >= step * Float(i + 1), Float(i + 1) * step < total - step * 0.5 {
+                i += 1; let t: Float = (step * Float(i) - walked) / seg, p: P3 = last + (r - last) * t
+                let c = map.room(p.x, p.z), s: Float = i % 2 == 0 ? 0.035 : -0.035, q: P3 = p + P3(s, 0, -s)
+                stones.append(Stone(p: map.room(q.x, q.z) >= gap ? q : p, r: min(0.21, max(0.16, c)), seed: Float(i) + 2))
+            }
+            walked += seg; last = r
         }
         stones.append(Stone(p: b, r: min(0.34, max(0.2, map.room(b.x, b.z))), seed: 99))
         // obstáculos: um a cada três pedras, longe do começo e do fim
