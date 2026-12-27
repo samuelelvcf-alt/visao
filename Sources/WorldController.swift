@@ -786,7 +786,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
                 if !wallish, y > eye.y - 0.15 { continue }
                 if !wallish, abs(y - floor) > 0.06, y < floor { continue }
                 for i in 0...min(60, Int(e.width / 0.1)) { for j in 0...min(60, Int(e.height / 0.1)) {
-                    let q = p.center + turn.act(SIMD3((Float(i) + 0.5) * 0.1 - e.width / 2, 0, (Float(j) + 0.5) * 0.1 - e.height / 2))
+                    let px: Float = (Float(i) + 0.5) * 0.1 - e.width / 2, pz: Float = (Float(j) + 0.5) * 0.1 - e.height / 2, q = p.center + turn.act(SIMD3<Float>(px, 0, pz))
                     guard Self.inside(q, p.geometry.boundaryVertices) else { continue }
                     map.add(frame.local((p.transform * SIMD4(q, 1)).xyz), eye: frame.local(eye), color: SIMD3(0.55, 0.62, 0.66), weight: 0.35)
                 } }
@@ -800,7 +800,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     }
     private static func inside(_ p: SIMD3<Float>, _ poly: [SIMD3<Float>]) -> Bool {
         var c = false, j = poly.count - 1
-        for i in poly.indices { let a = poly[i], b = poly[j]; if (a.z > p.z) != (b.z > p.z), p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x { c.toggle() }; j = i }
+        for i in poly.indices { let a = poly[i], b = poly[j]; if (a.z > p.z) != (b.z > p.z) { let k: Float = (p.z - a.z) / (b.z - a.z), x: Float = a.x + (b.x - a.x) * k; if p.x < x { c.toggle() } }; j = i }
         return c
     }
     /// Liga o site do computador enquanto o Por Dentro está aberto.

@@ -90,7 +90,7 @@ final class RoomMap {
         guard cost[e].isFinite else { return [] }
         var o: [P3] = [], k = e; while k >= 0 { let c = Self.center(k); o.append(P3(c.x, floorY, c.y)); k = from[k] }
         o.reverse()
-        for _ in 0..<6 where o.count > 2 { let c = o; for i in 1..<(o.count - 1) { let m = (c[i - 1] + c[i + 1]) * 0.25 + c[i] * 0.5; if room(m.x, m.z) >= gap * 0.9 { o[i] = m } } }
+        for _ in 0..<6 where o.count > 2 { let c = o; for i in 1..<(o.count - 1) { let ends: P3 = c[i - 1] + c[i + 1], m: P3 = ends * 0.25 + c[i] * 0.5; if room(m.x, m.z) >= gap * 0.9 { o[i] = m } } }
         return o
     }
     /// Os cubinhos do modelo, só com as faces de fora.

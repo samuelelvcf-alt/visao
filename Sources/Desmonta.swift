@@ -57,7 +57,8 @@ final class OpenUpGame: SceneArena, Buttoned {
         if textTime < 0 { text = "" }; if focusTime < 0 { focus = nil }
         running += dt * (1 - smooth(open * 1.3))
         open += (goal - open) * min(1, dt * 3.2)
-        root.k += (thing.k * big * (1 - 0.30 * smooth(open)) - root.k) * min(1, dt * 6)
+        let shrink: Float = 1 - 0.30 * smooth(open), size: Float = thing.k * big * shrink, ease: Float = min(1, dt * 6)
+        root.k += (size - root.k) * ease
         if spinning, held == nil, whole == nil, stretch == nil { root.yaw += dt * 0.28 * (goal > 0.5 ? 0.35 : 1) }
         // mão aberta por um instante: abre ou fecha
         let flat = hands.h.contains { $0.on && $0.open && !$0.pinching && simd_length($0.palmV) < 0.5 }
@@ -75,7 +76,7 @@ final class OpenUpGame: SceneArena, Buttoned {
                 if open > 0.15, let i = near(h.pinch, eye) { let w = root.into(h.pinch); held = (i, n, offs[i] - w); focus = i; focusTime = 6; events.append("toque") } else { whole = (n, root.p - h.pinch) }
             }
             if let x = held, x.hand == n { if h.pinching { let t = root.into(h.pinch) + x.from; offs[x.piece] += (t - offs[x.piece]) * min(1, dt * 18); focus = x.piece; focusTime = 5 } else { held = nil } }
-            if let w = whole, w.hand == n { if h.pinching { root.p += (h.pinch + w.from - root.p) * min(1, dt * 14); root.yaw += h.pinchV.x * dt * 2.2 } else { whole = nil } }
+            if let w = whole, w.hand == n { if h.pinching { let to: P3 = h.pinch + w.from - root.p, f: Float = min(1, dt * 14); root.p += to * f; root.yaw += h.pinchV.x * dt * 2.2 } else { whole = nil } }
             if h.pointing, held == nil, let i = near(h.tip, eye) { if focus != i { events.append("clique") }; focus = i; focusTime = 3.5 }
         }
         if held == nil { for i in offs.indices { offs[i] *= max(0, 1 - dt * (goal > 0.1 ? 1.4 : 5)) } }

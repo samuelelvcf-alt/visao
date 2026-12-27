@@ -32,7 +32,7 @@ final class DepthScanner {
         let W = Float(CVPixelBufferGetWidth(image)), H = Float(CVPixelBufferGetHeight(image)), inv = cam.inverse
         // pontos que o ARKit já mediu, na imagem: x, y (0 a 1) e distância
         var known: [(SIMD2<Float>, Float)] = []
-        for p in cloud { let q = inv * SIMD4(p, 1), z = -q.z; guard z > 0.3, z < 6 else { continue }; let u = SIMD2((K[0][0] * q.x / z + K[2][0]) / W, (-K[1][1] * q.y / z + K[2][1]) / H); if u.x > 0.02, u.x < 0.98, u.y > 0.02, u.y < 0.98 { known.append((u, z)) } }
+        for p in cloud { let q = inv * SIMD4(p, 1), z = -q.z; guard z > 0.3, z < 6 else { continue }; let px: Float = K[0][0] * q.x / z + K[2][0], py: Float = K[2][1] - K[1][1] * q.y / z, u = SIMD2<Float>(px / W, py / H); if u.x > 0.02, u.x < 0.98, u.y > 0.02, u.y < 0.98 { known.append((u, z)) } }
         guard let model else {
             done(cloud.filter { simd_length($0 - cam.columns.3.xyz) < 4 }.map { (local($0), SIMD3(0.5, 0.7, 0.8), 2.5) }); return
         }
@@ -80,9 +80,9 @@ final class DepthScanner {
             let u = SIMD2(Float(i) / Float(nx), Float(j) / Float(ny)), v = at(u), q = fit.a * v + fit.b
             guard q > 0.22, q < 3.3 else { continue }
             // beirada de objeto engana: pula
-            let e = max(abs(at(u + SIMD2(0.012, 0)) - v), abs(at(u + SIMD2(0, 0.016)) - v)) * fit.a; if e > q * 0.10 { continue }
+            let sx: Float = abs(at(u + SIMD2<Float>(0.012, 0)) - v), sy: Float = abs(at(u + SIMD2<Float>(0, 0.016)) - v), e: Float = max(sx, sy) * fit.a; if e > q * 0.10 { continue }
             var z = 1 / q
-            let r = SIMD3((u.x * W - K[2][0]) / K[0][0], -(u.y * H - K[2][1]) / K[1][1], -1), dir = (cam * SIMD4(r, 0)).xyz
+            let rx: Float = (u.x * W - K[2][0]) / K[0][0], ry: Float = (K[2][1] - u.y * H) / K[1][1], r = SIMD3<Float>(rx, ry, -1), dir = (cam * SIMD4(r, 0)).xyz
             // se bate quase no chão, é chão
             if let f = floor, dir.y < -0.05 { let t = (f - eye.y) / dir.y; if abs(z - t) < t * 0.09 { z = t } }
             o.append((eye + dir * z, color(image, u)))
@@ -94,6 +94,7 @@ final class DepthScanner {
         let x = min(CVPixelBufferGetWidth(b) - 2, Int(u.x * Float(CVPixelBufferGetWidth(b)))), k = min(CVPixelBufferGetHeight(b) - 2, Int(u.y * Float(CVPixelBufferGetHeight(b))))
         let Y = Float(y.load(fromByteOffset: k * CVPixelBufferGetBytesPerRowOfPlane(b, 0) + x, as: UInt8.self)) / 255, o = k / 2 * CVPixelBufferGetBytesPerRowOfPlane(b, 1) + x / 2 * 2
         let B = Float(c.load(fromByteOffset: o, as: UInt8.self)) / 255 - 0.5, R = Float(c.load(fromByteOffset: o + 1, as: UInt8.self)) / 255 - 0.5
-        return simd_clamp(SIMD3(Y + 1.402 * R, Y - 0.344 * B - 0.714 * R, Y + 1.772 * B), SIMD3(repeating: 0), SIMD3(repeating: 1))
+        let red: Float = Y + 1.402 * R, green: Float = Y - 0.344 * B - 0.714 * R, blue: Float = Y + 1.772 * B
+        return simd_clamp(SIMD3<Float>(red, green, blue), SIMD3(repeating: 0), SIMD3(repeating: 1))
     }
 }
