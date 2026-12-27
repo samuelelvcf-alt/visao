@@ -1433,7 +1433,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if let c = game as? CityGame, t > 20 { c.toggleRain(); c.meteor() }
         if let r = game as? RocketGame, t > 8 { r.auto(); r.launch() }
         if let b = game as? BlockGame { if t > 8 { b.spiral() } else { b.tower() } }
-        if let g = game as? LavaRunGame { g.demo(t) }
+        if let g = game as? LavaRunGame { g.demo(t); if t < 4 { return } }
         if let g = game as? OpenUpGame { g.demo(Int(t) % 5, open: t >= 5 ? 1 : 0) }
         if let g = game as? GhostGame { g.add(at: -0.1, kind: 0) }
         if game is TrackGame { let l = TrackLine.shared; l.clear(); for i in 0...330 { let a = Float(i) / 330 * 6.2; let p = SIMD3<Float>(0.45 * cos(a), -0.30 + 0.14 * sin(a * 2), -1.0 + 0.30 * sin(a)); if i == 0 { l.begin(at: p) } else { l.extend(to: p) } }; l.finish(); (game as? TrackGame)?.start() }

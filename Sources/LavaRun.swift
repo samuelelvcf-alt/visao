@@ -202,7 +202,7 @@ final class LavaRunGame: SceneArena, Placeable, Buttoned {
             for _ in 0..<900 { let y = a + uni(-0.6, 0.6), p = uni(-1.1, 0.1), d = P3(sin(y) * cos(p), sin(p), -cos(y) * cos(p)); var k: Float = 9
                 for (i, l) in [(0, Float(2)), (2, 2.4)] where abs(d[i]) > 0.01 { k = min(k, (l - (d[i] > 0 ? e[i] : -e[i])) / abs(d[i])) }; if d.y < -0.01 { k = min(k, -floor / d.y) }
                 let q = e + d * k * uni(0.98, 1.02), sofa = q.x < -1.2 && q.y < -0.6; map.add(sofa ? e + (q - e) * ((-1.2 - e.x) / (q.x - e.x)) : q, eye: e, color: sofa ? P3(0.3, 0.35, 0.5) : (q.y < -floor + 0.1 ? P3(0.45, 0.34, 0.25) : P3(0.7, 0.66, 0.6))) } }
-        map.refresh(); if t < 5 { return }
+        map.refresh(); if t == 3 { endScan() }; if t < 5 { return }
         endScan(); if t < 9 { return }; stage = .start; spot = P3(0, -floor, 0.2); confirm(eye: P3(0, 0, 0)); spot = P3(0.9, -floor, -1.7); confirm(eye: P3(0, 0, 0)); go()
     }
     private func clockText(_ t: Float) -> String { String(format: "%.1f s", max(0, t)).replacingOccurrences(of: ".", with: ",") }
