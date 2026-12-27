@@ -83,7 +83,7 @@ final class OpenUpGame: SceneArena, Buttoned {
     }
     private func near(_ p: P3, _ eye: P3) -> Int? {
         var best: (Int, Float)?
-        for (i, x) in thing.pieces.enumerated() { let c = root.out(place(i).0), r = min(0.07, x.radius * root.k), a = aside(c, eye: eye, hand: p), s = max(0, a.off - r * 0.6) + abs(a.along) * 0.12 + r * 0.15; if a.off < r + 0.02, abs(a.along) < 0.25, s < best?.1 ?? 9 { best = (i, s) } }
+        for (i, x) in thing.pieces.enumerated() { let c = root.out(place(i).0), r = min(0.07, x.radius * root.k), a = aside(c, eye: eye, hand: p), far: Float = max(0, a.off - r * 0.6), s: Float = far + a.off * 0.5 + abs(a.along) * 0.2 + r * 0.04; if a.off < r + 0.02, abs(a.along) < 0.25, s < best?.1 ?? 9 { best = (i, s) } }
         return best?.0
     }
     var look: SceneLook { var l = SceneLook(); l.center = root.p; l.radius = 0.55 * max(1, big); l.shadow = 0.45; l.exposure = 0.74; return l }

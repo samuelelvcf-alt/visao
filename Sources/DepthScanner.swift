@@ -33,7 +33,7 @@ final class DepthScanner {
         // pontos que o ARKit já mediu, na imagem: x, y (0 a 1) e distância
         var known: [(SIMD2<Float>, Float)] = []
         for p in cloud { let q = inv * SIMD4(p, 1), z = -q.z; guard z > 0.3, z < 6 else { continue }; let px: Float = K[0][0] * q.x / z + K[2][0], py: Float = K[2][1] - K[1][1] * q.y / z, u = SIMD2<Float>(px / W, py / H); if u.x > 0.02, u.x < 0.98, u.y > 0.02, u.y < 0.98 { known.append((u, z)) } }
-        guard let model else {
+        guard let model, good > 0 || tried < 14 else { // sem a rede, ou ela não ajuda neste aparelho
             done(cloud.filter { simd_length($0 - cam.columns.3.xyz) < 4 }.map { (local($0), SIMD3(0.5, 0.7, 0.8), 2.5) }); return
         }
         guard known.count >= 8 else { return }

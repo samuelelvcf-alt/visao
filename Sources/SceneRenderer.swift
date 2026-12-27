@@ -52,7 +52,7 @@ final class SceneRenderer {
         float3 m = a.n.xyz / max(float3(dot(cx, cx), dot(cy, cy), dot(cz, cz)), 1e-12);
         o.wn = cx * m.x + cy * m.y + cz * m.z; o.c = a.c; o.u = a.u; o.uv = float2(a.u.x, a.u.w); o.ti = i.ti; o.ex = i.ex;
         // uv de verdade só no peixe; nos outros, x = cor fixa e w = sombra de canto
-        if (a.u.z > 3.5 && a.u.z < 4.5) o.uv = a.u.xy;
+        if ((a.u.z > 3.5 && a.u.z < 4.5) || (a.u.z > 17.5 && a.u.z < 18.5)) o.uv = a.u.xy;
         float3 q = (u.m * float4(o.wp, 1)).xyz; float w = -q.z;
         float2 uv = float2(u.lens.x * q.x + u.lens.z * w, -u.lens.y * q.y + u.lens.w * w);
         float2 p = (uv - u.view.xy * w) / u.view.zw;
@@ -64,7 +64,7 @@ final class SceneRenderer {
         return float4(dot(S[6], w) * 2 - 1, 1 - dot(S[7], w) * 2, dot(S[8], w), 1);
     }
     fragment float4 sceneFrag(SO in [[stage_in]], constant float4* S [[buffer(0)]], texture2d_array<float> tA [[texture(0)]], depth2d<float> tS [[texture(1)]]) {
-        bool fish = in.u.z > 3.5 && in.u.z < 4.5;
+        bool fish = (in.u.z > 3.5 && in.u.z < 4.5) || (in.u.z > 17.5 && in.u.z < 18.5);
         float4 u = float4(fish ? in.uv.x : in.u.x, fish ? in.uv.y : in.u.y, in.u.z, fish ? 1.0 : in.uv.y);
         float4 c = scenePixel(in.wp, in.op, normalize(in.wn), in.c, u, in.ti, in.ex, S, tA, tS);
         if (c.a < 0.003) discard_fragment();
