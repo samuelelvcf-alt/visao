@@ -98,10 +98,16 @@ final class RoomMap {
         let n = Self.n, c = Self.cell, N = n * n
         var o: [SceneVertex] = []
         func on(_ k: Int) -> Bool { (vox[k]?.hits ?? 0) >= minimum }
+        // paredes: o lado de fora não aparece na maquete, para dar para ver dentro
+        var tall = Set<Int>(), mid = SIMD2<Float>(0, 0), many: Float = 0
+        for (k, v) in vox where v.hits >= minimum && Float(k / N) * c > 1.35 { tall.insert(k % N) }
+        for k in free.indices where free[k] { mid += Self.center(k); many += 1 }
+        mid /= max(1, many)
         for (k, v) in vox where v.hits >= minimum {
             let y = k / N, g = k % N; if y == 0 && !floor { continue }
             let i = g % n, j = g / n, px: Float = (Float(i - n / 2) + 0.5) * c, pz: Float = (Float(j - n / 2) + 0.5) * c, py: Float = y == 0 ? 0 : (Float(y) + 0.5) * c, p = P3(px, py, pz), col: P3 = v.color / v.hits
-            func face(_ m: P3, _ u: P3, _ w: P3) { let h: Float = c / 2, up: Float = y == 0 ? 0.002 : h, a: P3 = p + m * up, uh: P3 = u * h, wh: P3 = w * h, d1: P3 = uh + wh, d2: P3 = uh - wh, q: [P3] = [a - d1, a + d2, a + d1, a - d2]; for x in [0, 1, 2, 0, 2, 3] { o.append(SceneVertex(p: SIMD4(q[x], 1), n: SIMD4(m, 0), c: SIMD4(col, 0.05), u: SIMD4(x == 1 || x == 2 ? 1 : 0, x > 1 ? 1 : 0, 18, 1))) } }
+            let wall = y > 0 && tall.contains(g), away = SIMD2<Float>(px, pz) - mid
+            func face(_ m: P3, _ u: P3, _ w: P3) { let hide: Bool = wall && m.x * away.x + m.z * away.y > 0, gl: Float = hide ? 1 : 0.05, h: Float = c / 2, up: Float = y == 0 ? 0.002 : h, a: P3 = p + m * up, uh: P3 = u * h, wh: P3 = w * h, d1: P3 = uh + wh, d2: P3 = uh - wh, q: [P3] = [a - d1, a + d2, a + d1, a - d2]; for x in [0, 1, 2, 0, 2, 3] { o.append(SceneVertex(p: SIMD4(q[x], 1), n: SIMD4(m, 0), c: SIMD4(col, gl), u: SIMD4(x == 1 || x == 2 ? 1 : 0, x > 1 ? 1 : 0, 18, 1))) } }
             if y == 0 { face(P3(0, 1, 0), P3(1, 0, 0), P3(0, 0, -1)); continue }
             if y == Self.layers - 1 || !on(k + N) { face(P3(0, 1, 0), P3(1, 0, 0), P3(0, 0, -1)) }
             if i == n - 1 || !on(k + 1) { face(P3(1, 0, 0), P3(0, 0, -1), P3(0, 1, 0)) }

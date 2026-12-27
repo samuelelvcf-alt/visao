@@ -676,6 +676,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let at: SIMD3<Float> = g is SculptGame ? SIMD3(0, vr ? -0.30 : -0.17, -0.85) : (g is RideGame ? SIMD3(0, vr ? 0.52 : 0.33, -1.55) : SIMD3(0, vr ? 0.62 : 0.41, -1.9))
         p.pose = .facing(eye, at: (g is SculptGame ? here : gameFrame).world(at))
         if g is SceneArena { place(p, g is GhostGame ? 1.5 : 1.0, pitch: g is GhostGame ? 0.24 : (g is BandGame ? 0.16 : 0.12)); if g is GhostGame { p.metersPerPoint *= 0.95 } } else if g is RideGame { p.metersPerPoint *= 0.72 } else if !vr { p.metersPerPoint *= g is SculptGame ? 0.8 : 0.85 }
+        if g is OpenUpGame { place(p, 1.35, yaw: 0.36, pitch: 0.02); p.metersPerPoint *= 0.95 } // ao lado do objeto
         if !restart, !e.help.isEmpty { hint(e.help, 6) }
         wantsPlanes = true
         tuneEnergy()
@@ -1405,7 +1406,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if demo == "teclado", let w = panels.last as? WebPanel { showKeyboard(w) }
         // cabeça um pouco virada, para conferir a perspectiva
         let a: Float = 0.16
-        camera = simd_float4x4(simd_quatf(angle: a, axis: SIMD3(0, 1, 0)) * simd_quatf(angle: demo == "teclado" ? -0.16 : 0, axis: SIMD3(1, 0, 0)))
+        camera = simd_float4x4(simd_quatf(angle: a, axis: SIMD3(0, 1, 0)) * simd_quatf(angle: demo == "teclado" ? -0.16 : (demo?.hasPrefix("exp36") == true ? -0.5 : 0), axis: SIMD3(1, 0, 0)))
         camera.columns.3 = SIMD4(0.05, 0.02, 0, 1)
         link = CADisplayLink(target: self, selector: #selector(demoTick))
         link?.add(to: .main, forMode: .common)

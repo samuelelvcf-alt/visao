@@ -13,7 +13,7 @@ final class OpenUpGame: SceneArena, Buttoned {
     static var address: String?
     static var asked: String?
     private(set) var thing = OpenUpGame.all[0]
-    private(set) var root = Root(p: P3(0, -0.10, -0.62), yaw: 0.45, k: 0.08)
+    private(set) var root = Root(p: P3(0.12, -0.06, -0.62), yaw: 0.45, k: 0.08)
     private var gone: Float = 1, armed = true
     private(set) var open: Float = 0, goal: Float = 0
     private var hands = HandPair(), offs: [P3] = [], running: Float = 0, big: Float = 1, spinning = true, showPC = false
