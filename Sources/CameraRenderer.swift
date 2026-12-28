@@ -92,7 +92,16 @@ final class CameraRenderer {
         constexpr sampler n(filter::nearest, address::clamp_to_edge);
         float d = z.sample(n, in.uv).r;
         // só o que está perto (a mão); gente mais longe no quarto fica atrás das janelas
-        float k = a.sample(l, in.uv).r;
+        // alisa a borda e acha a distância até ela, para o contorno sair fino e inteiro
+        float k = 0, all = 0; float2 st = float2(H[4].y, 1) * 0.0042;
+        for (int r = 0; r < 3; r++) for (int i = 0; i < (r == 0 ? 1 : 8); i++) {
+            float t = 0.7853982 * float(i) + 0.39 * float(r), w = r == 0 ? 1.0 : (r == 1 ? 0.8 : 0.45);
+            k += w * a.sample(l, in.uv + float2(cos(t), sin(t)) * st * float(r)).r; all += w;
+        }
+        k /= all;
+        float slope = length(float2(dfdx(k), dfdy(k)));
+        float line = H[4].x * step(0.006, slope) * (1 - smoothstep(0.8, 1.9, abs((k - 0.5) / max(slope, 0.006) - 0.6)));
+        k = smoothstep(0.35, 0.60, k);
         // e só em volta das mãos que o app encontrou, para não entrar pedaço do quarto
         float near = 0;
         for (int i = 0; i < 2; i++) {
@@ -102,8 +111,8 @@ final class CameraRenderer {
             float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
             near = max(near, q.y * (1 - smoothstep(abs(q.w), abs(q.w) + 0.2, d)) * (1 - smoothstep(q.x * 0.85, q.x * 1.15, length(pa - ba * h))));
         }
-        k *= near;
-        return float4(rgb(y, c, in.uv) * k, k);
+        k *= near; line *= near * 0.90;
+        return float4(mix(rgb(y, c, in.uv) * k, float3(0.97, 0.98, 1.0), line), max(k, line));
     }
     // recorte pelos ossos da mão: bem mais barato que o recorte da Apple
     fragment float4 bones(V in [[stage_in]], texture2d<float> y [[texture(0)]], texture2d<float> c [[texture(1)]], constant float4* B [[buffer(1)]]) {
@@ -115,18 +124,18 @@ final class CameraRenderer {
             float4 box = B[at]; int n = int(B[at + 1].x); float force = B[at + 1].y; at += 2;
             float sd = 9, arm = 0;
             if (metal::all(in.uv > box.xy) && metal::all(in.uv < box.zw)) for (int i = 0; i < n; i++) {
-                float4 q = B[at + i * 2]; float r = B[at + i * 2 + 1].x;
+                float4 q = B[at + i * 2]; float4 g = B[at + i * 2 + 1];
                 float2 pa = (in.uv - q.xy) * s, ba = (q.zw - q.xy) * s;
                 float h2 = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-7), 0.0, 1.0);
-                float d = length(pa - ba * h2) - r * 0.92;
-                if (d < sd) arm = B[at + i * 2 + 1].y * h2;
+                float r = mix(g.x, g.y, h2), d = length(pa - ba * h2) - r;
+                if (d < sd) arm = g.z * h2;
                 // junta os pedaços sem quina
                 float w = r * 0.45, m = clamp(0.5 + 0.5 * (sd - d) / w, 0.0, 1.0);
                 sd = mix(sd, d, m) - w * m * (1 - m);
             }
             float k = force * (1 - smoothstep(-px, px, sd)), fade = 1 - smoothstep(0.25, 0.95, arm);
             float3 col = real; float a = k;
-            if (B[0].x > 0.5) { float g = dot(real, float3(0.3, 0.59, 0.11)); col = mix(float3(0.055, 0.065, 0.085), float3(g), 0.22); a = k * 0.80 * fade; }
+            if (B[0].x > 0.5) { float in2 = saturate(-sd / (px * 26.0)); col = mix(float3(0.30, 0.33, 0.38), float3(0.085, 0.095, 0.12), sqrt(in2)); a = k * 0.72 * fade; }
             float line = B[0].y * force * fade * (1 - smoothstep(px * 0.7, px * 1.7, abs(sd + px * 0.6)));
             float glow = B[0].y * force * fade * 0.22 * exp(-abs(sd) / (px * 6.0)) * step(sd, 0.0);
             col = mix(col * a, float3(0.96, 0.98, 1.0), saturate(line * 0.92 + glow)); a = max(a, saturate(line * 0.92 + glow));
@@ -309,7 +318,7 @@ final class CameraRenderer {
     }
 
     /// hands = até duas mãos: [ponta e braço na imagem, (raio, força, proporção, 0)] para cada uma.
-    func draw(_ frame: ARFrame?, eyes: [Eye], hands: [SIMD4<Float>], pieces: [SIMD4<Float>] = [], dim: Float = 1) {
+    func draw(_ frame: ARFrame?, eyes: [Eye], hands: [SIMD4<Float>], pieces: [SIMD4<Float>] = [], outline: Bool = false, dim: Float = 1) {
         let showHand = hands.count == 4 && (hands[1].y > 0.01 || hands[3].y > 0.01)
         guard let cmd = queue.makeCommandBuffer() else { return }
         let y: MTLTexture, c: MTLTexture
@@ -350,7 +359,7 @@ final class CameraRenderer {
             var light = dim
             if p === background { e.setFragmentBytes(&light, length: 4, index: 1) }
             if p === bones { e.setFragmentBytes(pieces, length: MemoryLayout<SIMD4<Float>>.stride * pieces.count, index: 1) }
-            if p === cutout { e.setFragmentBytes(hands, length: MemoryLayout<SIMD4<Float>>.stride * hands.count, index: 1) }
+            if p === cutout { let h = hands + [SIMD4(outline ? 1 : 0, Float(y.height) / Float(max(1, y.width)), 0, 0)]; e.setFragmentBytes(h, length: MemoryLayout<SIMD4<Float>>.stride * h.count, index: 1) }
             for (i, t) in tex.enumerated() { e.setFragmentTexture(t, index: i) }
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             if let line, !meshes.isEmpty {

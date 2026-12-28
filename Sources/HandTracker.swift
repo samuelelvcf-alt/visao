@@ -26,6 +26,42 @@ struct HandSample {
         [.indexMCP, .middleMCP, .ringMCP, .littleMCP]
     ]
 
+    /// Pedaços de uma mão lisa, com os dedos afinando: (ponta, ponta) e o raio em cada ponta, em partes da imagem.
+    /// O último pedaço é o antebraço.
+    func smooth(width w: Float, height h: Float) -> [(SIMD4<Float>, SIMD2<Float>)] {
+        guard let ppm = pixelsPerMeter else { return [] }
+        var out: [(SIMD4<Float>, SIMD2<Float>)] = []
+        func add(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ r: Float, _ s: Float) { out.append((SIMD4(a.x / w, a.y / h, b.x / w, b.y / h), SIMD2(r, s) * (ppm / h))) }
+        for (n, f) in Self.fingers.prefix(5).enumerated() {
+            let r: [Float] = n == 0 ? [0.0170, 0.0135, 0.0112, 0.0092] : (n == 4 ? [0.0110, 0.0086, 0.0078, 0.0068] : [0.0122, 0.0100, 0.0088, 0.0076])
+            var q: [(SIMD2<Float>, Float)] = []
+            for (j, k) in zip(f.dropFirst(), r) { if let p = points[j] { q.append((p, k)) } }
+            // a câmera marca o fim da unha; o miolo do dedo acaba um pouco antes
+            if q.count > 1, let e = q.last { let b = q[q.count - 2].0, v = e.0 - b, l = simd_length(v); if l > 1 { q[q.count - 1].0 = b + v * max(0.3, 1 - e.1 * ppm * 0.7 / l) } }
+            for (a, b) in zip(q, q.dropFirst()) { add(a.0, b.0, a.1, b.1) }
+        }
+        if let wrist = points[.wrist] {
+            let k = Self.fingers[5].compactMap { points[$0] }
+            for (a, b) in zip(k, k.dropFirst()) { add(a, b, 0.0125, 0.0125) }
+            for (j, r) in [(Joint.thumbCMC, Float(0.018)), (.indexMCP, 0.0150), (.middleMCP, 0.0165), (.ringMCP, 0.0165), (.littleMCP, 0.0140)] { if let p = points[j] { add(wrist, p, 0.024, r) } }
+            if let m = palm, simd_length(m - wrist) > 1 { add(wrist, wrist - simd_normalize(m - wrist) * ppm * 0.30, 0.026, 0.034) }
+        }
+        return out
+    }
+
+    /// Tira o tremor dos pontos sem atrasar quando a mão anda.
+    func steadied(by old: HandSample?) -> HandSample {
+        guard let old, let ppm = pixelsPerMeter, time - old.time < 0.25, time > old.time, let a = palm, let b = old.palm else { return self }
+        var s = self
+        let move = a - b
+        for (j, p) in points { if let q = old.points[j] {
+            // desconta o andar da mão inteira: sobra o tremor de cada ponto
+            let guess = q + move, d = p - guess
+            s.points[j] = guess + d * min(1, 0.30 + simd_length(d) / (ppm * 0.020))
+        } }
+        return s
+    }
+
     /// Pedaços da mão para recortar da câmera: (ponta, ponta) e raio, em partes da imagem.
     /// O último pedaço é o antebraço.
     func pieces(width w: Float, height h: Float) -> [(SIMD4<Float>, Float)] {

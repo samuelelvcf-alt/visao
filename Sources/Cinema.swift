@@ -69,7 +69,7 @@ final class CinemaPanel: Panel {
 final class CineBar: Panel {
     override var isChromeless: Bool { true }
     struct Actions {
-        var play: () -> Void, back: () -> Void, skip: () -> Void, fill: () -> Bool, lights: () -> Bool
+        var play: () -> Void, back: () -> Void, skip: () -> Void, fill: () -> Bool, center: () -> Void, lights: () -> Bool
         var seat: (Int, Int) -> Void, other: () -> Void, menu: () -> Void, leave: () -> Void
     }
     private let map = UIView(), act: Actions
@@ -87,7 +87,7 @@ final class CineBar: Panel {
         let items: [(String, String, UIColor, () -> Void)] = [
             ("gobackward.10", "Voltar 10", Style.chip, a.back), ("playpause.fill", "Tocar", Style.accent, a.play), ("goforward.10", "Pular 10", Style.chip, a.skip),
             ("arrow.up.left.and.arrow.down.right", filled ? "Ver o site" : "Só o filme", Style.chip, { fillButton?.superview?.viewWithTag(77).flatMap { $0 as? UILabel }?.text = a.fill() ? "Ver o site" : "Só o filme" }),
-            ("chair.fill", "Lugar", Style.chip, { [weak self] in self?.toggleMap() }), ("lightbulb.fill", "Luzes", Style.chip, { _ = a.lights() }),
+            ("chair.fill", "Lugar", Style.chip, { [weak self] in self?.toggleMap() }), ("viewfinder", "Centralizar", Style.chip, a.center), ("lightbulb.fill", "Luzes", Style.chip, { _ = a.lights() }),
             ("film.stack.fill", "Outro", Style.chip, a.other), ("square.grid.3x3.fill", "Menu", Style.chip, a.menu), ("xmark", "Sair", AppInfo.c(0xB3363B), a.leave)
         ]
         let list = items.filter { canFill || $0.0 != "arrow.up.left.and.arrow.down.right" }, step = 1068 / CGFloat(list.count)

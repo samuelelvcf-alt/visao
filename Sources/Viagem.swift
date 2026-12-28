@@ -1,36 +1,42 @@
+import CoreLocation
 import Foundation
 import simd
 
-/// Trava para carro em movimento: usa só o giro do iPhone (o carro andando não conta)
-/// e, quando o carro faz uma curva, gira as janelas junto com ele.
+/// Trava para carro em movimento: usa só o giro do iPhone (o carro andando não conta).
+/// Quem diz que o carro fez uma curva é o GPS; virar a cabeça nunca mexe nas janelas.
 struct CarLock {
     /// Quanto o carro já girou, em radianos.
     private(set) var turned: Float = 0
-    private var last: Float?, rate: Float = 0, steady: Float = 0, sign: Float = 0
+    private var goal: Float = 0, hold: Float = 0, rate: Float = 0
+    private var last: Float?, lastTime = 0.0, slow = true
 
     mutating func reset() { self = CarLock() }
     static func wrap(_ a: Float) -> Float { a - 2 * .pi * (a / (2 * .pi)).rounded() }
 
-    /// head = para onde a cabeça aponta (radianos). Devolve o giro a descontar.
-    mutating func update(head: Float, dt: Float) -> Float {
-        guard let l = last else { last = head; turned = head; return turned }
-        guard dt > 0, dt < 0.5 else { last = head; return turned }
-        let now = Self.wrap(head - l) / dt
-        last = head
-        rate += (now - rate) * min(1, dt / 0.35)
-        // curva: giro lento, sempre para o mesmo lado. Olhar para o lado é rápido e acaba logo
-        let curve = abs(rate) > 0.035 && abs(rate) < 0.62
-        if curve, rate * sign > 0 { steady += dt } else { steady = 0; sign = rate }
-        if steady > 0.7 { turned += rate * dt }
-        let off = Self.wrap(head - turned), far = abs(off) - 0.42
-        // passou de 24 graus: puxa de volta; dentro disso, centraliza bem devagar
-        if far > 0 { turned += (off < 0 ? -1 : 1) * min(1.4, far * 1.3) * dt }
-        turned += off * dt / 9
-        turned = Self.wrap(turned)
+    /// Direção do carro pelo GPS, em graus no sentido do relógio. nil = parado ou sem sinal.
+    mutating func gps(_ course: Double?, at t: Double) {
+        guard let course else { slow = true; rate = 0; return }
+        let c = Self.wrap(Float(-course * .pi / 180))
+        defer { last = c; lastTime = t; slow = false }
+        guard let l = last, t > lastTime else { rate = 0; return }
+        let d = Self.wrap(c - l), v = d / Float(t - lastTime)
+        // esquina feita bem devagar: o GPS só conta quando o carro volta a andar
+        if slow || t - lastTime > 4 { rate = 0; if t - lastTime < 40, abs(d) < 2.3 { goal += d }; return }
+        // carro nenhum gira tão rápido: é erro do GPS ou marcha a ré
+        guard abs(v) < 0.8 else { rate = 0; return }
+        goal += d
+        rate += (v - rate) * 0.6
+    }
+    /// A cada quadro: o giro a descontar da câmera.
+    mutating func update(at t: Double, dt: Float) -> Float {
+        // o GPS conta com atraso: adianta um pouco no meio da curva
+        let ahead = slow ? 0 : rate * Float(min(1.8, max(0, t - lastTime) + 0.9)), want = goal + ahead
+        // o tremor do GPS na reta não mexe em nada
+        let off = want - hold
+        if abs(off) > 0.05 { hold = want - (off < 0 ? -0.05 : 0.05) }
+        turned += (hold - turned) * min(1, max(0, dt) / 0.45)
         return turned
     }
-    /// Centraliza agora.
-    mutating func center() { if let l = last { turned = l; steady = 0 } }
 
     /// Câmera sem andar e sem as curvas do carro.
     static func fix(_ c: simd_float4x4, turned a: Float) -> simd_float4x4 {
@@ -38,40 +44,52 @@ struct CarLock {
         m.columns.3 = SIMD4(0, 0, 0, 1)
         return m
     }
-    static func heading(_ c: simd_float4x4) -> Float {
-        let f = SIMD3(-c.columns.2.x, -c.columns.2.y, -c.columns.2.z)
-        // olhando muito para cima ou para baixo, vale o topo da cabeça
-        if abs(f.y) > 0.9 { let u = c.columns.1; return f.y > 0 ? atan2(u.x, u.z) : atan2(-u.x, -u.z) }
-        return atan2(-f.x, -f.z)
-    }
 }
 
-/// Raio que sai da mão: a reta do ombro até os nós dos dedos, como nos óculos de verdade.
+/// GPS do carro. Só fica ligado no modo viagem.
+final class CarCompass: NSObject, CLLocationManagerDelegate {
+    private let manager = CLLocationManager()
+    var onCourse: ((Double?) -> Void)?
+    override init() { super.init(); manager.delegate = self; manager.activityType = .automotiveNavigation; manager.desiredAccuracy = kCLLocationAccuracyBest }
+    func start() {
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+        manager.startUpdatingLocation()
+    }
+    func stop() { manager.stopUpdatingLocation() }
+    func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {}
+    func locationManager(_ m: CLLocationManager, didUpdateLocations l: [CLLocation]) {
+        guard let p = l.last else { return }
+        // abaixo de uns 11 km/h a direção do GPS não vale nada
+        onCourse?(p.speed > 3 && p.course >= 0 && p.courseAccuracy >= 0 && p.courseAccuracy < 30 ? p.course : nil)
+    }
+    func locationManager(_ m: CLLocationManager, didFailWithError e: Error) { onCourse?(nil) }
+}
+
+/// Mira da mão: sai do olho e passa logo acima de onde o polegar e o indicador se encontram.
+/// Assim a pinça clica no que está na frente dos dedos.
 struct HandRay {
-    private var filter = OneEuro(minCutoff: 1.1, beta: 5)
+    private var filter = OneEuro(minCutoff: 1.3, beta: 9)
     private var past: [(t: Double, d: SIMD3<Float>)] = []
     private var fix = SIMD3<Float>(repeating: 0)
     private(set) var origin = SIMD3<Float>(repeating: 0), direction = SIMD3<Float>(0, 0, -1)
+    /// Quanto acima dos dedos, em metros.
+    static let lift: Float = 0.022
 
     mutating func reset() { filter.reset(); past = []; fix = .zero }
 
-    static func shoulder(eye: SIMD3<Float>, forward f: SIMD3<Float>, right: Bool) -> SIMD3<Float> {
-        var g = SIMD3(f.x, 0, f.z)
-        g = simd_length(g) < 0.05 ? SIMD3(0, 0, -1) : simd_normalize(g)
-        let r = SIMD3(-g.z, 0, g.x)
-        return eye + r * (right ? 0.16 : -0.16) - SIMD3(0, 0.19, 0) - g * 0.06
-    }
-    mutating func update(knuckle k: SIMD3<Float>, eye: SIMD3<Float>, forward: SIMD3<Float>, right: Bool, at t: Double) {
-        let s = Self.shoulder(eye: eye, forward: forward, right: right), v = k - s
-        guard simd_length(v) > 0.08 else { return }
+    mutating func update(fingers k: SIMD3<Float>, eye: SIMD3<Float>, up: SIMD3<Float>, at t: Double) {
+        let v = k + up * Self.lift - eye
+        guard simd_length(v) > 0.05 else { return }
         let d = simd_normalize(filter.filter(simd_normalize(v), at: t))
         past.append((t, d)); past.removeAll { t - $0.t > 0.2 }
-        origin = k; direction = simd_normalize(d + fix)
+        origin = eye; direction = simd_normalize(d + fix)
     }
     /// Fechar os dedos mexe um pouco a mão: vale para onde ela apontava um instante antes.
     mutating func pinched(at t: Double) {
         guard let now = past.last?.d, let old = past.first(where: { t - $0.t <= 0.12 })?.d else { return }
         fix = old - now
+        // mexeu muito: a pessoa estava mirando, não foi o fechar dos dedos
+        if simd_length(fix) > 0.06 { fix = .zero }
         direction = simd_normalize(now + fix)
     }
     mutating func released() { fix = .zero }
