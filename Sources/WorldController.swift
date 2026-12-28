@@ -459,12 +459,12 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private var here: LocalFrame { let f = gaze(); return LocalFrame(origin: eye, yaw: atan2(-f.x, -f.z)) }
 
     /// Recado dentro do quarto, que aparece também no óculos.
-    private func hint(_ s: String, _ t: Double = 5) {
+    private func hint(_ s: String, _ t: Double = 5, pitch: Float = -0.2) {
         if let h = hintPanel { close(h) }
         let h = HintPanel(s)
         hintPanel = h
         add(h)
-        place(h, 0.7, pitch: -0.2)
+        place(h, 0.7, pitch: pitch)
         DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self, weak h] in if let h, self?.hintPanel === h { self?.close(h) } }
     }
 
@@ -702,7 +702,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         Sound.shared.ambience(0)
         layoutCinema()
         showCineBar()
-        hint("Escolha o filme com o raio da mão. Abra a palma para chamar os controles", 7)
+        hint("Ponha os dedos na frente do filme e faça a pinça. Abra a palma para chamar os controles", 7, pitch: 0.2)
     }
     private func leaveCinema() {
         guard let c = cinema else { return }

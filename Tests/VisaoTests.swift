@@ -797,11 +797,15 @@ final class VisaoTests: XCTestCase {
         let w = WebPanel(app: AppInfo.films[0], url: URL(string: "about:blank")!, wide: true), win = UIWindow(frame: CGRect(x: 0, y: 0, width: 1400, height: 900)); win.addSubview(w); win.isHidden = false
         w.web.loadHTMLString("<meta name=viewport content='width=device-width'><body style='margin:0'><h1>site</h1><div style='transform:translate(40px,60px);overflow:hidden;width:300px'><video style='width:300px;height:160px'></video></div>", baseURL: nil)
         let end = expectation(description: "filme"), size = "(()=>{const r=document.querySelector('video').getBoundingClientRect();return [r.x,r.y,r.width/innerWidth,r.height/innerHeight].map(v=>Math.round(v*100)/100).join()})()"
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            w.web.evaluateJavaScript(size) { a, _ in w.cineFill(true)
+        // espera a página abrir: o computador dos testes às vezes é lento
+        func go(_ left: Int) {
+            w.web.evaluateJavaScript(size) { a, _ in
+                if a as? String == nil, left > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { go(left - 1) }; return }
+                w.cineFill(true)
                 w.web.evaluateJavaScript(size) { r, _ in XCTAssertEqual(r as? String, "0,0,1,1"); w.cineFill(false)
                     w.web.evaluateJavaScript(size) { r, _ in XCTAssertEqual(r as? String, a as? String); w.protectedOK { ok in print("ERRO? filme protegido no simulador: \(ok)"); end.fulfill() } } } }
         }
-        wait(for: [end], timeout: 25)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { go(30) }
+        wait(for: [end], timeout: 50)
     }
 }
