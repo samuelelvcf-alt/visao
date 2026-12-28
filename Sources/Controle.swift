@@ -6,17 +6,18 @@ import simd
 
 /// O que cada parte do controle faz dentro da realidade mista.
 enum PadRole: String, CaseIterable {
-    case gatilho, agarrar, cima, baixo, esquerda, direita, a, b, c, d
+    // na ordem de ensinar: os de trás ficam por último, porque alguns saem do aplicativo
+    case a, cima, baixo, esquerda, direita, c, d, b, gatilho, agarrar
     /// Como pedir esse botão na tela de aprender.
     var ask: (title: String, what: String, symbol: String) {
         switch self {
-        case .gatilho: return ("Aperte o botão de trás", "É o gatilho: clica e, segurando, arrasta", "hand.point.up.left.fill")
-        case .agarrar: return ("Aperte o outro botão de trás", "Agarra a janela para mudar de lugar", "hand.raised.fill")
+        case .gatilho: return ("Aperte um botão de trás", "Clica também. Se sair do Visão, é só voltar: ele pula sozinho", "hand.point.up.left.fill")
+        case .agarrar: return ("Aperte o outro botão de trás", "Agarra a janela. Se sair do Visão, é só voltar", "hand.raised.fill")
         case .cima: return ("Empurre a alavanca para CIMA", "A alavanca move a bolinha e rola as páginas", "arrow.up")
         case .baixo: return ("Empurre a alavanca para BAIXO", "A alavanca move a bolinha e rola as páginas", "arrow.down")
         case .esquerda: return ("Empurre a alavanca para a ESQUERDA", "A alavanca move a bolinha e rola as páginas", "arrow.left")
         case .direita: return ("Empurre a alavanca para a DIREITA", "A alavanca move a bolinha e rola as páginas", "arrow.right")
-        case .a: return ("Aperte o A", "Clica, igual ao gatilho", "a.circle.fill")
+        case .a: return ("Aperte o A", "Clica no que a bolinha aponta", "a.circle.fill")
         case .b: return ("Aperte o B", "Volta", "b.circle.fill")
         case .c: return ("Aperte o C", "Abre e fecha o menu", "c.circle.fill")
         case .d: return ("Aperte o D", "Centraliza tudo na sua frente", "d.circle.fill")
@@ -108,14 +109,16 @@ final class Pad: NSObject {
         } else if !tokens.values.contains(r), held.remove(r) != nil { onRole?(r, false) }
     }
     /// Sinal que não avisa quando solta.
-    private func pulse(_ t: String, _ hold: Double = 0.12) {
+    func pulse(_ t: String, _ hold: Double = 0.12) {
         ends[t]?.cancel()
-        if ends[t] == nil { signal(t, true) }
-        let w = DispatchWorkItem { [weak self] in self?.ends[t] = nil; self?.signal(t, false) }
+        if ends[t] == nil { isPulse = true; signal(t, true); isPulse = false }
+        let w = DispatchWorkItem { [weak self] in guard let self else { return }; self.ends[t] = nil; self.isPulse = true; self.signal(t, false); self.isPulse = false }
         ends[t] = w
         DispatchQueue.main.asyncAfter(deadline: .now() + hold, execute: w)
     }
     private var ends: [String: DispatchWorkItem] = [:]
+    /// O sinal de agora é só um toque: o controle não conta quando solta.
+    private(set) var isPulse = false
 
     /// Tecla vinda do Bluetooth. O mesmo aperto pode chegar por dois caminhos do iPhone: só um vale.
     func key(_ code: Int, _ down: Bool, raw: Bool, at t: Double = CACurrentMediaTime()) {
@@ -177,7 +180,7 @@ final class Pad: NSObject {
 
     // MARK: botões de volume e de música
 
-    private var volume: MPVolumeView?, seen: NSKeyValueObservation?, base: Float = 0.5, media: [(MPRemoteCommand, Any)] = []
+    private var volume: MPVolumeView?, seen: NSKeyValueObservation?, base: Float = 0.5, media: [(MPRemoteCommand, Any)] = [], hush: AVAudioPlayer?
     /// Só mexe no volume se o controle usar esses botões, ou enquanto aprende.
     private func watchVolume() {
         let want = host != nil && (onToken != nil || learned.keys.contains { $0.hasPrefix("v") || $0.hasPrefix("r") })
@@ -186,6 +189,8 @@ final class Pad: NSObject {
             seen = nil; volume?.removeFromSuperview(); volume = nil
             for (c, o) in media { c.removeTarget(o) }
             media = []
+            hush?.stop(); hush = nil
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             return
         }
         let v = MPVolumeView(frame: CGRect(x: -400, y: -400, width: 200, height: 40))
@@ -198,11 +203,38 @@ final class Pad: NSObject {
         }
         // no volume mínimo ou máximo o botão não avisaria nada
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.putBack() }
+        // o iPhone só entrega os botões de música para quem está tocando: toca silêncio
+        hush = try? AVAudioPlayer(data: Self.silence)
+        hush?.numberOfLoops = -1
+        playHush()
         let r = MPRemoteCommandCenter.shared()
         for (c, t) in [(r.togglePlayPauseCommand, "r:tocar"), (r.playCommand, "r:tocar"), (r.pauseCommand, "r:tocar"), (r.nextTrackCommand, "r:proxima"), (r.previousTrackCommand, "r:anterior")] {
-            media.append((c, c.addTarget { [weak self] _ in DispatchQueue.main.async { self?.pulse(t) }; return .success }))
+            media.append((c, c.addTarget { [weak self] _ in DispatchQueue.main.async { self?.pulse(t); self?.playHush() }; return .success }))
+        }
+        // alavanca segurada vira "avançar" e "voltar": esses avisam quando soltam
+        for (c, t) in [(r.seekForwardCommand, "r:proxima"), (r.seekBackwardCommand, "r:anterior")] {
+            media.append((c, c.addTarget { [weak self] e in
+                let on = (e as? MPSeekCommandEvent)?.type == .beginSeeking
+                DispatchQueue.main.async { self?.signal(t, on) }
+                return .success
+            }))
         }
     }
+    private func playHush() {
+        guard let h = hush else { return }
+        h.play()
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "Visão", MPNowPlayingInfoPropertyPlaybackRate: 1.0]
+        MPNowPlayingInfoCenter.default().playbackState = .playing
+    }
+    /// Dois segundos de som nenhum, em WAV.
+    static let silence: Data = {
+        let n: UInt32 = 32000
+        var d = Data("RIFF".utf8)
+        func put<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        put(36 + n); d.append(Data("WAVEfmt ".utf8)); put(UInt32(16)); put(UInt16(1)); put(UInt16(1)); put(UInt32(8000)); put(UInt32(16000)); put(UInt16(2)); put(UInt16(16))
+        d.append(Data("data".utf8)); put(n); d.append(Data(count: Int(n)))
+        return d
+    }()
     private func volumeChanged(_ n: Float) {
         guard seen != nil, abs(n - base) > 0.012 else { return }
         pulse(n > base ? "v+" : "v-", 0.25)
@@ -242,6 +274,7 @@ final class PadPanel: Panel {
     private var at = 0, map: [String: PadRole] = [:], waiting: String?, got = 0
     private let pad: Pad
     private(set) var done = false
+    private var left: NSObjectProtocol?, exits = 0
     init(pad: Pad = .shared) {
         self.pad = pad
         super.init(appID: "controle", title: "Controle", size: CGSize(width: 860, height: 656), width: 0.46)
@@ -260,14 +293,24 @@ final class PadPanel: Panel {
         again = VButton(text: "Começar de novo", size: 25) { [weak self] in self?.begin() }
         for (i, b) in [again!, skip!].enumerated() { b.frame = CGRect(x: 12 + CGFloat(i) * ((w - 36) / 2 + 12), y: 414, width: (w - 36) / 2, height: 72); content.addSubview(b) }
         begin()
+        // apertou e o iPhone foi para a tela inicial: esse botão é do iPhone, segue para o próximo
+        left = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in self?.escaped() }
+    }
+    deinit { if let l = left { NotificationCenter.default.removeObserver(l) } }
+    func escaped() {
+        guard !done, waiting == nil else { return }
+        exits += 1; at += 1
+        last.text = "Esse botão é do iPhone. Pulei: não aperte mais ele"
+        last.textColor = .systemOrange
+        show()
     }
     required init?(coder: NSCoder) { fatalError() }
 
     private func begin() {
-        at = 0; map = [:]; waiting = nil; done = false; got = 0
+        at = 0; map = [:]; waiting = nil; done = false; got = 0; exits = 0
         pad.onToken = { [weak self] t, d in self?.heard(t, d) }
         last.text = "Nenhum sinal ainda"; last.textColor = UIColor(white: 1, alpha: 0.6)
-        help.text = "Ligue o controle no Bluetooth do iPhone. Se nada aparecer, ponha a chave do lado em iOS (se tiver) e segure @ junto com B. Depois tente @ com A, C ou D."
+        help.text = "O controle precisa estar conectado no Bluetooth do iPhone. Aperte e solte. Se não aparecer \"Recebi\", clique em Não tenho esse e siga em frente."
         show()
     }
     private func show() {
@@ -286,7 +329,7 @@ final class PadPanel: Panel {
         last.textColor = Style.accent
         if let old = map[t] { last.text = "Esse já é: \(old.name). Aperte outro, ou pule"; return }
         map[t] = PadRole.allCases[at]; waiting = t
-        last.text = "Recebi! ✓"
+        last.text = "Recebi! ✓  (\(Self.tell(t)))"
         Sound.shared.play("clique")
         // se o soltar não chegar, segue sozinho
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in if self?.waiting == t { self?.heard(t, false) } }
@@ -294,15 +337,31 @@ final class PadPanel: Panel {
     private func pass() { if done { onClose?(); return }; waiting = nil; at += 1; show() }
     private func finish() {
         done = true
+        // sem nenhum botão de clicar, o que sobrou faz o clique
+        var click = ""
+        if !map.isEmpty, !map.values.contains(.a), !map.values.contains(.gatilho) {
+            for r in [PadRole.agarrar, .d, .c, .b] { if let t = map.first(where: { $0.value == r })?.key { map[t] = .gatilho; click = r.name; break } }
+        }
         if !map.isEmpty { pad.teach(map) }
         pad.onToken = nil
         let ok = !map.isEmpty
         icon.image = UIImage(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 74, weight: .semibold))
         title.text = ok ? "Controle pronto!" : "Nenhum botão chegou"
         what.text = ok ? "Botões que funcionam: \(Set(map.values).count) de \(PadRole.allCases.count)" : "O iPhone não recebeu nada do controle"
-        count.text = ""; last.text = ok ? "Gatilho clica e arrasta · B volta · C menu · D centraliza" : ""
-        help.text = ok ? "Mostre a mão com o controle para a câmera e aponte. Com a mão abaixada, a alavanca move a bolinha." : "Troque o modo do controle: segure @ e aperte B, e comece de novo."
+        count.text = ""; last.text = !ok ? "" : click.isEmpty ? "A clica · B volta · C menu · D centraliza" : "Quem clica agora é: \(click)"
+        help.text = ok ? "Mostre a mão com o controle para a câmera e aponte. Com a mão abaixada, a alavanca move a bolinha." : "Veja no Bluetooth do iPhone se ele está Conectado. Depois desligue e ligue o controle e comece de novo."
         skip.label.text = "Fechar"
+    }
+    /// Que tipo de sinal chegou, para dar para contar.
+    static func tell(_ t: String) -> String {
+        switch t {
+        case "v+": return "volume +"
+        case "v-": return "volume −"
+        case "r:tocar": return "tocar"
+        case "r:proxima": return "próxima"
+        case "r:anterior": return "anterior"
+        default: return t.hasPrefix("k") ? "tecla \(t.dropFirst())" : t.hasPrefix("m") ? "mouse \(t.dropFirst())" : String(t.dropFirst(2))
+        }
     }
     override func willClose() { if !done { pad.onToken = nil } }
 }

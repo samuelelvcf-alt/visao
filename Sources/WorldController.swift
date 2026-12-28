@@ -1661,7 +1661,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if resting != nil { if down { wake() }; return }
         if !down {
             if (r == .gatilho || r == .a), !Pad.shared.pressing { padRelease() }
-            if r == .agarrar, case .move? = grab { endGrab() }
+            if r == .agarrar, !Pad.shared.isPulse, case .move? = grab { endGrab() }
             return
         }
         let ready = padWake(), dir = padAim.direction
@@ -1678,6 +1678,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
                 if game == nil { if cinema != nil { showCineBar() } else if panels.isEmpty { showMenu() } }
             }
         case .agarrar:
+            // controle que só dá toque: um aperto agarra, o outro solta
+            if case .move? = grab { endGrab(); return }
             guard ready, grab == nil, let (p, _, _) = pick(eye, dir), !p.isChromeless, p !== cinema?.panel else { return }
             front(p)
             tap = nil; hot = nil; p.gripHot = true
@@ -1688,7 +1690,13 @@ final class WorldController: UIViewController, ARSessionDelegate {
             if cinema != nil { if let b = cineBar { close(b) } else { showCineBar() } }
             else if let m = panels.first(where: { $0.appID == "menu" }) { close(m) } else { showMenu() }
         case .d: recenter()
-        case .esquerda, .direita:
+        case .cima, .baixo, .esquerda, .direita:
+            let s: Float = r == .cima || r == .direita ? 1 : -1, up = r == .cima || r == .baixo
+            if Pad.shared.isPulse, !padHand { padAim.nudge(up ? 0 : s * 0.055, up ? s * 0.055 : 0); return }
+            if up {
+                if Pad.shared.isPulse, grab == nil, let (p, _, q) = pick(eye, dir) { p.scroll(by: CGFloat(s) * 220, at: q) }
+                return
+            }
             // com a mão mirando, os lados viram a página
             if padHand, grab == nil, let (p, _, _) = pick(eye, dir) { p.swipe(r == .direita ? -200 : 200) }
         default: break

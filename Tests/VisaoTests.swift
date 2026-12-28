@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreVideo
 import XCTest
 import simd
@@ -789,8 +790,8 @@ final class VisaoTests: XCTestCase {
         let pad = Pad(store: u), p = PadPanel(pad: pad); var t = 0.0, seen: [String] = []
         pad.onRole = { seen.append("\($0.rawValue)\($1 ? "+" : "-")") }
         func press(_ c: Character, _ off: Character) { for x in [c, off] { for down in [true, false] { pad.key(letter(x), down, raw: true, at: t); t += 0.02 }; t += 0.3 } }
-        // gatilho, agarrar, cima, baixo, esquerda, direita, A, B, C, D
-        for (a, b) in [("y", "t"), ("h", "r"), ("w", "e"), ("x", "z"), ("a", "q"), ("d", "c"), ("u", "f"), ("j", "n"), ("i", "m"), ("k", "p")] as [(Character, Character)] { press(a, b) }
+        // A, cima, baixo, esquerda, direita, C, D, B, os dois de trás
+        for (a, b) in [("u", "f"), ("w", "e"), ("x", "z"), ("a", "q"), ("d", "c"), ("i", "m"), ("k", "p"), ("j", "n"), ("y", "t"), ("h", "r")] as [(Character, Character)] { press(a, b) }
         XCTAssertTrue(p.done); XCTAssertEqual(pad.learned.count, 10); XCTAssertNil(pad.onToken); XCTAssertTrue(seen.isEmpty, "aprendendo não clica")
         press("y", "t"); press("j", "n"); XCTAssertEqual(seen, ["gatilho+", "gatilho-", "b+", "b-"])
         for down in [true, false] { pad.key(letter("d"), down, raw: true, at: t); t += 0.02 }
@@ -799,6 +800,20 @@ final class VisaoTests: XCTestCase {
         seen = []; pad.key(letter("y"), true, raw: true, at: t); pad.key(letter("y"), true, raw: false, at: t + 0.01); pad.key(letter("y"), false, raw: true, at: t + 0.02); pad.key(letter("y"), true, raw: false, at: t + 0.03); XCTAssertEqual(seen, ["gatilho+"])
         // fica guardado para a próxima vez
         XCTAssertEqual(Pad(store: u).learned.count, 10); u.removePersistentDomain(forName: "controle-teste")
+    }
+    func testControleQueSoMandaMusicaEVolume() {
+        let u = UserDefaults(suiteName: "controle-musica")!; u.removePersistentDomain(forName: "controle-musica")
+        XCTAssertNotNil(try? AVAudioPlayer(data: Pad.silence))
+        let pad = Pad(store: u), p = PadPanel(pad: pad); var seen: [String] = []
+        pad.onRole = { seen.append("\($0.rawValue)\($1 ? "+" : "-")\(pad.isPulse)") }
+        func skip() { func find(_ v: UIView) -> VButton? { for s in v.subviews { if let b = s as? VButton, b.label.text == "Não tenho esse" { return b }; if let b = find(s) { return b } }; return nil }; find(p)?.fire() }
+        func wait(_ s: Double) { let e = expectation(description: "t"); DispatchQueue.main.asyncAfter(deadline: .now() + s) { e.fulfill() }; self.wait(for: [e], timeout: 5) }
+        // A não chega; alavanca manda volume e faixas; C e D não; B e um de trás vão para a tela inicial; o outro toca
+        skip(); for t in ["v+", "v-", "r:anterior", "r:proxima"] { pad.pulse(t); wait(0.3) }
+        skip(); skip(); p.escaped(); p.escaped(); pad.pulse("r:tocar"); wait(0.3)
+        XCTAssertTrue(p.done); XCTAssertEqual(pad.learned["r:tocar"], .gatilho, "o botão que sobrou clica"); XCTAssertEqual(pad.learned.count, 5)
+        pad.pulse("r:tocar"); wait(0.3); XCTAssertEqual(seen, ["gatilho+true", "gatilho-true"])
+        u.removePersistentDomain(forName: "controle-musica")
     }
     func testAlavancaMoveABolinhaSemGrudarNoRosto() {
         var a = PadAim(); a.point(at: SIMD3(0, 0, -1))
