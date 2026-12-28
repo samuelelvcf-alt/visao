@@ -48,7 +48,8 @@ struct WorldState {
     var isActive: Bool { env != 0 || hole.w > 0 }
     /// O quarto não aparece mais atrás das janelas.
     var isImmersed: Bool { env != 0 && (mix > 0.5 || crack > 0.55) }
-    var isSleep: Bool { env > 10 }
+    var isSleep: Bool { env > 10 && env < 30 }
+    var isCinema: Bool { env == CineState.env }
     var wantsHand: Bool { phase == .waitingHand || phase == .growing }
 
     mutating func go(to e: Int, frame f: LocalFrame) {
@@ -69,7 +70,7 @@ struct WorldState {
         switch phase {
         case .still: break
         case .dissolving:
-            mix = min(1, mix + dt / (env > 10 ? 6 : 2.6))
+            mix = min(1, mix + dt / (isSleep ? 6 : 2.6))
             if mix >= 1 { phase = .still }
         case .leaving:
             mix = max(0, mix - dt / 1.6)

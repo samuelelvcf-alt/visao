@@ -108,18 +108,32 @@ final class CameraRenderer {
     // recorte pelos ossos da mão: bem mais barato que o recorte da Apple
     fragment float4 bones(V in [[stage_in]], texture2d<float> y [[texture(0)]], texture2d<float> c [[texture(1)]], constant float4* B [[buffer(1)]]) {
         if (outside(in.uv)) return float4(0);
-        float k = 0; float2 s = float2(B[0].z, 1); int at = 1;
+        // B[0]: 1 = fora do quarto (mão escura e transparente), 1 = com contorno, proporção
+        float2 s = float2(B[0].z, 1); int at = 1; float3 sum = 0; float all = 0; float px = max(fwidth(in.uv.y), 1e-5);
+        float3 real = rgb(y, c, in.uv);
         for (int h = 0; h < 2; h++) {
             float4 box = B[at]; int n = int(B[at + 1].x); float force = B[at + 1].y; at += 2;
-            if (all(in.uv > box.xy) && all(in.uv < box.zw)) for (int i = 0; i < n; i++) {
+            float sd = 9, arm = 0;
+            if (metal::all(in.uv > box.xy) && metal::all(in.uv < box.zw)) for (int i = 0; i < n; i++) {
                 float4 q = B[at + i * 2]; float r = B[at + i * 2 + 1].x;
                 float2 pa = (in.uv - q.xy) * s, ba = (q.zw - q.xy) * s;
-                float d = length(pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), 1e-7), 0.0, 1.0));
-                k = max(k, force * (1 - smoothstep(r * 0.82, r * 1.12, d)));
+                float h2 = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-7), 0.0, 1.0);
+                float d = length(pa - ba * h2) - r * 0.92;
+                if (d < sd) arm = B[at + i * 2 + 1].y * h2;
+                // junta os pedaços sem quina
+                float w = r * 0.45, m = clamp(0.5 + 0.5 * (sd - d) / w, 0.0, 1.0);
+                sd = mix(sd, d, m) - w * m * (1 - m);
             }
+            float k = force * (1 - smoothstep(-px, px, sd)), fade = 1 - smoothstep(0.25, 0.95, arm);
+            float3 col = real; float a = k;
+            if (B[0].x > 0.5) { float g = dot(real, float3(0.3, 0.59, 0.11)); col = mix(float3(0.055, 0.065, 0.085), float3(g), 0.22); a = k * 0.80 * fade; }
+            float line = B[0].y * force * fade * (1 - smoothstep(px * 1.1, px * 2.3, abs(sd + px * 0.6)));
+            float glow = B[0].y * force * fade * 0.22 * exp(-abs(sd) / (px * 6.0)) * step(sd, 0.0);
+            col = mix(col * a, float3(0.96, 0.98, 1.0), saturate(line * 0.92 + glow)); a = max(a, saturate(line * 0.92 + glow));
+            sum = sum * (1 - a) + col; all = all * (1 - a) + a;
             at += n * 2;
         }
-        return float4(rgb(y, c, in.uv) * k, k);
+        return float4(sum, all);
     }
     typedef float2 vec2; typedef float3 vec3; typedef float4 vec4;
     #define UA , constant vec4* U

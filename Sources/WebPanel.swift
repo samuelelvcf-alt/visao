@@ -12,15 +12,18 @@ final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate, WKScriptMessage
 
     static let desktopUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15"
 
-    init(app: AppInfo, url: URL) {
+    /// O filme está ocupando a janela toda.
+    var filled = false
+    init(app: AppInfo, url: URL, wide: Bool = false) {
         let c = WKWebViewConfiguration()
         c.allowsInlineMediaPlayback = true
         c.mediaTypesRequiringUserActionForPlayback = []
         c.applicationNameForUserAgent = "Version/18.5 Mobile/15E148 Safari/604.1"
         c.defaultWebpagePreferences.preferredContentMode = app.desktop ? .desktop : .mobile
         c.userContentController.addUserScript(WKUserScript(source: Self.noKeyboardJS, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        c.userContentController.addUserScript(WKUserScript(source: Self.mediaJS, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         web = WKWebView(frame: .zero, configuration: c)
-        let size = app.portrait ? CGSize(width: 520, height: 900) : CGSize(width: 1040, height: 760)
+        let size = wide ? CGSize(width: 1308, height: 720 + Panel.top + 14 + Panel.grip) : app.portrait ? CGSize(width: 520, height: 900) : CGSize(width: 1040, height: 760)
         super.init(appID: app.id, title: app.name, size: size, width: app.portrait ? 0.34 : 0.62, tools: app.portrait ? 3 : 4)
         web.frame = content.bounds
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -143,6 +146,7 @@ final class WebPanel: Panel, WKNavigationDelegate, WKUIDelegate, WKScriptMessage
 
     override func click(at p: CGPoint) {
         guard web.bounds.contains(web.convert(p, from: self)) else { return }
+        if filled { cinePlay(); return }
         let q = css(p)
         web.evaluateJavaScript("\(Self.clickJS)(\(q.x), \(q.y))") { [weak self] _, _ in
             // o site pode demorar um instante para abrir o campo de busca

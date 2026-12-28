@@ -74,7 +74,7 @@ enum Phone {
     static func open(_ s: String) { if let u = URL(string: s) { UIApplication.shared.open(u) } }
 }
 
-/// Tela inicial: barra na esquerda (Apps, Pessoas, Ambientes) e os aplicativos em colmeia.
+/// Tela inicial: aplicativos em quadradinhos e, embaixo, a barra com hora, abas e atalhos.
 final class HomePanel: Panel {
     enum Tab: Int, CaseIterable { case apps, people, places }
     override var isChromeless: Bool { true }
@@ -92,35 +92,49 @@ final class HomePanel: Panel {
     private var chosen: Person?
     private var note = ""
 
-    init(open: @escaping (AppInfo) -> Void, go: @escaping (Int) -> Void, close: @escaping () -> Void, people: [Person]? = nil) {
+    struct Extras { var quick: () -> Void = {}, center: () -> Void = {}, car: () -> Bool = { false } }
+    init(open: @escaping (AppInfo) -> Void, go: @escaping (Int) -> Void, close: @escaping () -> Void, people: [Person]? = nil, extras: Extras = Extras()) {
         act = open
         self.go = go
         self.people = people
-        super.init(appID: "menu", title: "", size: CGSize(width: 1180, height: 790), width: 0.62)
-        let bar = UIView(frame: CGRect(x: 0, y: 200, width: 100, height: 390))
+        super.init(appID: "menu", title: "", size: CGSize(width: 1180, height: 890), width: 0.66)
+        // barra de baixo: hora e bateria, abas e atalhos
+        let bar = UIView(frame: CGRect(x: 90, y: 772, width: 1000, height: 108))
         bar.backgroundColor = Style.glass
-        bar.layer.cornerRadius = 50
-        bar.layer.borderWidth = 1.5
-        bar.layer.borderColor = UIColor(white: 1, alpha: 0.25).cgColor
+        bar.layer.cornerRadius = 54
+        bar.layer.borderWidth = 1
+        bar.layer.borderColor = UIColor(white: 1, alpha: 0.12).cgColor
         content.addSubview(bar)
-        for (i, s) in ["square.grid.3x3.fill", "person.2.fill", "mountain.2.fill", "xmark"].enumerated() {
-            let b = VButton(symbol: s, size: 32, base: .clear) { [weak self] in
-                if let t = Tab(rawValue: i) { DispatchQueue.main.async { self?.folder = nil; self?.show(t) } } else { close() }
-            }
-            b.accessibilityLabel = ["Apps", "Pessoas", "Ambientes", "Fechar"][i]
-            b.round = true
-            b.frame = CGRect(x: 10, y: 12 + CGFloat(i) * 95, width: 80, height: 80)
-            bar.addSubview(b)
-            tabs.append(b)
-        }
-        status.frame = CGRect(x: 330, y: 0, width: 640, height: 50)
-        status.backgroundColor = Style.glass
-        status.layer.cornerRadius = 25
-        status.clipsToBounds = true
+        let quick = VButton(base: .clear, action: extras.quick)
+        quick.accessibilityLabel = "Ajustes rápidos"
+        quick.frame = CGRect(x: 14, y: 12, width: 288, height: 84)
+        status.frame = quick.bounds.insetBy(dx: 14, dy: 4)
+        status.numberOfLines = 2
         status.textColor = .white
-        status.textAlignment = .center
-        status.font = Style.font(22, .semibold)
-        content.addSubview(status)
+        status.font = Style.font(21, .semibold)
+        status.adjustsFontSizeToFitWidth = true
+        quick.addSubview(status)
+        bar.addSubview(quick)
+        let line = UIView(frame: CGRect(x: 314, y: 26, width: 2, height: 56)); line.backgroundColor = UIColor(white: 1, alpha: 0.18); bar.addSubview(line)
+        var car: VButton?
+        let items: [(String, String, () -> Void)] = [
+            ("square.grid.3x3.fill", "Apps", { [weak self] in DispatchQueue.main.async { self?.folder = nil; self?.show(.apps) } }),
+            ("person.2.fill", "Pessoas", { [weak self] in DispatchQueue.main.async { self?.show(.people) } }),
+            ("mountain.2.fill", "Ambientes", { [weak self] in DispatchQueue.main.async { self?.show(.places) } }),
+            ("car.fill", "Viagem", { car?.base = extras.car() ? Style.accent : Style.chip }),
+            ("viewfinder", "Centralizar", extras.center), ("xmark", "Fechar", close)]
+        for (i, t) in items.enumerated() {
+            let b = VButton(symbol: t.0, size: 30, base: i == 3 && Settings.shared.car ? Style.accent : (i > 2 ? Style.chip : .clear), action: t.2)
+            b.accessibilityLabel = t.1
+            b.round = true
+            b.frame = CGRect(x: 336 + CGFloat(i) * 108 + (i > 2 ? 14 : 0), y: 10, width: 66, height: 66)
+            bar.addSubview(b)
+            let l = UILabel(frame: CGRect(x: b.frame.midX - 54, y: 78, width: 108, height: 22))
+            l.text = t.1; l.textAlignment = .center; l.textColor = UIColor(white: 1, alpha: 0.8); l.font = Style.font(16, .semibold)
+            bar.addSubview(l)
+            if i < 3 { tabs.append(b) }
+            if i == 3 { car = b }
+        }
         tick()
         timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in self?.tick() }
         show(.apps)
@@ -130,14 +144,14 @@ final class HomePanel: Panel {
 
     private func tick() {
         let c = Clock.now(), e = Energy.shared.text
-        status.text = c.0 + "  ·  " + (e.isEmpty ? c.1 : e)
+        status.text = c.0 + "  ·  " + c.1 + (e.isEmpty ? "" : "\n" + e)
     }
 
     func show(_ t: Tab, page n: Int = 0) {
         tab = t; index = n
         for (i, b) in tabs.enumerated() { b.base = i == t.rawValue ? UIColor(white: 1, alpha: 0.32) : .clear }
         page.removeFromSuperview()
-        page = UIView(frame: CGRect(x: 120, y: 60, width: 1060, height: 730))
+        page = UIView(frame: CGRect(x: 60, y: 20, width: 1060, height: 740))
         content.addSubview(page)
         switch t {
         case .apps: apps()
@@ -161,11 +175,17 @@ final class HomePanel: Panel {
     private func turnPage(_ dx: Int) { if (0..<pages).contains(index + dx) { show(tab, page: index + dx) } }
     override func swipe(_ dx: CGFloat) { turnPage(dx < 0 ? 1 : -1) }
 
-    private func bubble(_ name: String, _ c: CGPoint, _ d: CGFloat, _ b: VButton) {
+    private func bubble(_ name: String, _ c: CGPoint, _ d: CGFloat, _ b: VButton, faces: Bool = false) {
         b.accessibilityLabel = name
         b.frame = CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d)
-        b.round = true
-        b.layer.borderWidth = 1.5
+        if faces { b.round = true } else {
+            b.pop = true
+            // um brilho leve em cima, como um ícone de verdade
+            let g = CAGradientLayer()
+            g.frame = b.bounds; g.cornerRadius = 34; g.cornerCurve = .continuous
+            g.colors = [UIColor(white: 1, alpha: 0.24).cgColor, UIColor(white: 1, alpha: 0.02).cgColor, UIColor(white: 0, alpha: 0.16).cgColor]
+            b.layer.insertSublayer(g, at: 0)
+        }
         page.addSubview(b)
         let l = UILabel(frame: CGRect(x: c.x - 98, y: c.y + d / 2 + 7, width: 196, height: 30))
         l.text = name; l.font = Style.font(22, .semibold); l.textColor = .white; l.textAlignment = .center
@@ -181,29 +201,29 @@ final class HomePanel: Panel {
         pages = 1
         func spots(_ n: Int) -> [CGPoint] {
             // fileiras desencontradas, como colmeia
-            let rows = n > 9 ? [3, 4, n - 7] : (n > 5 ? [n / 2, n - n / 2] : [n]), top = 96 + CGFloat(3 - rows.count) * 107
-            return rows.enumerated().flatMap { r, k in (0..<k).map { CGPoint(x: 530 + (CGFloat($0) - CGFloat(k - 1) / 2) * 224, y: top + CGFloat(r) * 214) } }
+            let rows = n > 9 ? [n / 3, n - n / 3 * 2, n / 3] : (n > 5 ? [n / 2, n - n / 2] : [n]), top = 110 + CGFloat(3 - rows.count) * 107
+            return rows.enumerated().flatMap { r, k in (0..<k).map { CGPoint(x: 530 + (CGFloat($0) - CGFloat(k - 1) / 2) * 206, y: top + CGFloat(r) * 214) } }
         }
         if let f = folder {
             let list = Folder.all[f].apps.map(AppInfo.named), at = spots(list.count)
             let t = UILabel(frame: CGRect(x: 230, y: 4, width: 600, height: 60))
             t.text = Folder.all[f].name; t.font = Style.font(38, .bold); t.textColor = .white; t.textAlignment = .center; t.layer.shadowOpacity = 0.7; t.layer.shadowRadius = 5; t.layer.shadowOffset = .zero
             page.addSubview(t)
-            for (a, p) in zip(list, at) { bubble(a.name, p, 150, VButton(symbol: a.symbol, size: 62, base: a.color) { [weak self] in self?.act(a) }) }
+            for (a, p) in zip(list, at) { bubble(a.name, p, 144, VButton(symbol: a.symbol, size: 62, base: a.color) { [weak self] in self?.act(a) }) }
             let back = VButton(symbol: "chevron.left", text: "Voltar", size: 26, base: Style.glass) { [weak self] in DispatchQueue.main.async { self?.folder = nil; self?.show(.apps) } }
             back.frame = CGRect(x: 420, y: 640, width: 220, height: 72)
             page.addSubview(back)
             return
         }
         for (h, p) in zip(Folder.home, spots(Folder.home.count)) {
-            if let id = h.app { let a = AppInfo.named(id); bubble(a.name, p, 138, VButton(symbol: a.symbol, size: 58, base: a.color) { [weak self] in self?.act(a) }); continue }
+            if let id = h.app { let a = AppInfo.named(id); bubble(a.name, p, 136, VButton(symbol: a.symbol, size: 58, base: a.color) { [weak self] in self?.act(a) }); continue }
             let f = Folder.all[h.folder], b = VButton(base: Style.glass) { [weak self] in DispatchQueue.main.async { self?.openFolder(h.folder) } }
-            bubble(f.name, p, 146, b)
+            bubble(f.name, p, 136, b)
             // miniaturas do que tem dentro
             for (i, a) in f.apps.prefix(4).map(AppInfo.named).enumerated() {
                 let v = UIImageView(image: UIImage(systemName: a.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)))
-                v.tintColor = .white; v.contentMode = .center; v.backgroundColor = a.color; v.layer.cornerRadius = 22; v.clipsToBounds = true
-                v.frame = CGRect(x: 25 + CGFloat(i % 2) * 52, y: 25 + CGFloat(i / 2) * 52, width: 44, height: 44)
+                v.tintColor = .white; v.contentMode = .center; v.backgroundColor = a.color; v.layer.cornerRadius = 13; v.clipsToBounds = true
+                v.frame = CGRect(x: 18 + CGFloat(i % 2) * 52, y: 18 + CGFloat(i / 2) * 52, width: 48, height: 48)
                 b.addSubview(v)
             }
         }
@@ -240,7 +260,7 @@ final class HomePanel: Panel {
             let b = VButton(text: Self.initials(p.name), size: 46, base: UIColor(hue: hue, saturation: 0.45, brightness: 0.62, alpha: 1)) { [weak self] in
                 DispatchQueue.main.async { self?.chosen = p; self?.show(.people, page: self?.index ?? 0) }
             }
-            bubble(p.name, CGPoint(x: 114 + CGFloat(i % 5) * 208, y: 170 + CGFloat(i / 5) * 260), 160, b)
+            bubble(p.name, CGPoint(x: 114 + CGFloat(i % 5) * 208, y: 170 + CGFloat(i / 5) * 260), 160, b, faces: true)
         }
     }
     static func initials(_ n: String) -> String {

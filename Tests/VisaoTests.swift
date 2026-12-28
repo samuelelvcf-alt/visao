@@ -714,4 +714,81 @@ final class VisaoTests: XCTestCase {
         // a mesa fica deitada, virada para cima, e o meio das teclas entre as mãos
         let q = WorldController.tablePose(SIMD3(-0.1, -0.3, -0.5), SIMD3(0.1, -0.3, -0.5), y: -0.3, eye: .zero); XCTAssertEqual(q.normal.y, 1); XCTAssertEqual(q.right.x, 1, accuracy: 0.01)
     }
+
+    // MARK: viagem, raio da mão e cinema
+
+    /// Dirige o carro e a cabeça: devolve quanto a janela saiu do meio do olhar "para a frente" do carro.
+    private func drive(_ secs: Float, car: (Float) -> Float, head: (Float) -> Float, noise: Float = 0.004) -> (worst: Float, end: Float) {
+        var l = CarLock(), worst: Float = 0, end: Float = 0, seed: UInt64 = 7
+        func r() -> Float { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Float(seed >> 40) / Float(1 << 24) * 2 - 1 }
+        for i in 0..<Int(secs * 60) { let t = Float(i) / 60, c = car(t); let a = l.update(head: c + head(t) + r() * noise, dt: 1 / 60); end = abs(CarLock.wrap(c - a)); worst = max(worst, end) }
+        return (worst, end)
+    }
+    func testJanelaAcompanhaACurvaDoCarro() {
+        // curva de 90 graus em 7 segundos, cabeça parada no filme
+        let a = drive(30, car: { max(0, min(1, ($0 - 5) / 7)) * 1.57 }, head: { _ in 0 })
+        // estrada de serra: curvas para um lado e para o outro
+        let b = drive(60, car: { 0.9 * sin($0 * 0.35) }, head: { _ in 0 })
+        // retorno de 180 graus, rápido
+        let c = drive(30, car: { max(0, min(1, ($0 - 5) / 6)) * 3.14 }, head: { _ in 0 })
+        // reta, só olhando depressa para o lado e voltando: a janela não vai atrás
+        let d = drive(20, car: { _ in 0 }, head: { t in t > 5 && t < 6.2 ? 0.9 * sin((t - 5) / 1.2 * .pi) : 0 })
+        print("ERRO? carro: curva \(a), serra \(b), retorno \(c), olhada \(d)")
+        XCTAssertLessThan(a.worst, 0.35); XCTAssertLessThan(a.end, 0.06); XCTAssertLessThan(b.worst, 0.40)
+        XCTAssertLessThan(c.worst, 0.62); XCTAssertLessThan(c.end, 0.12); XCTAssertLessThan(d.worst, 0.5); XCTAssertLessThan(d.end, 0.15)
+        // o carro andando não leva a janela embora
+        var m = matrix_identity_float4x4; m.columns.3 = SIMD4(12, 1, -80, 1)
+        XCTAssertTrue(CarLock.fix(m, turned: 0.3).columns.3 == SIMD4<Float>(0, 0, 0, 1))
+        let f = CarLock.fix(simd_float4x4(simd_quatf(angle: 0.8, axis: SIMD3(0, 1, 0))), turned: 0.8); XCTAssertEqual(CarLock.heading(f), 0, accuracy: 1e-4)
+    }
+    func testRaioDaMaoAcertaDeLonge() {
+        // mão tremendo 2 mm: o raio, numa janela a 86 cm, não pode tremer mais que um botão
+        var r = HandRay(), seed: UInt64 = 3, hits: [SIMD2<Float>] = []
+        func n() -> Float { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return (Float(seed >> 40) / Float(1 << 24) * 2 - 1) * 0.002 }
+        let pose = Pose.facing(.zero, at: SIMD3(0, 0, -0.86))
+        for i in 0..<90 { r.update(knuckle: SIMD3(0.10 + n(), -0.13 + n(), -0.40 + n() * 3), eye: .zero, forward: SIMD3(0, 0, -1), right: true, at: Double(i) / 30); if i > 30, let h = pose.hit(origin: r.origin, direction: r.direction) { hits.append(h) } }
+        XCTAssertEqual(hits.count, 59)
+        let mid = hits.reduce(SIMD2<Float>(0, 0), +) / Float(hits.count), worst = hits.map { simd_length($0 - mid) }.max()!
+        print("ERRO? raio: meio \(mid), tremor \(worst)")
+        XCTAssertLessThan(worst, 0.020); XCTAssertLessThan(simd_length(mid), 0.20, "a mão numa posição confortável aponta para perto do meio")
+        // ao fechar a pinça a mão cai 1 cm: vale onde apontava antes
+        let before = r.direction
+        for i in 0..<3 { r.update(knuckle: SIMD3(0.10, -0.13 - 0.0033 * Float(i + 1), -0.40), eye: .zero, forward: SIMD3(0, 0, -1), right: true, at: 3 + Double(i) / 30) }
+        r.pinched(at: 3.07); XCTAssertGreaterThan(simd_dot(before, r.direction), 0.9998)
+        // mão para a direita leva o raio para a direita
+        r.released(); for i in 0..<40 { r.update(knuckle: SIMD3(0.20, -0.13, -0.40), eye: .zero, forward: SIMD3(0, 0, -1), right: true, at: 3.2 + Double(i) / 30) }; XCTAssertGreaterThan(r.direction.x, before.x + 0.1)
+    }
+    func testPalmaOuCostasDaMao() {
+        let c = matrix_identity_float4x4, k = simd_float3x3(SIMD3(1450, 0, 0), SIMD3(0, 1450, 0), SIMD3(960, 720, 1))
+        // mão direita com os dedos para cima: indicador do lado esquerdo = costas
+        let p: [HandSample.Joint: SIMD2<Float>] = [.wrist: SIMD2(960, 1000), .indexMCP: SIMD2(880, 720), .middleMCP: SIMD2(960, 700), .littleMCP: SIMD2(1080, 760)]
+        var h = HandSample(time: 0, camera: c, intrinsics: k, points: p, right: true); XCTAssertEqual(h.palmFacing, false)
+        h.right = false; XCTAssertEqual(h.palmFacing, true); h.right = nil; XCTAssertNil(h.palmFacing)
+    }
+    func testCinemaPoltronasETela() {
+        var s = CineState()
+        for r in CineState.rows.indices { for c in CineState.seats.indices { s.row = r; s.seat = c
+            XCTAssertLessThan(s.center.z, -5); XCTAssertLessThan(abs(atan2(s.center.y, -s.center.z)), 0.50, "pescoço torto")
+            let d = s.data; XCTAssertEqual(d[0].x, -s.center.z, accuracy: 0.1); XCTAssertEqual(d[1].w, -s.center.x) } }
+        s.lights = false; for _ in 0..<600 { s.update(1 / 60) }; XCTAssertLessThan(s.glow, 0.01)
+        var seat = (-1, -1), left = 0
+        let b = CineBar(row: 2, seat: 2, canFill: true, filled: false, CineBar.Actions(play: {}, back: {}, skip: {}, fill: { true }, lights: { true }, seat: { seat = ($0, $1) }, other: {}, menu: {}, leave: { left += 1 }))
+        func find(_ v: UIView, _ n: String) -> VButton? { for s in v.subviews { if let b = s as? VButton, b.accessibilityLabel == n { return b }; if let b = find(s, n) { return b } }; return nil }
+        XCTAssertNil(b.button(at: CGPoint(x: 550, y: 200))); find(b, "Lugar")?.fire()
+        let q = find(b, "Fila 5, lugar 1")!; XCTAssertTrue(b.button(at: q.convert(CGPoint(x: 50, y: 30), to: b)) === q); q.fire(); XCTAssertEqual(seat.0, 4); XCTAssertEqual(seat.1, 0)
+        find(b, "Sair")?.fire(); XCTAssertEqual(left, 1)
+        var picked: [String] = []; let p = CinemaPanel { picked.append($0.id) }; for a in AppInfo.films { find(p, a.name)?.fire() }; XCTAssertEqual(picked, AppInfo.films.map(\.id))
+        let w = Panel(appID: "x", title: "", size: CGSize(width: 400, height: 400), width: 0.4); w.setBare(true); XCTAssertNil(w.button(at: CGPoint(x: 26, y: 376))); XCTAssertFalse(w.isGrip(CGPoint(x: 200, y: 390))); w.setBare(false); XCTAssertTrue(w.isGrip(CGPoint(x: 200, y: 390)))
+    }
+    func testFilmeOcupaATelaEVolta() {
+        let w = WebPanel(app: AppInfo.films[0], url: URL(string: "about:blank")!, wide: true), win = UIWindow(frame: CGRect(x: 0, y: 0, width: 1400, height: 900)); win.addSubview(w); win.isHidden = false
+        w.web.loadHTMLString("<meta name=viewport content='width=device-width'><body style='margin:0'><h1>site</h1><div style='transform:translate(40px,60px);overflow:hidden;width:300px'><video style='width:300px;height:160px'></video></div>", baseURL: nil)
+        let end = expectation(description: "filme"), size = "(()=>{const r=document.querySelector('video').getBoundingClientRect();return [r.x,r.y,r.width/innerWidth,r.height/innerHeight].map(v=>Math.round(v*100)/100).join()})()"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            w.web.evaluateJavaScript(size) { a, _ in w.cineFill(true)
+                w.web.evaluateJavaScript(size) { r, _ in XCTAssertEqual(r as? String, "0,0,1,1"); w.cineFill(false)
+                    w.web.evaluateJavaScript(size) { r, _ in XCTAssertEqual(r as? String, a as? String); w.protectedOK { ok in print("ERRO? filme protegido no simulador: \(ok)"); end.fulfill() } } } }
+        }
+        wait(for: [end], timeout: 25)
+    }
 }

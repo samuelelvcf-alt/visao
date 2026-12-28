@@ -14,10 +14,11 @@ final class EyeView: UIView {
         backgroundColor = .black
         [bg, windows, hand, marks].forEach(addSubview)
         marks.isUserInteractionEnabled = false
-        bones.strokeColor = UIColor(white: 1, alpha: 0.75).cgColor
+        // o raio da mão até a janela
+        bones.strokeColor = UIColor(white: 1, alpha: 0.55).cgColor
         bones.fillColor = nil
-        bones.lineWidth = 1.5
-        bones.lineJoin = .round
+        bones.lineWidth = 2
+        bones.lineCap = .round
         ring.fillColor = nil
         ring.lineWidth = 4
         ring.lineCap = .round
@@ -66,6 +67,12 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private var handSeen = 0.0
     private var tipFilter = OneEuro(), pinchFilter = OneEuro(minCutoff: 1.8, beta: 4)
     private var push = PushDetector()
+    /// Clique de longe: raio da mão e onde ele bate.
+    private var ray = HandRay(), rayHit: SIMD3<Float>?, raySide: Float = 0, palmSeen = -9.0
+    // trava de viagem
+    private var carLock = CarLock(), carTime = 0.0
+    // cinema
+    private var cine = CineState(), cineBar: CineBar?, cineUsed = 0.0, cineLooked = 0.0, cineByHand = false
     private var steady = SteadyDepth()
     /// Pinça rápida, sem arrastar: clica, como no Vision.
     private var tap: (panel: Panel, at: CGPoint, button: VButton?, start: Double, from: SIMD3<Float>)?
@@ -116,7 +123,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private var marking = 0
     // tela inicial, ambiente, cinema e ligação
     private var immersion: Float = 1, immersionNow: Float = 1
-    private var cinema: (panel: WebPanel, pose: Pose, scale: Float)?
+    private var cinema: (panel: CineSource, pose: Pose, scale: Float)?
     private var dim: Float = 1
     private var pieces: [[(SIMD4<Float>, Float)]] = [[], []]
     private var still = StillWatch()
@@ -216,7 +223,14 @@ final class WorldController: UIViewController, ARSessionDelegate {
         say("Mexa o iPhone devagar para ele conhecer o quarto", 5)
     }
 
-    private func configuration() -> ARWorldTrackingConfiguration {
+    private var car: Bool { Settings.shared.car && AROrientationTrackingConfiguration.isSupported }
+    private func configuration() -> ARConfiguration {
+        if car {
+            // no carro só o giro vale: a paisagem andando confunde o ARKit
+            let o = AROrientationTrackingConfiguration()
+            o.worldAlignment = .gravity
+            return o
+        }
         let c = ARWorldTrackingConfiguration(), eco = Settings.shared.economy
         c.worldAlignment = .gravity
         if wantsPlanes || Settings.shared.saver < 2 || game is LavaRunGame { c.planeDetection = game is LavaRunGame ? [.horizontal, .vertical] : [.horizontal] } // para achar a altura da cama
@@ -264,6 +278,35 @@ final class WorldController: UIViewController, ARSessionDelegate {
         mirrors = [:]
         if vr { panels.forEach(addMirror) }
         view.setNeedsLayout()
+    }
+
+    /// Liga ou desliga a trava de viagem.
+    @discardableResult private func toggleCar() -> Bool {
+        Settings.shared.car.toggle()
+        let on = car
+        if Settings.shared.car && !on { Settings.shared.car = false; hint("Este iPhone não tem o modo viagem", 4); return false }
+        if on {
+            if let a = arenaPanel { close(a) }; if let s = score { close(s) }
+            if let t = table { close(t) }; if let s = setup { close(s) }
+        }
+        carLock.reset()
+        tracker.few = Settings.shared.saver == 2
+        if demo == nil {
+            // o ponto de partida muda: as janelas voltam para a frente no primeiro quadro
+            lastEye = nil; placed = false; asleepByStill = true
+            session.run(configuration(), options: [.resetTracking, .removeExistingAnchors])
+        }
+        hint(on ? "Modo viagem ligado: as janelas acompanham o carro. Só para passageiro, nunca dirigindo" : "Modo viagem desligado", on ? 6 : 3)
+        return on
+    }
+    /// Traz tudo para a frente.
+    private func recenter() {
+        carLock.center()
+        if cinema != nil { world.frame = here; layoutCinema() }
+        if world.env != 0, !world.isSleep { world.frame = here }
+        var n = 0
+        for p in panels where p !== cinema?.panel && p !== keyboard && p !== table && p !== cineBar && p.appID != "recado" { place(p, p.appID == "menu" ? (vr ? 0.62 : 0.86) : 0.92, yaw: p.appID == "menu" ? 0 : [0, 0.9, -0.9, 1.7, -1.7][n % 5], pitch: p.appID == "menu" ? 0 : 0.04); if p.appID != "menu" { n += 1 } }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
     private func say(_ s: String, _ t: Double = 3) {
@@ -315,7 +358,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
             Sound.shared.ambience(world.env)
         }
         if p === keyboard { keyboard = nil }
-        if p === cinema?.panel { cinema = nil }
+        if p === cinema?.panel { cinema = nil; if let b = cineBar { close(b) }; if world.isCinema { world.leave() } }
+        if p === cineBar { cineBar = nil }
         if p.appID == "whatsapp", let a = panels.first(where: { $0.appID == "whatsajuda" }) { close(a) }
         if let k = keyboard, k.target === p { close(k) }
         if p === table { table = nil; wantsPlanes = false }
@@ -350,7 +394,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func makeRoom() {
         let dir = gaze()
         func angle(_ v: SIMD3<Float>) -> Float { acos(max(-1, min(1, simd_dot(simd_normalize(v), dir)))) }
-        for p in panels where p.appID != "menu" && !p.isChromeless && p !== score && angle(p.pose.position - eye) < 0.55 {
+        for p in panels where p.appID != "menu" && !p.isChromeless && p !== score && p !== cinema?.panel && angle(p.pose.position - eye) < 0.55 {
             let slots: [Float] = [0.9, -0.9, 1.7, -1.7, 2.5, -2.5]
             let free = slots.first { s in
                 let v = gaze(yaw: s)
@@ -365,7 +409,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let fake = ["Ana Souza", "Bruno Lima", "Carla Dias", "Diego Alves", "Elisa Rocha", "Fábio Reis", "Gabi Melo", "Hugo Nunes", "Íris Prado", "João Pires", "Lia Costa"].map { Person(name: $0, number: "(00) 90000-0000") }
         let m = HomePanel(open: { [weak self] in self?.open($0) }, go: { [weak self] in self?.travel($0) }, close: { [weak self] in
             if let self, let m = self.panels.first(where: { $0.appID == "menu" }) { self.close(m) }
-        }, people: demo == nil ? nil : fake)
+        }, people: demo == nil ? nil : fake, extras: HomePanel.Extras(quick: { [weak self] in DispatchQueue.main.async { if let self { if let m = self.panels.first(where: { $0.appID == "menu" }) { self.close(m) }; self.showHandMenu(nil) } } },
+                                                                     center: { [weak self] in DispatchQueue.main.async { self?.recenter() } }, car: { [weak self] in self?.toggleCar() ?? false }))
         add(m)
         place(m, vr ? 0.62 : 0.86)
     }
@@ -383,6 +428,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
                 guard let h = HubPanel.make(a.id, go: { [weak self] in self?.startExperience($0) }) else { return }
                 p = h
             case "clima": showOrbs(); return
+            case "cinema": p = CinemaPanel { [weak self] a in DispatchQueue.main.async { self?.startCinema(a) } }
             case "sono": openedSleep(); p = sleepPanel()
             case "respirar": p = BreathPanel()
             case "relogio": p = ClockPanel()
@@ -416,6 +462,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func travel(_ e: Int) {
         for p in panels where ["multiverso", "sono", "menu", "girar"].contains(p.appID) { close(p) }
         marking += 1
+        if cinema != nil { leaveCinema() }
         if e == PlacesPanel.sleep { openSleep(); return }
         if e == 0 { stopNight(); world.leave(); Sound.shared.ambience(0); return }
         if e > 10 { goSleep(e); return }
@@ -511,6 +558,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     // MARK: teclado na mesa
 
     private func startTable(_ w: WebPanel) {
+        if car { hint("O teclado na mesa não funciona no modo viagem", 4); return }
         if let k = keyboard { close(k) }
         if let t = table { t.start(for: w); return }
         if let s = setup { close(s) }
@@ -607,18 +655,116 @@ final class WorldController: UIViewController, ARSessionDelegate {
         place(d, vr ? 0.6 : 0.75, pitch: vr ? -0.3 : -0.19)
     }
 
-    /// Tela de cinema: a janela fica gigante e longe, e o quarto escurece.
-    private func toggleCinema(_ w: WebPanel) {
-        if let c = cinema {
-            cinema = nil
-            c.panel.pose = c.pose
-            c.panel.metersPerPoint = c.scale
-            if c.panel === w { return }
+    // MARK: cinema
+
+    private func startCinema(_ a: AppInfo) {
+        for p in panels where p.appID == "cinema" { close(p) }
+        let p: CineSource
+        if a.id == "f-meus" { p = PhotosPanel(films: true) } else {
+            guard let s = a.url, let u = URL(string: s) else { return }
+            let w = WebPanel(app: a, url: u, wide: true)
+            w.onNeedsKeyboard = { [weak self] in self?.showKeyboard($0) }
+            w.onExtra = { [weak self] in self?.toggleCinema($0) }
+            p = w
+            // avisa cedo se o iPhone não liberar filme protegido aqui
+            if a.id != "f-youtube" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self, weak w] in
+                    w?.protectedOK { ok in if !ok, self?.cinema?.panel === w { self?.hint("Este iPhone não libera filme protegido dentro do Visão. Se não tocar, use o YouTube ou Meus vídeos", 8) } }
+                }
+            }
         }
-        cinema = (w, w.pose, w.metersPerPoint)
-        w.metersPerPoint = 2.7 / Float(w.bounds.width)
-        place(w, 2.3, pitch: 0.05)
-        front(w)
+        add(p)
+        place(p, 0.86)
+        enterCinema(p)
+    }
+    /// Leva uma janela para a tela do cinema, ou traz de volta.
+    private func toggleCinema(_ w: CineSource) { if cinema?.panel === w { leaveCinema() } else { enterCinema(w) } }
+
+    private func enterCinema(_ p: CineSource) {
+        if cinema != nil { leaveCinema() }
+        // na sala escura fica só o filme
+        for q in panels where q !== p && q.appID != "recado" { close(q) }
+        stopNight()
+        cinema = (p, p.pose, p.metersPerPoint)
+        cineByHand = false
+        cine.lights = true
+        p.setBare(true)
+        immersion = 1
+        world.go(to: CineState.env, frame: here)
+        Sound.shared.ambience(0)
+        layoutCinema()
+        showCineBar()
+        hint("Escolha o filme com o raio da mão. Abra a palma para chamar os controles", 7)
+    }
+    private func leaveCinema() {
+        guard let c = cinema else { return }
+        cinema = nil
+        if let b = cineBar { close(b) }
+        c.panel.cineFill(false)
+        c.panel.setBare(false)
+        c.panel.metersPerPoint = c.scale
+        place(c.panel, 0.86)
+        world.leave()
+    }
+    /// A janela no lugar exato da tela, vista da poltrona escolhida.
+    private func layoutCinema() {
+        guard let p = cinema?.panel else { return }
+        let f = world.frame, k = min(CineState.screen.x / Float(p.content.bounds.width), CineState.screen.y / Float(p.content.bounds.height))
+        p.metersPerPoint = k
+        let o = f.world(.zero), r = f.world(SIMD3(1, 0, 0)) - o, n = f.world(SIMD3(0, 0, 1)) - o, u = SIMD3<Float>(0, 1, 0)
+        // o miolo da janela, e não a moldura, fica centrado na tela
+        let dx = Float(p.content.frame.midX - p.bounds.midX) * k, dy = Float(p.content.frame.midY - p.bounds.midY) * k
+        p.pose = Pose(position: f.world(cine.center) - r * dx + u * dy, right: r, up: u, normal: n)
+    }
+    private func showCineBar() {
+        guard let p = cinema?.panel else { return }
+        cineUsed = lastTime
+        if let b = cineBar { place(b, 0.85, pitch: -0.24); front(b); return }
+        let b = CineBar(row: cine.row, seat: cine.seat, canFill: p.canFill, filled: (p as? WebPanel)?.filled ?? false, CineBar.Actions(
+            play: { [weak p] in p?.cinePlay() }, back: { [weak p] in p?.cineSeek(-10) }, skip: { [weak p] in p?.cineSeek(10) },
+            fill: { [weak self, weak p] in
+                guard let w = p as? WebPanel else { return false }
+                self?.cineByHand = true
+                w.cineFill(!w.filled)
+                return w.filled
+            },
+            lights: { [weak self] in self?.cine.lights.toggle(); return self?.cine.lights ?? false },
+            seat: { [weak self] r, c in self?.cine.row = r; self?.cine.seat = c; self?.layoutCinema() },
+            other: { [weak self] in DispatchQueue.main.async { if let self, let p = self.cinema?.panel { self.leaveCinema(); self.close(p); self.open(AppInfo.named("cinema")) } } },
+            menu: { [weak self] in DispatchQueue.main.async { self?.showMenu() } },
+            leave: { [weak self] in DispatchQueue.main.async { self?.leaveCinema() } }))
+        cineBar = b
+        add(b)
+        place(b, 0.85, pitch: -0.24)
+    }
+    private func cinemaStep(_ dt: Float) {
+        guard let p = cinema?.panel else { return }
+        cine.update(dt)
+        // parado, o controle some para não tampar o filme
+        if let b = cineBar, demo == nil, !b.picking, lastTime - cineUsed > 9 { DispatchQueue.main.async { [weak self, weak b] in if let b, self?.cineBar === b { self?.close(b) } } }
+        guard let w = p as? WebPanel, !cineByHand, lastTime - cineLooked > 2 else { return }
+        cineLooked = lastTime
+        if !w.filled { w.cineWatch { [weak self, weak w] on in
+            guard let self, let w, on, self.cinema?.panel === w, !w.filled, !self.cineByHand else { return }
+            w.cineFill(true)
+            self.cine.lights = false
+        } }
+    }
+
+    /// Mão de mentira para as fotos de teste: apontando de longe.
+    private func fakeHand() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self else { return }
+            let c = SIMD2<Float>(1330, 1010), up: [(HandSample.Joint, Float, Float)] = [
+                (.wrist, 40, 330), (.thumbCMC, -70, 250), (.thumbMP, -130, 170), (.thumbIP, -150, 90), (.thumbTip, -140, 20),
+                (.indexMCP, -70, 30), (.indexPIP, -90, -80), (.indexDIP, -100, -140), (.indexTip, -105, -190),
+                (.middleMCP, 0, 15), (.middlePIP, -10, -100), (.middleDIP, -14, -165), (.middleTip, -16, -215),
+                (.ringMCP, 65, 35), (.ringPIP, 72, -70), (.ringDIP, 74, -130), (.ringTip, 76, -175),
+                (.littleMCP, 122, 75), (.littlePIP, 146, -5), (.littleDIP, 156, -50), (.littleTip, 162, -90)]
+            var pts: [HandSample.Joint: SIMD2<Float>] = [:]
+            for (j, x, y) in up { pts[j] = c + SIMD2(x, y) }
+            self.fake = HandSample(time: 0, camera: self.camera, intrinsics: self.intrinsics, points: pts, right: true)
+        }
     }
 
     private func linkHelp(_ w: WebPanel) {
@@ -809,6 +955,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
 
     private func startExperience(_ id: Int, restart: Bool = false) {
         guard let e = Experience.all.first(where: { $0.id == id }) else { return }
+        if car, id >= 30, id != 37 { hint("Este precisa da sala parada. Desligue o modo viagem na barra de baixo", 5); return }
         if world.isSleep || (id >= 30 && world.env != 0) { stopNight(); world.arrive(0, frame: here); Sound.shared.ambience(0) }
         if let s = score { close(s) }
         if let a = arenaPanel { close(a) }
@@ -1056,8 +1203,9 @@ final class WorldController: UIViewController, ARSessionDelegate {
         immersionNow += (immersion - immersionNow) * min(1, dt * 8)
         if abs(immersion - immersionNow) < 0.002 { immersionNow = immersion }
         // luz da sala: cinema, barra do menu e a mão dentro de uma bola
-        let lamp: Float = 0.06 + 0.94 * brightness, orb: Float = 1 - 0.75 * (orbs.map(\.fill).max() ?? 0)
-        dim += ((cinema == nil ? 1 : 0.10) * lamp * orb - dim) * min(1, dt * 5)
+        let lamp: Float = 0.06 + 0.94 * (cinema == nil ? brightness : 1), orb: Float = 1 - 0.75 * (orbs.map(\.fill).max() ?? 0)
+        dim += (lamp * orb - dim) * min(1, dt * 5)
+        cinemaStep(dt)
         climateStep(dt)
         world.update(dt: dt, palm: openPalm)
         if was != .cracking && world.phase == .cracking {
@@ -1121,6 +1269,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             for (n, d) in a.data.enumerated() where n < 39 { u[25 + n] = d }
         } else { for (n, d) in (game?.data ?? []).enumerated() where n < 8 { u[11 + n] = d } }
         if world.env == 9 || world.env == 10 { let d = weather.data(floor: houseFloor); u[19] = d[0]; u[20] = d[1] }
+        if world.isCinema { let d = cine.data; u[19] = d[0]; u[20] = d[1] }
         if world.isSleep { for (n, d) in night.data(bed, env: world.env, mix: world.mix).enumerated() { u[19 + n] = d } }
         return u
     }
@@ -1155,13 +1304,18 @@ final class WorldController: UIViewController, ARSessionDelegate {
         imageSize = frame.camera.imageResolution
         light = frame.lightEstimate.map { Float($0.ambientIntensity) }
         steadyInTheDark(frame.camera.trackingState)
+        if car {
+            let dt = Float(min(0.4, max(0, frame.timestamp - carTime)))
+            carTime = frame.timestamp
+            camera = CarLock.fix(camera, turned: carLock.update(head: CarLock.heading(camera), dt: dt))
+        }
         Pose.headUp = camera.columns.1.xyz
         if !placed, case .normal = frame.camera.trackingState {
             placed = true
             if asleepByStill, !panels.isEmpty { gather() } else { showMenu() }
             asleepByStill = false
         }
-        if world.isSleep || callPanel != nil { still.reset() } else if placed, still.update(eye, -camera.columns.2.xyz, time: frame.timestamp) { rest(keep: true); return }
+        if world.isSleep || callPanel != nil || cinema != nil || car { still.reset() } else if placed, still.update(eye, -camera.columns.2.xyz, time: frame.timestamp) { rest(keep: true); return }
         tracker.process(frame.capturedImage, time: frame.timestamp, camera: camera, intrinsics: intrinsics)
         if frame.timestamp - handSeen > 0.25 { lostHand() }
         scanRoom(frame)
@@ -1179,7 +1333,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     }
 
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
-        if world.isSleep { return }
+        if world.isSleep || car || world.isCinema { return }
         switch camera.trackingState {
         case .limited(.insufficientFeatures): say("Pouca luz ou parede lisa: aponte para um lugar com mais detalhes")
         case .limited(.excessiveMotion): say("Mais devagar")
@@ -1202,13 +1356,17 @@ final class WorldController: UIViewController, ARSessionDelegate {
     /// Depois de acordar o iPhone está em outro lugar: traz as janelas para a frente de novo.
     private func gather() {
         world.frame = here
-        for (i, p) in panels.enumerated() { place(p, 0.86, yaw: [0, 0.9, -0.9, 1.7, -1.7][i % 5]) }
+        if cinema != nil { layoutCinema(); if let b = cineBar { place(b, 0.85, pitch: -0.24) } }
+        for (i, p) in panels.filter({ $0 !== cinema?.panel && $0 !== cineBar }).enumerated() { place(p, 0.86, yaw: [0, 0.9, -0.9, 1.7, -1.7][i % 5]) }
     }
 
     /// Os pedaços das mãos, do jeito que a placa de vídeo lê.
     private func pieceData() -> [SIMD4<Float>] {
-        guard Settings.shared.saver == 2, cutouts[1].y > 0.01 || cutouts[3].y > 0.01 else { return [] }
-        var out = [SIMD4<Float>(0, 0, Float(imageSize.width / imageSize.height), 0)]
+        let line = Settings.shared.skeleton
+        guard line || car || Settings.shared.saver == 2, cutouts[1].y > 0.01 || cutouts[3].y > 0.01 else { return [] }
+        // dentro de um ambiente, a mão fica escura e transparente; no quarto é a sua de verdade
+        let ghost = line && (world.isImmersed || (game as? SceneArena)?.look.kind ?? 0 > 1.5)
+        var out = [SIMD4<Float>(ghost ? 1 : 0, line ? 1 : 0, Float(imageSize.width / imageSize.height), 0)]
         for i in 0..<2 {
             let q = pieces[i]
             var box = SIMD4<Float>(9, 9, -9, -9)
@@ -1216,7 +1374,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
                 box = SIMD4(min(box.x, min(s.x, s.z) - r * 1.2), min(box.y, min(s.y, s.w) - r * 1.2), max(box.z, max(s.x, s.z) + r * 1.2), max(box.w, max(s.y, s.w) + r * 1.2))
             }
             out += [box, SIMD4(Float(q.count), cutouts[i * 2 + 1].y, 0, 0)]
-            for (s, r) in q { out += [s, SIMD4(r, 0, 0, 0)] }
+            for (n, (s, r)) in q.enumerated() { out += [s, SIMD4(r, n == q.count - 1 && r > 0.001 ? 1 : 0, 0, 0)] }
         }
         return out
     }
@@ -1303,25 +1461,26 @@ final class WorldController: UIViewController, ARSessionDelegate {
                     v.alpha = k
                 } else { v.alpha = 0 }
             }
-            drawMarks(e, handRect(e, i))
+            drawMarks(e, handRect(e, i), i)
         }
     }
 
-    private func drawMarks(_ e: EyeView, _ r: CGRect) {
+    private func drawMarks(_ e: EyeView, _ r: CGRect, _ i: Int) {
         let k = r.width / imageSize.width
         func pt(_ p: SIMD2<Float>) -> CGPoint { CGPoint(x: r.minX + CGFloat(p.x) * k, y: r.minY + CGFloat(p.y) * k) }
         let path = CGMutablePath()
-        if let h = hand, Settings.shared.skeleton {
-            for f in HandSample.fingers {
-                let q = f.compactMap { h.points[$0] }.map(pt)
-                if q.count > 1 { path.addLines(between: q) }
-                for c in q { path.addEllipse(in: CGRect(x: c.x - 2, y: c.y - 2, width: 4, height: 4)) }
-            }
-        }
-        e.bones.path = path
         var ring: CGPath?, dot: CGPath?
         e.ring.strokeColor = UIColor.white.cgColor
-        if let w = cursor, let c = project(w, r) {
+        e.dot.fillColor = Style.accent.cgColor
+        if let w = rayHit, let h = hand, let from = h.pinchPoint ?? h.points[.indexMCP], let c = projectLens(w, e, i) {
+            // some perto da bolinha, para não tampar o que está escrito
+            let a = pt(from), d = CGPoint(x: c.x - a.x, y: c.y - a.y), l = max(1, hypot(d.x, d.y))
+            if l > 40 { path.move(to: CGPoint(x: a.x + d.x * 10 / l, y: a.y + d.y * 10 / l)); path.addLine(to: CGPoint(x: a.x + d.x * 0.62, y: a.y + d.y * 0.62)) }
+            let down = grab != nil, rad: CGFloat = down ? 7 : 11
+            ring = CGPath(ellipseIn: CGRect(x: c.x - rad, y: c.y - rad, width: 2 * rad, height: 2 * rad), transform: nil)
+            dot = CGPath(ellipseIn: CGRect(x: c.x - (down ? 6 : 3), y: c.y - (down ? 6 : 3), width: down ? 12 : 6, height: down ? 12 : 6), transform: nil)
+            e.dot.fillColor = UIColor.white.cgColor
+        } else if let w = cursor, let c = project(w, r) {
             let rad: CGFloat = 20 - 13 * CGFloat(progress)
             ring = CGPath(ellipseIn: CGRect(x: c.x - rad, y: c.y - rad, width: 2 * rad, height: 2 * rad), transform: nil)
             dot = CGPath(ellipseIn: CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8), transform: nil)
@@ -1331,10 +1490,18 @@ final class WorldController: UIViewController, ARSessionDelegate {
             a.addArc(center: pt(p), radius: 34, startAngle: -.pi / 2, endAngle: -.pi / 2 + 2 * .pi * CGFloat(openProgress), clockwise: false)
             ring = a
         }
+        e.bones.path = path
         e.ring.path = ring
         e.dot.path = dot
     }
 
+    /// Ponto do quarto → ponto na tela deste olho, na distância certa.
+    private func projectLens(_ w: SIMD3<Float>, _ e: EyeView, _ i: Int) -> CGPoint? {
+        let (l, off) = lens(e, i), v = w - eye - camera.columns.0.xyz * off
+        let x = simd_dot(v, camera.columns.0.xyz), y = simd_dot(v, camera.columns.1.xyz), z = -simd_dot(v, camera.columns.2.xyz)
+        guard z > 0.03 else { return nil }
+        return CGPoint(x: CGFloat(l.f * x / z + l.cx), y: CGFloat(l.cy - l.f * y / z))
+    }
     /// Ponto do quarto → ponto na imagem da câmera.
     private func project(_ w: SIMD3<Float>, _ r: CGRect) -> CGPoint? {
         let v = w - eye
@@ -1352,6 +1519,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         push.reset(); tipFilter.reset(); pinchFilter.reset(); steady.reset(); tap = nil
         openSince = nil; openProgress = 0
         gameHands = []; openPalm = nil; pinchOn = [false, false]
+        rayHit = nil; ray.reset(); raySide = 0
     }
 
     private func pick(_ o: SIMD3<Float>, _ d: SIMD3<Float>) -> (Panel, SIMD2<Float>, CGPoint)? {
@@ -1413,6 +1581,22 @@ final class WorldController: UIViewController, ARSessionDelegate {
         handSeen = s.time
         let o = s.camera.columns.3.xyz
         let gap = s.pinchGap ?? 1
+        // raio da mão: só fora dos jogos (neles a mão mexe nas coisas de perto)
+        let far = game == nil, facing = s.palmFacing
+        rayHit = nil
+        if far, let k = s.points[.indexMCP], let m = s.points[.middleMCP] {
+            // a câmera às vezes troca direita com esquerda: vale a maioria
+            raySide = max(-12, min(12, raySide + (s.right.map { $0 ? 1 : -1 } ?? 0)))
+            let kn = s.world((k + m) / 2, depth: z), side = raySide == 0 ? simd_dot(kn - o, s.camera.columns.0.xyz) > 0 : raySide > 0
+            ray.update(knuckle: kn, eye: o, forward: -s.camera.columns.2.xyz, right: side, at: s.time)
+        }
+        // palma virada para o rosto e pinça: menu, como no botão dos óculos
+        if s.isOpen, facing == true { palmSeen = s.time }
+        if far, grab == nil, facing != false, gap < 0.022, s.time - palmSeen < 0.45, orbs.isEmpty, setup == nil, !world.wantsHand {
+            palmSeen = -9; grab = .nothing; tap = nil; hot = nil; cursor = nil; openSince = nil; openProgress = 0
+            summon()
+            return
+        }
         let pinching = grab != nil ? gap < 0.045 : (gap < 0.022 && !s.isPointing && !push.isPressed)
 
         // pinça: só arrasta
@@ -1420,15 +1604,19 @@ final class WorldController: UIViewController, ARSessionDelegate {
             openSince = nil; openProgress = 0; progress = 0
             push.reset(); locked = nil
             let w = pinchFilter.filter(s.world(px, depth: z), at: s.time)
+            if far, grab == nil { ray.pinched(at: s.time) }
+            let from = far ? ray.origin : o, dir = far ? ray.direction : simd_normalize(w - o)
             if grab == nil {
                 tap = nil
-                if let (p, _, q) = pick(o, simd_normalize(w - o)) {
+                if let (p, _, q) = pick(from, dir) {
                     let b = p.aimedButton(at: q, holding: hot)
                     if b != nil || !p.isGrip(q) { tap = (p, q, b, s.time, w) }
                     hot = b
                 }
             } else if let t = tap, simd_length(w - t.from) > 0.035 || s.time - t.start > 0.6 { tap = nil; hot = nil }
-            drag(w, from: o)
+            drag(from, dir, reach: simd_length(w - o))
+            cursor = far ? nil : w
+            if far { rayHit = rayEnd(from, dir) }
             return
         }
         if grab != nil {
@@ -1443,7 +1631,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             }
             tap = nil
         }
-        pinchFilter.reset()
+        pinchFilter.reset(); ray.released()
 
         // indicador apontado: afundar clica. Ao afundar, o dedo encurta para a câmera e o formato
         // some por um instante; por isso continua valendo por um quarto de segundo
@@ -1475,24 +1663,41 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         progress = 0; locked = nil
         push.reset(); tipFilter.reset()
-        // dedos quase juntos: já mostra o que a pinça vai clicar
-        if gap < 0.055, !s.isOpen, let px = s.pinchPoint, let (p, _, q) = pick(o, simd_normalize(s.world(px, depth: z) - o)) {
+        // de longe: o raio acende o que a pinça vai clicar
+        if far, orbs.isEmpty, !(s.isOpen && facing == true), let (p, _, q) = pick(ray.origin, ray.direction) {
+            cursor = nil
+            rayHit = rayEnd(ray.origin, ray.direction)
+            hot = p.aimedButton(at: q, holding: hot)
+            if p === cineBar { cineUsed = lastTime }
+        } else if gap < 0.055, !s.isOpen, let px = s.pinchPoint, let (p, _, q) = pick(o, simd_normalize(s.world(px, depth: z) - o)) {
             cursor = s.world(px, depth: z)
             hot = p.aimedButton(at: q, holding: hot)
         } else { cursor = nil; hot = nil }
 
         // mão aberta e parada: menu
         if s.isOpen, !(game is Arena), orbs.isEmpty, setup == nil, let c = s.palm {
+            // costas da mão apontando para uma janela não é pedido de menu
+            if facing == false, rayHit != nil { openSince = nil; openProgress = 0; return }
             if openSince == nil || simd_length(c - openAt) > 0.035 * (s.pixelsPerMeter ?? 1000) { openSince = s.time; openAt = c }
             let t = Float(s.time - (openSince ?? s.time))
-            openProgress = openDone ? 0 : min(1, max(0, (t - 0.2) / (game == nil ? 0.6 : 2)))
-            if openProgress >= 1 { openDone = true; openProgress = 0; if let s = score { close(s); showMenu() } else if game != nil { showMenu() } else { showHandMenu(openPalm) }; UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
+            openProgress = openDone ? 0 : min(1, max(0, (t - 0.2) / (game == nil ? (facing == false ? 1.6 : 0.6) : 2)))
+            if openProgress >= 1 { openDone = true; openProgress = 0; if let s = score { close(s); showMenu() } else { summon() }; UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
         } else { openSince = nil; openProgress = 0; openDone = false }
     }
 
-    private func drag(_ w: SIMD3<Float>, from o: SIMD3<Float>) {
-        cursor = w
-        let dir = simd_normalize(w - o), hd = simd_length(w - o)
+    /// Onde a reta encontra a janela mais próxima da pessoa.
+    private func rayEnd(_ o: SIMD3<Float>, _ d: SIMD3<Float>) -> SIMD3<Float>? {
+        if case .move(let p, _, _, _) = grab { return p.pose.position - p.pose.up * (Float(p.bounds.height) / 2 - 26) * p.metersPerPoint }
+        guard let (p, m, _) = pick(o, d) else { return nil }
+        return p.pose.position + p.pose.right * m.x + p.pose.up * m.y
+    }
+    /// Palma e pinça: no cinema chama os controles; fora dele, a tela inicial.
+    private func summon() {
+        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        if cinema != nil { showCineBar() } else { showMenu() }
+    }
+
+    private func drag(_ o: SIMD3<Float>, _ dir: SIMD3<Float>, reach hd: Float) {
         switch grab {
         case nil:
             guard let (p, _, q) = pick(o, dir), !p.isChromeless || p.takesDrag else { grab = .nothing; sleepTouch(); return }
@@ -1504,7 +1709,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         case .move(let p, let off, let dist, let h0):
             // esticar o braço afasta, puxar aproxima
             let k = max(0.3, min(4, dist * powf(hd / max(h0, 0.1), 2)))
-            p.pose = .facing(o, at: o + simd_normalize(dir + off) * k)
+            p.pose = .facing(eye, at: o + simd_normalize(dir + off) * k)
         case .scroll(let p, let at, let last, let start):
             guard let m = p.pose.hit(origin: o, direction: dir) else { return }
             let q = p.point(at: m)
@@ -1578,7 +1783,11 @@ final class WorldController: UIViewController, ARSessionDelegate {
             startExperience(k)
             if let t = n.dropFirst().first { demoArena(Float(t)) }
         case "girar": world.go(to: 2, frame: here); world.jump(crack: nil); immersion = 0.14; immersionNow = 0.14; showDial()
-        case "cinema": open(AppInfo.named("youtube")); if let w = panels.last as? WebPanel { toggleCinema(w) }
+        case "filme": startCinema(AppInfo.films[0]); world.jump(crack: nil); cine.lights = false
+        case "lugar": startCinema(AppInfo.films[0]); world.jump(crack: nil); cineBar?.toggleMap()
+        case "raio", "maoescura":
+            if demo == "maoescura" { travel(2); world.jump(crack: nil) }
+            showMenu(); fakeHand()
         case "whats": open(AppInfo.named("whatsapp")); if let w = panels.last as? WebPanel { linkHelp(w) }
         case "ligando": showMenu(); call(.talking)
         case "rachando": world.go(to: 1, frame: here); world.jump(crack: 0.36, hole: SIMD4(0.10, -0.05, -0.75, 0.042))
@@ -1642,11 +1851,14 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         game = g
     }
+    private var fake: HandSample?
     @objc private func demoTick() {
+        if var h = fake { h.time = CACurrentMediaTime(); h.camera = camera; hands([h]) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         step(CACurrentMediaTime())
         layoutWorld()
+        fadeCutouts()
         drawEyes(nil)
         CATransaction.commit()
     }

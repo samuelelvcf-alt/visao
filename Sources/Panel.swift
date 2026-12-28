@@ -1,10 +1,10 @@
 import UIKit
 
 enum Style {
-    static let glass = UIColor(red: 0.20, green: 0.21, blue: 0.24, alpha: 0.74)
-    static let chip = UIColor(white: 1, alpha: 0.13)
-    static let chipHot = UIColor(white: 1, alpha: 0.30)
-    static let accent = UIColor(red: 0.27, green: 0.78, blue: 0.95, alpha: 1)
+    static let glass = UIColor(red: 0.105, green: 0.115, blue: 0.13, alpha: 0.94)
+    static let chip = UIColor(white: 1, alpha: 0.11)
+    static let chipHot = UIColor(white: 1, alpha: 0.26)
+    static let accent = UIColor(red: 0.10, green: 0.47, blue: 0.95, alpha: 1)
     static func font(_ s: CGFloat, _ w: UIFont.Weight = .medium) -> UIFont { .systemFont(ofSize: s, weight: w) }
 }
 
@@ -15,6 +15,8 @@ final class VButton: UIControl {
     let label = UILabel()
     var base: UIColor { didSet { refresh() } }
     var round = false { didSet { setNeedsLayout() } }
+    /// Quadradinho que salta um pouco quando o raio passa.
+    var pop = false
     var hot: Bool = false { didSet { if hot != oldValue { refresh() } } }
 
     init(symbol: String? = nil, text: String? = nil, size: CGFloat = 24, base: UIColor = Style.chip, action: @escaping () -> Void) {
@@ -51,7 +53,7 @@ final class VButton: UIControl {
         layer.borderWidth = hot ? 3 : 0
         layer.borderColor = UIColor.white.cgColor
         // os redondos crescem um pouquinho quando você aponta
-        if round { transform = hot ? CGAffineTransform(scaleX: 1.1, y: 1.1) : .identity }
+        if round || pop { transform = hot ? CGAffineTransform(scaleX: 1.09, y: 1.09) : .identity }
     }
 
     override func layoutSubviews() {
@@ -105,15 +107,20 @@ class Panel: UIView {
         }
         glass.frame = CGRect(x: 0, y: 0, width: size.width, height: size.height - Self.grip)
         glass.backgroundColor = Style.glass
-        glass.layer.cornerRadius = 46
+        glass.layer.cornerRadius = 30
         glass.layer.cornerCurve = .continuous
-        glass.layer.borderWidth = 1.5
-        glass.layer.borderColor = UIColor(white: 1, alpha: 0.34).cgColor
+        glass.layer.borderWidth = 1
+        glass.layer.borderColor = UIColor(white: 1, alpha: 0.10).cgColor
         glass.layer.allowsEdgeAntialiasing = true
         content.frame = CGRect(x: 14, y: Self.top, width: size.width - 28, height: glass.bounds.height - Self.top - 14)
 
-        gripBar.frame = CGRect(x: size.width / 2 - 130, y: size.height - 34, width: 260, height: 16)
-        gripBar.layer.cornerRadius = 8
+        // barrinha escura embaixo, com o X e a alça de puxar
+        let dock = UIView(frame: CGRect(x: size.width / 2 - 200, y: size.height - 52, width: 400, height: 52))
+        dock.backgroundColor = Style.glass
+        dock.layer.cornerRadius = 26
+        addSubview(dock)
+        gripBar.frame = CGRect(x: size.width / 2 - 120, y: size.height - 31, width: 290, height: 10)
+        gripBar.layer.cornerRadius = 5
         gripBar.backgroundColor = UIColor(white: 1, alpha: 0.55)
         addSubview(gripBar)
 
@@ -123,8 +130,7 @@ class Panel: UIView {
         let smaller = VButton(symbol: "minus", size: 20) { [weak self] in self?.resize(1 / 1.2) }
         // fechar fica embaixo, do lado da barra
         close.round = true
-        close.base = Style.glass
-        close.frame = CGRect(x: size.width / 2 - 196, y: size.height - 50, width: 48, height: 48)
+        close.frame = CGRect(x: size.width / 2 - 196, y: size.height - 48, width: 44, height: 44)
         addSubview(close)
         for b in [bigger, smaller] {
             x -= 60
@@ -174,8 +180,20 @@ class Panel: UIView {
         return nil
     }
 
+    /// Só o conteúdo, sem moldura nem botões (tela do cinema).
+    private(set) var bare = false
+    private var wasHidden: [ObjectIdentifier: Bool] = [:]
+    func setBare(_ on: Bool) {
+        guard on != bare else { return }
+        bare = on
+        for v in subviews where v !== content {
+            if on { wasHidden[ObjectIdentifier(v)] = v.isHidden; v.isHidden = true } else { v.isHidden = wasHidden[ObjectIdentifier(v)] ?? false }
+        }
+        content.layer.cornerRadius = on ? 0 : 22
+    }
+
     func isGrip(_ p: CGPoint) -> Bool {
-        !isChromeless && (p.y > bounds.height - Self.grip - 6 || p.y < Self.top)
+        !bare && !isChromeless && (p.y > bounds.height - Self.grip - 6 || p.y < Self.top)
     }
 
     /// Clique num lugar que não é botão.

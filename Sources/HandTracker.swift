@@ -10,6 +10,8 @@ struct HandSample {
     var camera: simd_float4x4
     var intrinsics: simd_float3x3
     var points: [Joint: SIMD2<Float>]
+    /// Mão direita? nil = não deu para saber.
+    var right: Bool?
 
     static let palmBones: [(Joint, Joint, Float)] = [
         (.wrist, .indexMCP, 0.092), (.wrist, .middleMCP, 0.090),
@@ -25,6 +27,7 @@ struct HandSample {
     ]
 
     /// Pedaços da mão para recortar da câmera: (ponta, ponta) e raio, em partes da imagem.
+    /// O último pedaço é o antebraço.
     func pieces(width w: Float, height h: Float) -> [(SIMD4<Float>, Float)] {
         guard let ppm = pixelsPerMeter else { return [] }
         var out: [(SIMD4<Float>, Float)] = []
@@ -100,6 +103,15 @@ struct HandSample {
     var up: Float {
         guard let a = points[.wrist], let b = points[.middleMCP] ?? points[.indexMCP], simd_length(a - b) > 1 else { return 0 }
         return (a.y - b.y) / simd_length(a - b)
+    }
+
+    /// true = palma virada para o rosto; false = costas da mão.
+    var palmFacing: Bool? {
+        guard let r = right, let w = points[.wrist], let i = points[.indexMCP], let l = points[.littleMCP], let ppm = pixelsPerMeter else { return nil }
+        let a = i - w, b = l - w, area = (a.x * b.y - a.y * b.x) / (ppm * ppm)
+        // de lado não dá para saber
+        guard abs(area) > 0.0012 else { return nil }
+        return (area < 0) == r
     }
 
     var palm: SIMD2<Float>? {
@@ -229,7 +241,7 @@ final class HandTracker {
                 for (name, p) in all where p.confidence > 0.3 {
                     pts[name] = SIMD2(Float(p.location.x) * w, (1 - Float(p.location.y)) * h)
                 }
-                if pts.count >= 12 { samples.append(HandSample(time: time, camera: camera, intrinsics: intrinsics, points: pts)) }
+                if pts.count >= 12 { samples.append(HandSample(time: time, camera: camera, intrinsics: intrinsics, points: pts, right: hand.chirality == .unknown ? nil : hand.chirality == .right)) }
             }
             DispatchQueue.main.async {
                 self.busy = false

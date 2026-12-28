@@ -19,6 +19,7 @@ struct AppInfo {
     static func named(_ id: String) -> AppInfo { all.first { $0.id == id } ?? all[0] }
     static let all: [AppInfo] = [
         AppInfo(id: "youtube", name: "YouTube", symbol: "play.rectangle.fill", color: c(0xE62117), url: "https://m.youtube.com"),
+        AppInfo(id: "cinema", name: "Cinema", symbol: "popcorn.fill", color: c(0x8E1B2E)),
         AppInfo(id: "multiverso", name: "Multiverso", symbol: "globe.americas.fill", color: c(0x5B2C9D)),
         AppInfo(id: "clima", name: "Clima da casa", symbol: "cloud.sun.rain.fill", color: c(0x2B6CB0)),
         AppInfo(id: "cidade", name: "Cidade na mesa", symbol: "building.2.fill", color: c(0x1F7FB8)),
@@ -66,7 +67,7 @@ struct Folder {
         Folder(name: "Ferramentas", apps: ["web", "notas", "mapa", "agenda", "bolsa", "relogio", "respirar"])
     ]
     /// Tela inicial: aplicativo solto ou pasta (número).
-    static let home: [(app: String?, folder: Int)] = [("youtube", 0), ("multiverso", 0), ("pordentro", 0), (nil, 0), (nil, 1), (nil, 2), (nil, 3), ("fotos", 0), ("sono", 0), ("clima", 0), (nil, 4), ("ajustes", 0)]
+    static let home: [(app: String?, folder: Int)] = [("youtube", 0), ("cinema", 0), ("multiverso", 0), ("pordentro", 0), (nil, 0), (nil, 1), (nil, 2), (nil, 3), ("fotos", 0), ("sono", 0), ("clima", 0), (nil, 4), ("ajustes", 0)]
 }
 
 enum Clock {
@@ -113,8 +114,10 @@ final class PhotosPanel: Panel {
     private var nav: [VButton] = []
     private let side: CGFloat = 232
 
-    init() {
-        super.init(appID: "fotos", title: "Fotos", size: CGSize(width: 1010, height: 780), width: 0.6)
+    private let films: Bool
+    init(films: Bool = false) {
+        self.films = films
+        super.init(appID: films ? "f-meus" : "fotos", title: films ? "Meus vídeos" : "Fotos", size: CGSize(width: 1010, height: 780), width: 0.6)
         scroll.frame = content.bounds
         content.addSubview(scroll)
         big.frame = content.bounds
@@ -151,9 +154,10 @@ final class PhotosPanel: Panel {
                 }
                 let o = PHFetchOptions()
                 o.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-                o.fetchLimit = 60
+                o.fetchLimit = self.films ? 120 : 60
+                if self.films { o.predicate = NSPredicate(format: "mediaType = %d", PHAssetMediaType.video.rawValue) }
                 PHAsset.fetchAssets(with: o).enumerateObjects { a, _, _ in self.assets.append(a) }
-                self.info.text = self.assets.isEmpty ? "Nenhuma foto encontrada." : nil
+                self.info.text = self.assets.isEmpty ? self.films ? "Nenhum vídeo no app Fotos deste iPhone." : "Nenhuma foto encontrada." : nil
                 for (i, a) in self.assets.enumerated() {
                     let b = VButton { [weak self] in self?.show(i) }
                     b.frame = CGRect(x: CGFloat(i % 4) * (self.side + 14) + 6, y: CGFloat(i / 4) * (self.side + 14) + 6, width: self.side, height: self.side)
@@ -206,6 +210,7 @@ final class PhotosPanel: Panel {
             }
         }
     }
+    fileprivate func seek(_ s: Double) { if let p = player { p.seek(to: CMTimeAdd(p.currentTime(), CMTime(seconds: s, preferredTimescale: 600))) } }
     override func click(at p: CGPoint) {
         guard let player else { return }
         if player.timeControlStatus == .playing { player.pause() } else { player.play() }
@@ -217,6 +222,12 @@ final class PhotosPanel: Panel {
     }
     override func swipe(_ dx: CGFloat) { if !big.isHidden { step(dx < 0 ? 1 : -1) } }
     override func willClose() { stop() }
+}
+extension PhotosPanel: CineSource {
+    var canFill: Bool { false }
+    func cinePlay() { click(at: .zero) }
+    func cineSeek(_ s: Double) { seek(s) }
+    func cineFill(_ on: Bool) {}
 }
 
 /// Ajustes finos que ficam guardados no iPhone.
@@ -239,6 +250,9 @@ final class Settings {
     /// Bateria: 0 = imagem no máximo, 1 = economia, 2 = economia máxima (recorta a mão sem a rede neural da Apple).
     var saver: Int { get { d.object(forKey: "saver") as? Int ?? 2 } set { d.set(newValue, forKey: "saver") } }
     var economy: Bool { saver > 0 }
+    /// Trava para carro em movimento.
+    var car: Bool { get { d.bool(forKey: "car") } set { d.set(newValue, forKey: "car") } }
+    /// Contorno branco da mão.
     var skeleton: Bool { get { d.object(forKey: "skeleton") as? Bool ?? true } set { d.set(newValue, forKey: "skeleton") } }
 }
 
@@ -263,7 +277,7 @@ final class SettingsPanel: Panel {
         }
         let y = CGFloat(s.items.count) * 78 + 20, bw = (w - 48) / 3
         let bs = [VButton(text: "Óculos / Na mão", size: 23, action: toggleMode),
-                  VButton(text: "Desenho da mão", size: 23) { s.skeleton.toggle() },
+                  VButton(text: "Contorno da mão", size: 23) { s.skeleton.toggle() },
                   VButton(text: "Voltar ao padrão", size: 23) { [weak self] in s.reset(); self?.refresh() }]
         for (i, b) in bs.enumerated() { b.frame = CGRect(x: 12 + CGFloat(i) * (bw + 12), y: y, width: bw, height: 72); content.addSubview(b) }
         let e = VButton(symbol: "battery.75percent", text: "", size: 23) { [weak self] in s.saver = (s.saver + 1) % 3; self?.refresh(); economyChanged() }
