@@ -809,9 +809,13 @@ final class VisaoTests: XCTestCase {
         func skip() { func find(_ v: UIView) -> VButton? { for s in v.subviews { if let b = s as? VButton, b.label.text == "Não tenho esse" { return b }; if let b = find(s) { return b } }; return nil }; find(p)?.fire() }
         func wait(_ s: Double) { let e = expectation(description: "t"); DispatchQueue.main.asyncAfter(deadline: .now() + s) { e.fulfill() }; self.wait(for: [e], timeout: 5) }
         // A não chega; alavanca manda volume e faixas; C e D não; B e um de trás vão para a tela inicial; o outro toca
-        skip(); for t in ["v+", "v-", "r:anterior", "r:proxima"] { pad.pulse(t); wait(0.3) }
+        skip(); for t in ["r:anterior", "r:proxima", "r:anterior", "r:proxima"] { pad.pulse(t); wait(0.3) }
         skip(); skip(); p.escaped(); p.escaped(); pad.pulse("r:tocar"); wait(0.3)
-        XCTAssertTrue(p.done); XCTAssertEqual(pad.learned["r:tocar"], .gatilho, "o botão que sobrou clica"); XCTAssertEqual(pad.learned.count, 5)
+        XCTAssertTrue(p.done); XCTAssertEqual(pad.learned["r:tocar"], .gatilho, "o botão que sobrou clica"); XCTAssertEqual(pad.learned.count, 3); XCTAssertTrue(pad.oneAxis)
+        // a bolinha passa por todos os botões e volta ao começo, sem travar
+        let s = SettingsPanel(toggleMode: {}, economyChanged: {}); var q = CGPoint(x: 400, y: 300), been = Set<ObjectIdentifier>()
+        for _ in 0..<60 { q = s.neighbor(of: q, 1)!; if let b = s.button(at: q) { been.insert(ObjectIdentifier(b)) } }
+        XCTAssertGreaterThanOrEqual(been.count, 20); let back = s.neighbor(of: s.neighbor(of: q, 1)!, -1)!; XCTAssertEqual(back.x, q.x, accuracy: 1); XCTAssertEqual(back.y, q.y, accuracy: 1)
         pad.pulse("r:tocar"); wait(0.3); XCTAssertEqual(seen, ["gatilho+true", "gatilho-true"])
         u.removePersistentDomain(forName: "controle-musica")
     }

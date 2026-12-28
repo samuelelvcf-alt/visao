@@ -197,6 +197,24 @@ class Panel: UIView {
     }
 
     /// Clique num lugar que não é botão.
+    /// Próximo botão na ordem de leitura, para quem não tem como mirar.
+    func neighbor(of p: CGPoint, _ step: Int) -> CGPoint? {
+        var all: [CGPoint] = []
+        func find(_ v: UIView) {
+            for s in v.subviews where !s.isHidden && s.alpha > 0.05 {
+                if s is VButton { let c = convert(CGPoint(x: s.bounds.midX, y: s.bounds.midY), from: s); if button(at: c) === s { all.append(c) } } else { find(s) }
+            }
+        }
+        find(self)
+        // mesma linha = quase a mesma altura
+        var rows: [[CGPoint]] = []
+        for c in all.sorted(by: { $0.y < $1.y }) { if let f = rows.last?.first, c.y - f.y < 26 { rows[rows.count - 1].append(c) } else { rows.append([c]) } }
+        let q = rows.flatMap { $0.sorted { $0.x < $1.x } }
+        guard let i = q.indices.min(by: { hypot(q[$0].x - p.x, q[$0].y - p.y) < hypot(q[$1].x - p.x, q[$1].y - p.y) }) else { return nil }
+        // ainda não está em nenhum botão: começa pelo mais perto
+        if hypot(q[i].x - p.x, q[i].y - p.y) > 24 { return q[i] }
+        return q[(i + step + q.count) % q.count]
+    }
     func click(at p: CGPoint) {}
     func scroll(by dy: CGFloat, at p: CGPoint) {}
     func dragged(from a: CGPoint, to b: CGPoint, start: CGPoint) { scroll(by: b.y - a.y, at: start) }

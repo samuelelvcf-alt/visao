@@ -1692,6 +1692,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         case .d: recenter()
         case .cima, .baixo, .esquerda, .direita:
             let s: Float = r == .cima || r == .direita ? 1 : -1, up = r == .cima || r == .baixo
+            if Pad.shared.oneAxis, up, !padHand, grab == nil { padHop(r == .cima ? -1 : 1); return }
             if Pad.shared.isPulse, !padHand { padAim.nudge(up ? 0 : s * 0.055, up ? s * 0.055 : 0); return }
             if up {
                 if Pad.shared.isPulse, grab == nil, let (p, _, q) = pick(eye, dir) { p.scroll(by: CGFloat(s) * 220, at: q) }
@@ -1701,6 +1702,15 @@ final class WorldController: UIViewController, ARSessionDelegate {
             if padHand, grab == nil, let (p, _, _) = pick(eye, dir) { p.swipe(r == .direita ? -200 : 200) }
         default: break
         }
+    }
+    /// Alavanca de dois sinais: a bolinha pula para o botão seguinte.
+    private func padHop(_ step: Int) {
+        guard let p = pick(eye, padAim.direction)?.0 ?? panels.last(where: { $0.appID != "recado" && $0 !== cinema?.panel }) else { return }
+        let q = p.pose.hit(origin: eye, direction: padAim.direction).map { p.point(at: $0) } ?? CGPoint(x: p.bounds.midX, y: p.bounds.midY)
+        guard let c = p.neighbor(of: q, step) else { return }
+        let x = Float(c.x - p.bounds.midX) * p.metersPerPoint, y = -Float(c.y - p.bounds.midY) * p.metersPerPoint
+        padAim.point(at: simd_normalize(p.pose.position + p.pose.right * x + p.pose.up * y - eye))
+        padSeen = CACurrentMediaTime()
     }
     private func padRelease() {
         guard grab != nil else { return }
@@ -1745,7 +1755,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if case .move? = grab { moving = true } else { moving = false }
         if simd_length(s) > 0 {
             padAt = now
-            if !padHand { padSeen = now; padAim.push(s, dt: dt) } else if case .move(let p, let d, let far, let h)? = grab {
+            if !padHand { padSeen = now; if !Pad.shared.oneAxis { padAim.push(s, dt: dt) } } else if case .move(let p, let d, let far, let h)? = grab {
                 // segurando a janela, a alavanca afasta e aproxima
                 grab = .move(p, dir: d, dist: max(0.3, min(4, far * (1 + s.y * dt * 1.2))), handDist: h)
             } else if s.y != 0, let (p, _, q) = pick(eye, padAim.direction) { p.scroll(by: CGFloat(s.y * dt * 1100), at: q) }

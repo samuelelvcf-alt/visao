@@ -98,6 +98,8 @@ final class Pad: NSObject {
     var stick: SIMD2<Float> {
         SIMD2((held.contains(.direita) ? 1 : 0) - (held.contains(.esquerda) ? 1 : 0), (held.contains(.cima) ? 1 : 0) - (held.contains(.baixo) ? 1 : 0))
     }
+    /// A alavanca só manda dois sinais (próximo e anterior)?
+    var oneAxis: Bool { let r = Set(learned.values); return r.contains(.cima) && r.contains(.baixo) && !r.contains(.esquerda) && !r.contains(.direita) }
     var pressing: Bool { held.contains(.gatilho) || held.contains(.a) }
 
     func signal(_ t: String, _ down: Bool) {
@@ -327,6 +329,12 @@ final class PadPanel: Panel {
         guard waiting == nil, at < PadRole.allCases.count else { return }
         got += 1
         last.textColor = Style.accent
+        if let old = map[t], [.esquerda, .direita].contains(PadRole.allCases[at]), [.cima, .baixo].contains(old) {
+            // alavanca de dois sinais: tudo bem, a bolinha pula de botão em botão
+            waiting = t; last.text = "Tudo bem! A sua alavanca só tem dois sentidos"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in if self?.waiting == t { self?.heard(t, false) } }
+            return
+        }
         if let old = map[t] { last.text = "Esse já é: \(old.name). Aperte outro, ou pule"; return }
         map[t] = PadRole.allCases[at]; waiting = t
         last.text = "Recebi! ✓  (\(Self.tell(t)))"
