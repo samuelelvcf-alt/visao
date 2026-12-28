@@ -479,8 +479,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             hint("Fique no lugar. Abra a mão para mexer na chuva, nos raios e nas ondas", 5)
         } else {
             Sound.shared.ambience(e)
-            hint("Fique no lugar: você não vê os móveis. Se andar, o quarto reaparece", 5)
-            showDial()
+            hint("Fique no lugar: você não vê os móveis. Para misturar com o quarto, clique na hora e use a barra Imersão", 6)
         }
     }
 
@@ -719,7 +718,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func showCineBar() {
         guard let p = cinema?.panel else { return }
         cineUsed = lastTime
-        if let b = cineBar { place(b, 0.85, pitch: -0.24); front(b); return }
+        if let b = cineBar { place(b, 0.85, pitch: 0.0); front(b); return }
         let b = CineBar(row: cine.row, seat: cine.seat, canFill: p.canFill, filled: (p as? WebPanel)?.filled ?? false, CineBar.Actions(
             play: { [weak p] in p?.cinePlay() }, back: { [weak p] in p?.cineSeek(-10) }, skip: { [weak p] in p?.cineSeek(10) },
             fill: { [weak self, weak p] in
@@ -735,7 +734,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             leave: { [weak self] in DispatchQueue.main.async { self?.leaveCinema() } }))
         cineBar = b
         add(b)
-        place(b, 0.85, pitch: -0.24)
+        place(b, 0.85, pitch: 0.0)
     }
     private func cinemaStep(_ dt: Float) {
         guard let p = cinema?.panel else { return }
@@ -1356,7 +1355,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     /// Depois de acordar o iPhone está em outro lugar: traz as janelas para a frente de novo.
     private func gather() {
         world.frame = here
-        if cinema != nil { layoutCinema(); if let b = cineBar { place(b, 0.85, pitch: -0.24) } }
+        if cinema != nil { layoutCinema(); if let b = cineBar { place(b, 0.85, pitch: 0.0) } }
         for (i, p) in panels.filter({ $0 !== cinema?.panel && $0 !== cineBar }).enumerated() { place(p, 0.86, yaw: [0, 0.9, -0.9, 1.7, -1.7][i % 5]) }
     }
 

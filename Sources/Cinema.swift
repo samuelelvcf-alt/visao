@@ -5,7 +5,7 @@ import simd
 /// A sala de cinema: em que poltrona você está, as luzes e a claridade da tela.
 struct CineState {
     static let env = 40
-    static let rows: [Float] = [1, 4, 7, 10, 14], seats: [Float] = [-3.72, -1.86, 0, 1.86, 3.72]
+    static let rows: [Float] = [2, 5, 8, 11, 14], seats: [Float] = [-3.72, -1.86, 0, 1.86, 3.72]
     static let screen = SIMD2<Float>(12.4, 6.975), high: Float = 5
     var row = 2, seat = 2
     var lights = true

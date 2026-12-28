@@ -127,7 +127,7 @@ final class CameraRenderer {
             float k = force * (1 - smoothstep(-px, px, sd)), fade = 1 - smoothstep(0.25, 0.95, arm);
             float3 col = real; float a = k;
             if (B[0].x > 0.5) { float g = dot(real, float3(0.3, 0.59, 0.11)); col = mix(float3(0.055, 0.065, 0.085), float3(g), 0.22); a = k * 0.80 * fade; }
-            float line = B[0].y * force * fade * (1 - smoothstep(px * 1.1, px * 2.3, abs(sd + px * 0.6)));
+            float line = B[0].y * force * fade * (1 - smoothstep(px * 0.7, px * 1.7, abs(sd + px * 0.6)));
             float glow = B[0].y * force * fade * 0.22 * exp(-abs(sd) / (px * 6.0)) * step(sd, 0.0);
             col = mix(col * a, float3(0.96, 0.98, 1.0), saturate(line * 0.92 + glow)); a = max(a, saturate(line * 0.92 + glow));
             sum = sum * (1 - a) + col; all = all * (1 - a) + a;
