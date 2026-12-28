@@ -244,10 +244,11 @@ final class PadPanel: Panel {
     private(set) var done = false
     init(pad: Pad = .shared) {
         self.pad = pad
-        super.init(appID: "controle", title: "Controle", size: CGSize(width: 860, height: 620), width: 0.46)
+        super.init(appID: "controle", title: "Controle", size: CGSize(width: 860, height: 656), width: 0.46)
         let w = content.bounds.width
         icon.contentMode = .center; icon.tintColor = .white
         icon.frame = CGRect(x: 0, y: 8, width: w, height: 110)
+        content.addSubview(icon)
         for (l, y, h, s, k) in [(title, 122, 56, 40, UIFont.Weight.bold), (what, 180, 40, 25, .medium), (count, 226, 34, 21, .medium), (last, 268, 44, 24, .semibold), (help, 316, 88, 21, .medium)] as [(UILabel, Int, Int, Int, UIFont.Weight)] {
             l.frame = CGRect(x: 16, y: y, width: Int(w) - 32, height: h)
             l.font = Style.font(CGFloat(s), k); l.textColor = .white; l.textAlignment = .center; l.numberOfLines = 0
