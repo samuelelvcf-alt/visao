@@ -259,7 +259,7 @@ final class Settings {
 final class SettingsPanel: Panel {
     private var values: [UILabel] = []
     private weak var saver: VButton?
-    init(toggleMode: @escaping () -> Void, economyChanged: @escaping () -> Void) {
+    init(toggleMode: @escaping () -> Void, economyChanged: @escaping () -> Void, controller: @escaping () -> Void = {}) {
         super.init(appID: "ajustes", title: "Ajustes", size: CGSize(width: 860, height: 884), width: 0.46)
         let s = Settings.shared, w = content.bounds.width
         for (i, it) in s.items.enumerated() {
@@ -281,8 +281,11 @@ final class SettingsPanel: Panel {
                   VButton(text: "Voltar ao padrão", size: 23) { [weak self] in s.reset(); self?.refresh() }]
         for (i, b) in bs.enumerated() { b.frame = CGRect(x: 12 + CGFloat(i) * (bw + 12), y: y, width: bw, height: 72); content.addSubview(b) }
         let e = VButton(symbol: "battery.75percent", text: "", size: 23) { [weak self] in s.saver = (s.saver + 1) % 3; self?.refresh(); economyChanged() }
-        e.frame = CGRect(x: 12, y: y + 84, width: w - 24, height: 72)
+        e.frame = CGRect(x: 12, y: y + 84, width: bw * 2 + 12, height: 72)
         content.addSubview(e)
+        let g = VButton(symbol: "gamecontroller.fill", text: "Controle", size: 23, action: controller)
+        g.frame = CGRect(x: 36 + bw * 2, y: y + 84, width: bw, height: 72)
+        content.addSubview(g)
         saver = e
         refresh()
     }

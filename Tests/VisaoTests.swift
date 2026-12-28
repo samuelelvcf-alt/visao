@@ -771,6 +771,44 @@ final class VisaoTests: XCTestCase {
         let m = HandSample(time: 0.03, camera: c, intrinsics: k, points: p.mapValues { $0 + SIMD2(60, -30) }).steadied(by: a); XCTAssertLessThan(simd_length(m.points[.indexTip]! - SIMD2(924, 450)), 0.5)
         let s = a.smooth(width: 1920, height: 1440); XCTAssertGreaterThan(s.count, 7); XCTAssertTrue(s.allSatisfy { $0.1.x > 0 && $0.1.y > 0 && $0.1.x < 0.12 })
     }
+    private func letter(_ c: Character) -> Int { Int(c.asciiValue!) - 97 + 4 }
+    func testControleQueFingeSerTeclado() {
+        // jeito iCade: uma letra ao apertar, outra ao soltar, cada uma com um toquinho
+        var d = PadDecoder(), t = 0.0, out: [String] = []
+        func tap(_ c: Character) { for down in [true, false] { out += d.key(letter(c), down, at: t).map { $0.0 + ($0.1 ? "+" : "-") }; t += 0.02 } }
+        tap("y"); t += 0.5; tap("t"); XCTAssertTrue(d.pairs); out = []
+        tap("y"); t += 2; XCTAssertEqual(out, ["k28+"], "segurar continua segurando"); tap("t"); XCTAssertEqual(out, ["k28+", "k28-"])
+        // o soltar se perdeu: o próximo aperto conserta
+        out = []; tap("w"); tap("w"); tap("e"); XCTAssertEqual(out, ["k26+", "k26-", "k26+", "k26-"])
+        // teclado comum: seta e letras normais, segurando de verdade
+        var n = PadDecoder(); XCTAssertEqual(n.key(82, true, at: 0).count, 1); XCTAssertEqual(n.key(82, false, at: 1).first?.1, false)
+        _ = n.key(letter("w"), true, at: 2); _ = n.key(letter("w"), false, at: 2.4); XCTAssertEqual(n.key(letter("e"), true, at: 3).first?.0, "k8"); XCTAssertFalse(n.pairs)
+    }
+    func testEnsinarOControleBotaoPorBotao() {
+        let u = UserDefaults(suiteName: "controle-teste")!; u.removePersistentDomain(forName: "controle-teste")
+        let pad = Pad(store: u), p = PadPanel(pad: pad); var t = 0.0, seen: [String] = []
+        pad.onRole = { seen.append("\($0.rawValue)\($1 ? "+" : "-")") }
+        func press(_ c: Character, _ off: Character) { for x in [c, off] { for down in [true, false] { pad.key(letter(x), down, raw: true, at: t); t += 0.02 }; t += 0.3 } }
+        // gatilho, agarrar, cima, baixo, esquerda, direita, A, B, C, D
+        for (a, b) in [("y", "t"), ("h", "r"), ("w", "e"), ("x", "z"), ("a", "q"), ("d", "c"), ("u", "f"), ("j", "n"), ("i", "m"), ("k", "p")] as [(Character, Character)] { press(a, b) }
+        XCTAssertTrue(p.done); XCTAssertEqual(pad.learned.count, 10); XCTAssertNil(pad.onToken); XCTAssertTrue(seen.isEmpty, "aprendendo não clica")
+        press("y", "t"); press("j", "n"); XCTAssertEqual(seen, ["gatilho+", "gatilho-", "b+", "b-"])
+        for down in [true, false] { pad.key(letter("d"), down, raw: true, at: t); t += 0.02 }
+        XCTAssertEqual(pad.stick, SIMD2(1, 0)); pad.key(letter("c"), true, raw: true, at: t); XCTAssertEqual(pad.stick, SIMD2(0, 0)); pad.key(letter("c"), false, raw: true, at: t)
+        // o mesmo aperto pelo segundo caminho do iPhone não conta de novo
+        seen = []; pad.key(letter("y"), true, raw: true, at: t); pad.key(letter("y"), true, raw: false, at: t + 0.01); pad.key(letter("y"), false, raw: true, at: t + 0.02); pad.key(letter("y"), true, raw: false, at: t + 0.03); XCTAssertEqual(seen, ["gatilho+"])
+        // fica guardado para a próxima vez
+        XCTAssertEqual(Pad(store: u).learned.count, 10); u.removePersistentDomain(forName: "controle-teste")
+    }
+    func testAlavancaMoveABolinhaSemGrudarNoRosto() {
+        var a = PadAim(); a.point(at: SIMD3(0, 0, -1))
+        a.push(SIMD2(1, 0), dt: 1 / 60); XCTAssertLessThan(abs(a.yaw), 0.01, "um toquinho anda pouco")
+        for _ in 0..<60 { a.push(SIMD2(1, 0), dt: 1 / 60) }; XCTAssertGreaterThan(a.direction.x, 0.3); let right = a.direction
+        a.push(.zero, dt: 1); a.keep(near: simd_normalize(SIMD3(0.2, 0, -1)), within: 0.42); XCTAssertEqual(simd_length(a.direction - right), 0, accuracy: 0.15)
+        for _ in 0..<30 { a.push(SIMD2(0, 1), dt: 1 / 60) }; XCTAssertGreaterThan(a.direction.y, 0.1)
+        // virou a cabeça de costas: a bolinha vem junto e continua à vista
+        a.keep(near: SIMD3(0, 0, 1), within: 0.42); XCTAssertGreaterThan(simd_dot(a.direction, SIMD3(0, 0, 1)), 0.9)
+    }
     func testPalmaOuCostasDaMao() {
         let c = matrix_identity_float4x4, k = simd_float3x3(SIMD3(1450, 0, 0), SIMD3(0, 1450, 0), SIMD3(960, 720, 1))
         // mão direita com os dedos para cima: indicador do lado esquerdo = costas

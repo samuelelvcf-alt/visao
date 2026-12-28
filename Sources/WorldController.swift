@@ -71,6 +71,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private var ray = HandRay(), rayHit: SIMD3<Float>?, palmSeen = -9.0
     /// Recorte da Apple: só fica ligado com a mão aparecendo, para poupar bateria.
     private var wantsMatte = false, hasMatte = false, matteAt = -99.0
+    // controle Bluetooth
+    private var padAim = PadAim(), padRay = HandRay(), padAt = -999.0, padSeen = -999.0, padHand = false, padSide = false, padAsked = false, padOpen: Double?
     // trava de viagem
     private var carLock = CarLock(), carTime = 0.0
     private lazy var compass: CarCompass = { let c = CarCompass(); c.onCourse = { [weak self] in self?.carLock.gps($0, at: self?.carTime ?? 0) }; return c }()
@@ -212,6 +214,15 @@ final class WorldController: UIViewController, ARSessionDelegate {
             if n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue { Sound.shared.resume() }
         }
         tracker.onResult = { [weak self] in self?.hands($0) }
+        Pad.shared.onRole = { [weak self] in self?.padButton($0, $1) }
+        Pad.shared.onMove = { [weak self] in self?.padMouse($0, $1) }
+        Pad.shared.onUnknown = { [weak self] in
+            // primeira vez que um controle aparece: ensina os botões
+            guard let self, !self.padAsked, !Pad.shared.isTaught, self.resting == nil, !self.world.isSleep else { return }
+            self.padAsked = true
+            self.showPad()
+        }
+        Pad.shared.start(in: view)
         session.delegate = self
         applyMode()
     }
@@ -219,6 +230,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         UIApplication.shared.isIdleTimerDisabled = true
+        becomeFirstResponder()
         if demo != nil || !ARWorldTrackingConfiguration.isSupported { startDemo(); return }
         // a trava de viagem começa sempre desligada
         Settings.shared.car = false
@@ -441,7 +453,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             case "sono": openedSleep(); p = sleepPanel()
             case "respirar": p = BreathPanel()
             case "relogio": p = ClockPanel()
-            case "ajustes": p = SettingsPanel(toggleMode: { [weak self] in self?.toggleMode() }, economyChanged: { [weak self] in self?.tuneEnergy() })
+            case "ajustes": p = SettingsPanel(toggleMode: { [weak self] in self?.toggleMode() }, economyChanged: { [weak self] in self?.tuneEnergy() }, controller: { [weak self] in DispatchQueue.main.async { self?.showPad() } })
             case let s where AppInfo.direct[s] != nil: startExperience(AppInfo.direct[a.id]!); return
             default:
                 guard let s = a.url, let u = URL(string: s) else { return }
@@ -1216,6 +1228,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         dim += (lamp * orb - dim) * min(1, dt * 5)
         cinemaStep(dt)
         climateStep(dt)
+        padStep(dt)
         world.update(dt: dt, palm: openPalm)
         if was != .cracking && world.phase == .cracking {
             Sound.shared.play("rachando")
@@ -1506,11 +1519,12 @@ final class WorldController: UIViewController, ARSessionDelegate {
         var ring: CGPath?, dot: CGPath?
         e.ring.strokeColor = UIColor.white.cgColor
         e.dot.fillColor = Style.accent.cgColor
-        if let w = rayHit, let h = hand, let from = h.pinchPoint ?? h.points[.indexMCP], let c = projectLens(w, e, i) {
+        if let w = rayHit, let c = projectLens(w, e, i) {
+            let from = (padOn ? hand?.points[.indexMCP] : hand?.pinchPoint) ?? hand?.points[.indexMCP]
             // um risquinho dos dedos até a bolinha
             let down = grab != nil, rad: CGFloat = down ? 7 : 11
-            let a = pt(from), d = CGPoint(x: c.x - a.x, y: c.y - a.y), l = max(1, hypot(d.x, d.y)), e0 = (l - rad - 2) / l
-            if l > rad + 10 { path.move(to: CGPoint(x: a.x + d.x * 4 / l, y: a.y + d.y * 4 / l)); path.addLine(to: CGPoint(x: a.x + d.x * e0, y: a.y + d.y * e0)) }
+            if let from, !padOn || padHand { let a = pt(from), d = CGPoint(x: c.x - a.x, y: c.y - a.y), l = max(1, hypot(d.x, d.y)), e0 = (l - rad - 2) / l
+            if l > rad + 10 { path.move(to: CGPoint(x: a.x + d.x * 4 / l, y: a.y + d.y * 4 / l)); path.addLine(to: CGPoint(x: a.x + d.x * e0, y: a.y + d.y * e0)) } }
             ring = CGPath(ellipseIn: CGRect(x: c.x - rad, y: c.y - rad, width: 2 * rad, height: 2 * rad), transform: nil)
             dot = CGPath(ellipseIn: CGRect(x: c.x - (down ? 6 : 3), y: c.y - (down ? 6 : 3), width: down ? 12 : 6, height: down ? 12 : 6), transform: nil)
             e.dot.fillColor = UIColor.white.cgColor
@@ -1549,6 +1563,12 @@ final class WorldController: UIViewController, ARSessionDelegate {
     // MARK: mão
 
     private func lostHand() {
+        if padOn {
+            // com o controle, a mão pode sair da câmera sem largar nada
+            hand = nil; gameHands = []; openPalm = nil; pinchOn = [false, false]; padOpen = nil
+            steady.reset(); padRay.reset(); openSince = nil; openProgress = 0; progress = 0; cursor = nil
+            return
+        }
         hand = nil; cursor = nil; hot = nil; grab = nil; progress = 0; locked = nil; pointedAt = -1
         push.reset(); tipFilter.reset(); pinchFilter.reset(); steady.reset(); tap = nil
         openSince = nil; openProgress = 0
@@ -1600,8 +1620,135 @@ final class WorldController: UIViewController, ARSessionDelegate {
                 if n == 0, let k = grab { if case .nothing = k { free = true } else { free = false } }
                 if free || (hold && n > 0) { g.pinch = gameFrame.local(w) }
             }
+            // no jogo, o gatilho pega o que está na mão
+            if n == 0, padOn, Pad.shared.pressing, g.pinch == nil {
+                if case .nothing? = grab { g.pinch = gameFrame.local(h.world(h.pinchPoint ?? h.palm ?? .zero, depth: z)) }
+            }
             return g
         }
+    }
+
+    // MARK: controle Bluetooth
+
+    /// Controle em uso: os gestos da mão descansam até ela se abrir ou passar um minuto.
+    private var padOn: Bool { CACurrentMediaTime() - padAt < 60 }
+    override var canBecomeFirstResponder: Bool { true }
+    override func pressesBegan(_ p: Set<UIPress>, with e: UIPressesEvent?) { if !padKeys(p, true) { super.pressesBegan(p, with: e) } }
+    override func pressesEnded(_ p: Set<UIPress>, with e: UIPressesEvent?) { if !padKeys(p, false) { super.pressesEnded(p, with: e) } }
+    override func pressesCancelled(_ p: Set<UIPress>, with e: UIPressesEvent?) { if !padKeys(p, false) { super.pressesCancelled(p, with: e) } }
+    private func padKeys(_ p: Set<UIPress>, _ down: Bool) -> Bool {
+        let k = p.compactMap(\.key)
+        k.forEach { Pad.shared.key($0.keyCode.rawValue, down, raw: false) }
+        return !k.isEmpty
+    }
+    private func showPad() {
+        if let p = panels.first(where: { $0.appID == "controle" }) { close(p) }
+        if let m = panels.first(where: { $0.appID == "menu" }) { close(m) }
+        let p = PadPanel()
+        add(p); place(p, 0.80)
+        padAt = -999; rayHit = nil
+    }
+    /// O controle acordou: a mira aparece, sem clicar às cegas.
+    private func padWake() -> Bool {
+        let now = CACurrentMediaTime(), was = padOn && (padHand || now - padSeen < 4 || grab != nil)
+        if !padOn { if grab != nil { endGrab() }; tap = nil; push.reset(); rayHit = nil }
+        padAt = now; padSeen = now; still.reset()
+        if !isFirstResponder { becomeFirstResponder() }
+        if !was, !padHand { padAim.point(at: gaze(pitch: -0.08)) }
+        return was
+    }
+    private func padButton(_ r: PadRole, _ down: Bool) {
+        if resting != nil { if down { wake() }; return }
+        if !down {
+            if (r == .gatilho || r == .a), !Pad.shared.pressing { padRelease() }
+            if r == .agarrar, case .move? = grab { endGrab() }
+            return
+        }
+        let ready = padWake(), dir = padAim.direction
+        switch r {
+        case .gatilho, .a:
+            guard ready, grab == nil else { return }
+            if let (p, _, q) = pick(eye, dir) {
+                let b = p.aimedButton(at: q, holding: hot)
+                if b != nil || !p.isGrip(q) { tap = (p, q, b, lastTime, dir) }
+                hot = b
+                drag(eye, dir, reach: 1)
+            } else {
+                grab = .nothing
+                if game == nil { if cinema != nil { showCineBar() } else if panels.isEmpty { showMenu() } }
+            }
+        case .agarrar:
+            guard ready, grab == nil, let (p, _, _) = pick(eye, dir), !p.isChromeless, p !== cinema?.panel else { return }
+            front(p)
+            tap = nil; hot = nil; p.gripHot = true
+            grab = .move(p, dir: simd_normalize(p.pose.position - eye) - dir, dist: simd_length(p.pose.position - eye), handDist: 1)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        case .b: padBack()
+        case .c:
+            if cinema != nil { if let b = cineBar { close(b) } else { showCineBar() } }
+            else if let m = panels.first(where: { $0.appID == "menu" }) { close(m) } else { showMenu() }
+        case .d: recenter()
+        case .esquerda, .direita:
+            // com a mão mirando, os lados viram a página
+            if padHand, grab == nil, let (p, _, _) = pick(eye, dir) { p.swipe(r == .direita ? -200 : 200) }
+        default: break
+        }
+    }
+    private func padRelease() {
+        guard grab != nil else { return }
+        let t = tap
+        tap = nil
+        if t != nil { grab = .nothing } // foi clique: não é arrastar nem passar página
+        endGrab()
+        guard let t, panels.contains(where: { $0 === t.panel }) else { return }
+        front(t.panel)
+        Sound.shared.play("clique")
+        if let b = t.button { b.fire() } else { t.panel.click(at: t.at) }
+        hot = nil
+    }
+    private func padBack() {
+        if grab != nil { return }
+        if let k = keyboard { close(k); return }
+        if let b = cineBar { close(b); return }
+        if let c = cinema {
+            if let w = c.panel as? WebPanel, w.filled { cineByHand = true; w.cineFill(false) } else if let w = c.panel as? WebPanel, w.web.canGoBack { w.web.goBack() } else { leaveCinema() }
+            return
+        }
+        let mine = panels.filter { $0.appID != "recado" && $0 !== score && $0 !== arenaPanel && $0 !== table }
+        guard let p = pick(eye, padAim.direction).map({ $0.0 }).flatMap({ p in mine.contains { $0 === p } ? p : nil }) ?? mine.last else { showMenu(); return }
+        if let w = p as? WebPanel, w.web.canGoBack { w.web.goBack(); return }
+        close(p)
+        // saiu de um aplicativo: volta para a tela inicial
+        if p.appID != "menu", game == nil, world.env == 0, !panels.contains(where: { $0.appID != "recado" }) { showMenu() }
+    }
+    /// Controle no modo mouse.
+    private func padMouse(_ x: Float, _ y: Float) {
+        guard resting == nil, Pad.shared.onToken == nil else { return }
+        _ = padWake()
+        padAim.nudge(x * 0.0016, y * 0.0016)
+    }
+    private func padStep(_ dt: Float) {
+        guard padOn, Pad.shared.onToken == nil, setup == nil, resting == nil else { padHand = false; return }
+        let s = Pad.shared.stick, now = CACurrentMediaTime()
+        // mão na câmera: ela mira, como o raio dos óculos. Mão abaixada: a alavanca move a bolinha
+        padHand = hand != nil && now - handSeen < 0.3 && simd_length(padRay.origin - eye) < 0.3 && padRay.isReady
+        if padHand { padAim.point(at: padRay.direction); padSeen = now }
+        let moving: Bool
+        if case .move? = grab { moving = true } else { moving = false }
+        if simd_length(s) > 0 {
+            padAt = now
+            if !padHand { padSeen = now; padAim.push(s, dt: dt) } else if case .move(let p, let d, let far, let h)? = grab {
+                // segurando a janela, a alavanca afasta e aproxima
+                grab = .move(p, dir: d, dist: max(0.3, min(4, far * (1 + s.y * dt * 1.2))), handDist: h)
+            } else if s.y != 0, let (p, _, q) = pick(eye, padAim.direction) { p.scroll(by: CGFloat(s.y * dt * 1100), at: q) }
+        } else { padAim.push(.zero, dt: dt) }
+        if !padHand { padAim.keep(near: -camera.columns.2.xyz, within: moving ? 0.5 : 0.42) }
+        let dir = padAim.direction
+        guard padHand || now - padSeen < 4 || grab != nil else { rayHit = nil; hot = nil; return }
+        if let t = tap, acos(min(1, simd_dot(t.from, dir))) > 0.045 { tap = nil; hot = nil }
+        if grab != nil { if tap == nil { drag(eye, dir, reach: 1) } } else { hot = pick(eye, dir).flatMap { $0.0.aimedButton(at: $0.2, holding: hot) } }
+        rayHit = rayEnd(eye, dir) ?? eye + dir * 1.1
+        if let b = cineBar, let (p, _, _) = pick(eye, dir), p === b { cineUsed = lastTime }
     }
 
     private func handle(_ s: HandSample?) {
@@ -1613,6 +1760,15 @@ final class WorldController: UIViewController, ARSessionDelegate {
         openPalm = s.isOpen ? s.palm.map { s.world($0, depth: z) } : nil
         if world.wantsHand && openPalm != nil { handSeen = s.time; cursor = nil; openSince = nil; openProgress = 0; return }
         handSeen = s.time
+        if padOn {
+            // abriu bem a mão: largou o controle, voltam os gestos
+            if s.isOpen, grab == nil { if padOpen == nil { padOpen = s.time } } else { padOpen = nil }
+            if let t = padOpen, s.time - t > 0.6 { padAt = -999; padOpen = nil; rayHit = nil } else {
+                if let k = s.points[.indexMCP] ?? s.palm { padRay.update(fingers: s.world(k, depth: z), eye: s.camera.columns.3.xyz, up: s.camera.columns.1.xyz, lift: 0.05, at: s.time) }
+                cursor = nil; openSince = nil; openProgress = 0; progress = 0
+                return
+            }
+        }
         let o = s.camera.columns.3.xyz
         let gap = s.pinchGap ?? 1
         // raio da mão: só fora dos jogos (neles a mão mexe nas coisas de perto)
@@ -1817,6 +1973,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
         case "raio", "maoescura":
             if demo == "maoescura" { travel(2); world.jump(crack: nil) }
             showMenu(); fakeHand()
+        case "controle": showPad()
+        case "alavanca": showMenu(); padAt = CACurrentMediaTime() + 60; padSeen = padAt; padAim.point(at: simd_normalize(SIMD3(0.10, 0.06, -0.86)))
         case "whats": open(AppInfo.named("whatsapp")); if let w = panels.last as? WebPanel { linkHelp(w) }
         case "ligando": showMenu(); call(.talking)
         case "rachando": world.go(to: 1, frame: here); world.jump(crack: 0.36, hole: SIMD4(0.10, -0.05, -0.75, 0.042))

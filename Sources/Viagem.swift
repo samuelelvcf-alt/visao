@@ -72,13 +72,14 @@ struct HandRay {
     private var past: [(t: Double, d: SIMD3<Float>)] = []
     private var fix = SIMD3<Float>(repeating: 0)
     private(set) var origin = SIMD3<Float>(repeating: 0), direction = SIMD3<Float>(0, 0, -1)
+    var isReady: Bool { !past.isEmpty }
     /// Quanto acima dos dedos, em metros.
     static let lift: Float = 0.022
 
     mutating func reset() { filter.reset(); past = []; fix = .zero }
 
-    mutating func update(fingers k: SIMD3<Float>, eye: SIMD3<Float>, up: SIMD3<Float>, at t: Double) {
-        let v = k + up * Self.lift - eye
+    mutating func update(fingers k: SIMD3<Float>, eye: SIMD3<Float>, up: SIMD3<Float>, lift: Float = HandRay.lift, at t: Double) {
+        let v = k + up * lift - eye
         guard simd_length(v) > 0.05 else { return }
         let d = simd_normalize(filter.filter(simd_normalize(v), at: t))
         past.append((t, d)); past.removeAll { t - $0.t > 0.2 }
