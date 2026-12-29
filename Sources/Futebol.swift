@@ -287,7 +287,7 @@ final class FootballPanel: Panel {
     private var all: [Match] = [], tab = Match.State.live, at = 0, timer: Timer?, rows: [UIView] = [], tabs: [VButton] = []
     private let empty = UILabel(), foot = UILabel()
     private static var logos: [String: UIImage] = [:]
-    private var prev: VButton!, next: VButton!
+    private var up: VButton!, down: VButton!
     static let size = 5
     init(search: Bool = true, _ pick: @escaping (Match) -> Void) {
         self.pick = pick
@@ -298,10 +298,10 @@ final class FootballPanel: Panel {
             b.frame = CGRect(x: 8 + CGFloat(i) * ((w - 36) / 3 + 10), y: 0, width: (w - 36) / 3, height: 64); content.addSubview(b); tabs.append(b)
         }
         empty.frame = CGRect(x: 40, y: 190, width: w - 80, height: 200); empty.numberOfLines = 0; empty.textAlignment = .center; empty.textColor = .white; empty.font = Style.font(32, .semibold); content.addSubview(empty)
-        prev = VButton(symbol: "chevron.up", size: 28) { [weak self] in self?.move(-1) }; next = VButton(symbol: "chevron.down", size: 28) { [weak self] in self?.move(1) }
-        prev.accessibilityLabel = "Anteriores"; next.accessibilityLabel = "Próximos"
-        prev.frame = CGRect(x: w - 180, y: h - 66, width: 80, height: 60); next.frame = CGRect(x: w - 90, y: h - 66, width: 80, height: 60)
-        content.addSubview(prev); content.addSubview(next)
+        up = VButton(symbol: "chevron.up", size: 28) { [weak self] in self?.move(-1) }; down = VButton(symbol: "chevron.down", size: 28) { [weak self] in self?.move(1) }
+        up.accessibilityLabel = "Anteriores"; down.accessibilityLabel = "Próximos"
+        up.frame = CGRect(x: w - 180, y: h - 66, width: 80, height: 60); down.frame = CGRect(x: w - 90, y: h - 66, width: 80, height: 60)
+        content.addSubview(up); content.addSubview(down)
         foot.frame = CGRect(x: 14, y: h - 64, width: w - 220, height: 56); foot.textColor = UIColor(white: 1, alpha: 0.6); foot.font = Style.font(21, .medium); foot.numberOfLines = 2; content.addSubview(foot)
         empty.text = "Procurando os jogos…"
         if search { load(); timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.load() } }
@@ -335,7 +335,7 @@ final class FootballPanel: Panel {
         for (i, b) in tabs.enumerated() { b.alpha = i == tab.rawValue ? 1 : 0.55; let n = all.filter { $0.state.rawValue == i }.count; b.label.text = ["Ao vivo", "Mais tarde", "Já acabaram"][i] + (n > 0 ? " (\(n))" : "") }
         empty.isHidden = !l.isEmpty
         if !all.isEmpty { empty.text = ["Nenhum jogo ao vivo agora.", "Nenhum jogo marcado para hoje.", "Nenhum jogo acabou ainda hoje."][tab.rawValue] }
-        prev.isHidden = at == 0; next.isHidden = (at + 1) * Self.size >= l.count
+        up.isHidden = at == 0; down.isHidden = (at + 1) * Self.size >= l.count
         foot.text = tab == .live ? "Bolinha verde: chega lance por lance. Sem ela, só placar e gols." : tab == .over ? "Repete o jogo na mesa, lance por lance." : "Abre com a escalação, quando sair."
         for (i, m) in l.dropFirst(at * Self.size).prefix(Self.size).enumerated() {
             let b = VButton { [weak self] in self?.pick(m) }

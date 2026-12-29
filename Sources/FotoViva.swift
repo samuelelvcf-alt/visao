@@ -53,9 +53,10 @@ final class PhotoSpace: SceneArena, Buttoned {
     func grabbed(_ colors: [P3]) {
         guard stage == .look else { return }
         let q = screen, colors = colors.count == 70 ? colors : palette
-        shards = colors.enumerated().map { i, c in
+        shards = colors.enumerated().map { (i: Int, c: P3) -> (from: P3, color: P3, seed: Float) in
             let u = (Float(i % 10) + 0.5) / 10, w = (Float(i / 10) + 0.5) / 7
-            let p = q.count == 4 ? (q[0] + (q[1] - q[0]) * u) * (1 - w) + (q[3] + (q[2] - q[3]) * u) * w : ball + rnd3(0.1)
+            guard q.count == 4 else { return (ball + rnd3(0.1), c, uni(0, 9)) }
+            let top: P3 = q[0] + (q[1] - q[0]) * u, low: P3 = q[3] + (q[2] - q[3]) * u, p: P3 = top + (low - top) * w
             return (p, c, uni(0, 9))
         }
         stage = .held; fly = 0; events += ["sopro", "ponto"]; say("Peguei! Jogue onde quiser", 6)
@@ -97,7 +98,7 @@ final class PhotoSpace: SceneArena, Buttoned {
         let d = SIMD2(impact.x - eye.x, impact.z - eye.z); turn = atan2(-d.x, -d.y)
         centre = inside ? eye : impact
     }
-    private var root: Root {
+    var root: Root {
         if inside { return Root(p: centre, yaw: turn, k: 1) }
         let f = P3(-sin(turn), 0, -cos(turn))
         return Root(p: P3(impact.x, max(impact.y, -floor) + 0.42, impact.z) - f * 0.30, yaw: turn, k: 0.17)
