@@ -842,8 +842,9 @@ final class VisaoTests: XCTestCase {
         for t in Tune.all { for l in 0..<3 {
             let c = t.compose(level: l), d = t.compose(level: l)
             XCTAssertEqual(c.notes.map(\.t), d.notes.map(\.t), "a mesma música sai sempre igual"); XCTAssertGreaterThan(c.notes.count, 40)
-            let real = c.notes.filter { $0.kind < 2 }; XCTAssertTrue(zip(real, real.dropFirst()).allSatisfy { $1.t - $0.t > [0.6, 0.42, 0.29][l] }, "dá tempo de cortar")
-            XCTAssertTrue(real.allSatisfy { abs($0.x) < 0.27 && abs($0.y) < 0.21 }, "tudo ao alcance da câmera"); XCTAssertLessThan(c.notes.last!.t, t.length)
+            let real: [Tune.Note] = c.notes.filter { $0.kind < 2 }, least: Double = [0.6, 0.42, 0.29][l]
+            for i in 1..<real.count { let gap: Double = real[i].t - real[i - 1].t; XCTAssertGreaterThan(gap, least, "dá tempo de cortar") }
+            for q in real { XCTAssertLessThan(abs(q.x), 0.27); XCTAssertLessThan(abs(q.y), 0.21, "tudo ao alcance da câmera") }; XCTAssertLessThan(c.notes.last!.t, t.length)
         } }
         let w = Tune.render(Tune.all[0].compose(level: 1).sounds, length: Tune.all[0].length); XCTAssertTrue(w.allSatisfy { $0.isFinite && abs($0) < 1 }); XCTAssertGreaterThan(w.map(abs).max()!, 0.3)
     }
@@ -857,7 +858,7 @@ final class VisaoTests: XCTestCase {
                 if mode == 0, i % 2 == 0 { hs = (0..<2).map { s in
                     var h = fist(P3(s == 0 ? -0.15 : 0.15, -0.25, -0.42), s, at)
                     if let n = g.chart.first(where: { $0.side == s && $0.kind < 2 && $0.t > g.clockNow - 0.12 }) {
-                        let k = Float(n.t - g.clockNow), f = max(-1, min(1, -k / 0.12)); h.position = P3(n.x + cos(n.angle) * 0.16 * f / 0.62, n.y - 0.04 + sin(n.angle) * 0.16 * f / 0.62, -1) * 0.62 + P3(0, -0.13, 0.16); if n.kind == 1, abs(k) < 0.05 { g.pad.fire[s] = true }
+                        let k: Float = Float(n.t - g.clockNow), f: Float = max(-1, min(1, -k / 0.12)), go: Float = 0.16 * f; let x: Float = n.x * 0.62 + cos(n.angle) * go, y: Float = (n.y - 0.04) * 0.62 + sin(n.angle) * go - 0.13; h.position = P3(x, y, -0.46); if n.kind == 1, abs(k) < 0.05 { g.pad.fire[s] = true }
                     }; return h } }
                 g.update(dt: 1 / 60, eye: .zero, hands: hs); g.events = []; g.buzz = []
             }
@@ -870,7 +871,8 @@ final class VisaoTests: XCTestCase {
         let wrong = JuiceGame.kinds.indices.first { j.order[$0] == nil }!; j.toss(wrong, x: 0); let p = j.points; j.cut(j.fruits.count - 1, by: 0, SIMD2(0, 1)); XCTAssertEqual(j.points, p, "fruta errada não vale")
         while (j.order[k] ?? 0) > 0 { j.toss(k, x: 0); j.cut(j.fruits.count - 1, by: 1, SIMD2(1, 0)) }; XCTAssertEqual(j.served, 1)
         // sala de mentira com parede a 1,5 m: estrelas e nuvens ficam na frente dela
-        let room: (P3, P3) -> (p: P3, n: P3)? = { o, d in d.z < -0.05 ? (o + d * ((-1.5 - o.z) / d.z), P3(0, 0, 1)) : nil }
+        func flatWall(_ z: Float) -> ((P3, P3) -> (p: P3, n: P3)?) { return { (o: P3, d: P3) -> (p: P3, n: P3)? in if d.z >= -0.05 { return nil }; let k: Float = (z - o.z) / d.z; let q: P3 = o + d * k; return (p: q, n: P3(0, 0, 1)) } }
+        let room = flatWall(-1.5)
         let a = BowGame(); a.wallRay = room
         for i in 0..<240 { a.update(dt: 1 / 60, eye: .zero, hands: [fist(P3(0, -0.05, -0.55), 0, Double(i) / 60)]); a.events = [] }
         XCTAssertTrue(a.stars.allSatisfy { $0.home.z > -1.5 }, "nenhuma estrela atrás da parede")
@@ -879,7 +881,7 @@ final class VisaoTests: XCTestCase {
         for i in 0..<60 { a.update(dt: 1 / 60, eye: .zero, hands: [fist(P3(0, -0.05, -0.55), 0, 5.1 + Double(i) / 60)]) }; XCTAssertTrue(a.arrows.allSatisfy { $0.stuck && $0.p.z > -1.52 }, "a flecha gruda na parede")
         let t = PaintGame(); t.wallRay = room; t.fire(0, from: P3(0, -0.6, -0.4), P3(0, 0, -1)); for i in 0..<60 { t.update(dt: 1 / 60, eye: .zero, hands: []); _ = i }; XCTAssertEqual(t.blots.count, 1); XCTAssertEqual(t.blots[0].p.z, -1.5, accuracy: 0.03)
         // o carrinho anda para a frente, para na parede e pula
-        let r = RemoteGame(); r.wallRay = { o, d in d.z < -0.05 ? (o + d * ((-2.2 - o.z) / d.z), P3(0, 0, 1)) : nil }; r.pad.stick[1] = SIMD2(0, 1); var far: Float = 0
+        let r = RemoteGame(); r.wallRay = flatWall(-2.2); r.pad.stick[1] = SIMD2(0, 1); var far: Float = 0
         for _ in 0..<240 { r.update(dt: 1 / 60, eye: .zero, hands: []); far = min(far, r.p.z) }
         XCTAssertLessThan(far, -1.7); XCTAssertGreaterThan(far, -2.2, "não atravessa a parede")
         r.pad = PadState(); for _ in 0..<120 { r.update(dt: 1 / 60, eye: .zero, hands: []) }; r.pad.fire[1] = true; var top: Float = 0; for _ in 0..<40 { r.update(dt: 1 / 60, eye: .zero, hands: []); top = max(top, r.p.y) }; XCTAssertGreaterThan(top, 0.12)
