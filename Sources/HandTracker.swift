@@ -150,6 +150,15 @@ struct HandSample {
         return (area < 0) == r
     }
 
+    /// Meio do punho: média de todos os nós que dá para ver. Treme bem menos que um ponto só.
+    var fist: SIMD2<Float>? {
+        guard let w = points[.wrist], let k = knuckleRow else { return nil }
+        return w * 0.2 + k * 0.8
+    }
+    var knuckleRow: SIMD2<Float>? {
+        let q = [Joint.indexMCP, .middleMCP, .ringMCP, .littleMCP].compactMap { points[$0] }
+        return q.count >= 2 ? q.reduce(.zero, +) / Float(q.count) : nil
+    }
     var palm: SIMD2<Float>? {
         guard let a = points[.wrist], let b = points[.middleMCP] else { return nil }
         return a * 0.35 + b * 0.65
@@ -249,6 +258,13 @@ final class HandTracker {
         return r
     }()
     /// Menos mãos procuradas = menos conta.
+    /// Segurando um Joy-Con os dedos somem atrás dele: bastam o punho e os nós dos dedos.
+    var gripping = false { didSet { if gripping != oldValue { let g = gripping; queue.async { self.grip = g } } } }
+    private var grip = false
+    static let knuckles: Set<HandSample.Joint> = [.wrist, .thumbCMC, .indexMCP, .middleMCP, .ringMCP, .littleMCP]
+    static func enough(_ p: [HandSample.Joint: SIMD2<Float>], grip: Bool) -> Bool {
+        p.count >= 12 || (grip && p[.wrist] != nil && p[.middleMCP] != nil && p.keys.filter { knuckles.contains($0) }.count >= 4)
+    }
     var few = false { didSet { if few != oldValue { let n = few ? 2 : 4; queue.async { self.request.maximumHandCount = n } } } }
     private var busy = false
     private var lastRun = -1.0, lastFound = -10.0
@@ -262,7 +278,7 @@ final class HandTracker {
 
     /// Chamar na thread principal.
     func process(_ buffer: CVPixelBuffer, time: Double, camera: simd_float4x4, intrinsics: simd_float3x3) {
-        guard !busy, HandTracker.due(time, lastRun: lastRun, lastFound: lastFound, economy: Settings.shared.economy) else { return }
+        guard !busy, HandTracker.due(time, lastRun: lastRun, lastFound: lastFound, economy: Settings.shared.economy && !gripping) else { return }
         lastRun = time
         busy = true
         queue.async { [weak self] in
@@ -274,10 +290,10 @@ final class HandTracker {
                 guard let all = try? hand.recognizedPoints(.all) else { continue }
                 let w = Float(CVPixelBufferGetWidth(buffer)), h = Float(CVPixelBufferGetHeight(buffer))
                 var pts: [HandSample.Joint: SIMD2<Float>] = [:]
-                for (name, p) in all where p.confidence > 0.3 {
+                for (name, p) in all where p.confidence > (self.grip && Self.knuckles.contains(name) ? 0.12 : 0.3) {
                     pts[name] = SIMD2(Float(p.location.x) * w, (1 - Float(p.location.y)) * h)
                 }
-                if pts.count >= 12 { samples.append(HandSample(time: time, camera: camera, intrinsics: intrinsics, points: pts, right: hand.chirality == .unknown ? nil : hand.chirality == .right)) }
+                if Self.enough(pts, grip: self.grip) { samples.append(HandSample(time: time, camera: camera, intrinsics: intrinsics, points: pts, right: hand.chirality == .unknown ? nil : hand.chirality == .right)) }
             }
             DispatchQueue.main.async {
                 self.busy = false

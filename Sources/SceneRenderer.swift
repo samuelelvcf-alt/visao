@@ -173,8 +173,12 @@ final class SceneRenderer {
             list.append(Inst(i, root))
         }
         var solids: [SceneFrame.Piece] = []
+        var fresh = 0
         for s in g.solids {
-            if cache[s.key]?.version != s.version { let v = s.vertices(); guard !v.isEmpty, let b = device.makeBuffer(bytes: v, length: v.count * MemoryLayout<SceneVertex>.stride) else { continue }; cache[s.key] = (s.version, b, v.count) }
+            // o chão da faxina entra aos poucos: fazer tudo num quadro só travava a tela
+            if s.key.hasPrefix("sujo"), cache[s.key]?.version != s.version { fresh += 1 }
+            let late = s.key.hasPrefix("sujo") && fresh > 5
+            if !late, cache[s.key]?.version != s.version { let v = s.vertices(); guard !v.isEmpty, let b = device.makeBuffer(bytes: v, length: v.count * MemoryLayout<SceneVertex>.stride) else { continue }; cache[s.key] = (s.version, b, v.count) }
             guard let c = cache[s.key] else { continue }
             solids.append((c.buffer, c.count, list.count, s.shadow, s.soft, s.hide)); list.append(Inst(Item(shape: .box, p: P3(0, 0, 0), tint: s.tint, ext: s.ext), s.place ?? root))
         }

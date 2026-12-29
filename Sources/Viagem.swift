@@ -68,7 +68,8 @@ final class CarCompass: NSObject, CLLocationManagerDelegate {
 /// Mira da mão: sai do olho e passa logo acima de onde o polegar e o indicador se encontram.
 /// Assim a pinça clica no que está na frente dos dedos.
 struct HandRay {
-    private var filter = OneEuro(minCutoff: 1.3, beta: 9)
+    private var filter: OneEuro
+    init(minCutoff: Float = 1.3, beta: Float = 9) { filter = OneEuro(minCutoff: minCutoff, beta: beta) }
     private var past: [(t: Double, d: SIMD3<Float>)] = []
     private var fix = SIMD3<Float>(repeating: 0)
     private(set) var origin = SIMD3<Float>(repeating: 0), direction = SIMD3<Float>(0, 0, -1)

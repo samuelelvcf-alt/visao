@@ -4,7 +4,7 @@ import simd
 /// O chão é lava: lê a sala, põe lava só onde o chão está livre e faz uma pista com obstáculos.
 final class LavaRunGame: SceneArena, Placeable, Buttoned {
     let id: Float = 36
-    var floor: Float = 1.3 { didSet { guard stage == .scan else { return }; if abs(map.floorY + floor) > 0.06 { map.clearAll() }; map.floorY = -floor } }
+    var floor: Float = 1.3 { didSet { guard stage == .scan else { return }; if abs(map.floorY + floor) > 0.12 { map.clearAll() }; map.floorY = -floor } }
     /// O ARKit já achou o chão.
     var floorSeen = false
     var wall: Float = 2.4, events: [String] = []
@@ -126,13 +126,13 @@ final class LavaRunGame: SceneArena, Placeable, Buttoned {
         bits.removeAll { $0.life < 0 || $0.p.y < -floor }
         switch stage {
         case .scan:
-            scanTime += dt; map.walk(eye); refreshAt -= dt
-            if refreshAt <= 0 { refreshAt = 0.6; map.refresh() }
+            scanTime += dt; map.time = time; map.walk(eye); refreshAt -= dt
+            if refreshAt <= 0 { refreshAt = 0.35; map.refresh() }
             if Int(scanTime / 1.7) != sweep { sweep = Int(scanTime / 1.7); events.append("toque") }
             if textTime < 0 { text = !floorSeen ? "Aponte para o chão para eu achar a altura" : map.area < 0.6 ? "Aponte para o chão e ande devagar" : (map.sides < 9 ? "Vire e dê uns passos: mostre chão, móveis e paredes" : "Quase! Mostre os cantos que faltam"); textTime = 0.3 }
             if progress >= 1, scanTime > 10 { endScan() }
         case .model:
-            shown += dt; if shown > 6 { stage = .start; spot = nil; say("Clique no chão onde vai ser o COMEÇO", 6) }
+            shown += dt; map.time = time; if shown > 2 { stage = .start; spot = nil; say("Clique no chão onde vai ser o COMEÇO", 6) }
         case .start, .finish:
             if textTime < 0 { text = marking ? "Clique onde não pode pisar" : (stage == .start ? "Clique no chão: COMEÇO" : "Clique no chão: FINAL") }
             if hands.h.contains(where: { $0.began || $0.poked }) { confirm(eye: eye) }
@@ -239,10 +239,9 @@ final class LavaRunGame: SceneArena, Placeable, Buttoned {
         var o: [Solid] = []
         let r = Root(p: P3(0, map.floorY, 0)), v = map.version
         switch stage {
-        case .scan: o.append(Solid(key: "sala", version: v, vertices: { [map] in map.mesh() }, tint: SIMD4(0.2, 0.9, 1, 1), shadow: false, place: r, ext: SIMD4(0, 1.7, 0, 0), soft: true))
-        case .model:
-            o.append(Solid(key: "sala", version: v, vertices: { [map] in map.mesh() }, tint: SIMD4(0.2, 0.9, 1, max(0, 1 - shown)), shadow: false, place: r, ext: SIMD4(0, 1.7, 0, 0), soft: true))
-            let k = smooth(shown / 1.1) * smooth((6 - shown) / 0.8); o.append(Solid(key: "sala", version: v, vertices: { [map] in map.mesh() }, tint: SIMD4(1, 1, 1, 1), shadow: false, place: Root(p: P3(0, -0.28, -0.85), yaw: shown * 0.7, k: 0.115 * max(0.01, k)), ext: SIMD4(1, 0, 0, 0)))
+        case .scan, .model:
+            let k = stage == .model ? 1 + 1.6 * sin(min(1, shown / 1.2) * .pi) : 1
+            o.append(Solid(key: "tapete", version: v, vertices: { [map] in map.carpet() }, tint: SIMD4(1.0, 0.62, 0.30, k), shadow: false, place: r, soft: true))
         default:
             // os móveis de verdade escondem o que fica atrás deles
             o.append(Solid(key: "moveis", version: v, vertices: { [map] in map.mesh(minimum: 6, floor: false) }, shadow: false, place: r, hide: true))

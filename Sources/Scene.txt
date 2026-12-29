@@ -67,6 +67,11 @@ vec4 scenePixel(vec3 p, vec3 o, vec3 n, vec4 col, vec4 uv, vec4 ti, vec4 ex TA){
     if (th < 0.5 || th > 3.5) s *= 1.0 - 0.45 * rim; return vec4(tone(s, ex_ * 1.15), 1.0); }
   if (m > 11.5 && m < 12.5) { // fumaça, poeira, fogo: bola macia virada para o olho
     float r = length(o.xy) * 2.0; float n1 = fb2l(o.xy * 5.0 + vec2(ex.y * 7.0, ex.y * 3.0 - t * 0.5 * (1.0 + ex.x))); float al = smoothstep(1.0, 0.15, r + (n1 - 0.45) * 0.9) * ti.w; if (al < 0.004) return vec4(0.0); if (ex.x > 0.01) { vec3 f = mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.82, 0.35), smoothstep(0.75, 0.1, r + (n1 - 0.45))) * 1.5; vec3 sm = lin(ti.xyz) * 0.5; return vec4(mix(sm, f, ex.x) * al, al * mix(1.0, 0.25, ex.x)); } vec3 s = ti.xyz * (S[2].xyz * 0.9 + S[1].xyz * (0.35 + 0.35 * sat(dot(normalize(vec3(o.xy, 0.35)), vec3(0.3, 0.8, 0.5))))); return vec4(tone(s, ex_) * al, al); }
+  if (m > 25.5 && m < 26.5) { // tapete de luz: chão que o app já entendeu; col.x = quanto, col.z = quando apareceu
+    float a = smoothstep(0.30, 0.62, col.x) * smoothstep(0.0, 1.1, t - col.z); if (a < 0.004) return vec4(0.0);
+    float rim = a * (1.0 - smoothstep(0.58, 0.96, col.x)); float g = ns2(p.xz * 1.1 + vec2(t * 0.06, -t * 0.04));
+    float al = a * (0.15 + 0.12 * g + 0.40 * rim) * ti.w; return vec4(mix(ti.xyz, vec3(1.0), 0.55 * rim) * al, al);
+  }
   if (m > 13.5 && m < 14.5) { // holograma: marca do lugar e encaixes
     float r = length(o.xz); float fr = pow(1.0 - abs(dot(n, v)), 1.5); float ln = smoothstep(0.75, 1.0, sin((p.y * 0.6 + p.x + p.z) * 260.0 - t * 5.0)); float al = ex.x > 0.5 ? smoothstep(1.0, 0.985, r) * (smoothstep(0.93, 0.965, r) + 0.10 + 0.35 * smoothstep(0.03, 0.0, abs(fract(r * 3.0 - t * 0.6) - 0.5) * 0.4)) : (0.16 + 0.55 * fr + 0.12 * ln); al *= ti.w; return vec4(ti.xyz * al, al * 0.35); }
   if (m > 8.5 && m < 9.5) { // fantasma: ex = quanto aparece, susto, semente, preso

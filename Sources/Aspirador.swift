@@ -163,7 +163,7 @@ extension LavaRunGame: RoomReader {}
 /// Limpar a casa vira jogo: o chão some debaixo de grama, mar, espaço, lava ou neve, e o aspirador de verdade revela.
 final class CleanGame: SceneArena, Buttoned, RoomReader {
     let id: Float = 39
-    var floor: Float = 1.3 { didSet { guard stage == .scan else { return }; if abs(map.floorY + floor) > 0.06 { map.clearAll() }; map.floorY = -floor } }
+    var floor: Float = 1.3 { didSet { if stage == .scan { map.floorY = -floor } } } // acertar a altura não apaga o que já foi lido
     var floorSeen = false
     var wall: Float = 2.4, events: [String] = []
     private(set) var time: Float = 0
@@ -181,6 +181,9 @@ final class CleanGame: SceneArena, Buttoned, RoomReader {
     /// Ponto do chão para onde a pessoa olha; usado quando não dá para seguir o aspirador.
     var gaze: P3?
     private(set) var byGaze = false
+    /// Tem um móvel ou parede no caminho do olhar.
+    var blocked = false
+    private var lastGaze: P3?
     private(set) var head: P3?
     private var headTime: Float = -9, hold: Float = 0, jump: (P3, Int)?, ring: P3?
     /// O aparelho tem que procurar a ponta agora.
@@ -196,7 +199,7 @@ final class CleanGame: SceneArena, Buttoned, RoomReader {
     private var comboTime: Float = 0, clock: Float = 0, spawn: Float = 0, text = "", textTime: Float = 0, refreshAt: Float = 0, scanTime: Float = 0, sound: Float = 0, mark = 0
     init() { map.floorY = -1.3 }
     private func say(_ s: String, _ t: Float = 3) { text = s; textTime = t }
-    var progress: Float { min(1, min(map.area / 5, 1) * 0.6 + Float(map.sides) / 12 * 0.4) }
+    var progress: Float { min(1, map.area / 6) }
 
     var buttons: [ArenaButton] {
         let looks = ArenaButton(symbol: "paintpalette.fill", title: { [weak self] in "Chão: " + Self.themes[self?.theme ?? 0] }) { [weak self] in self?.nextTheme() }
@@ -271,10 +274,17 @@ final class CleanGame: SceneArena, Buttoned, RoomReader {
         bits.removeAll { $0.life < 0 || $0.p.y < -floor }
         switch stage {
         case .scan:
-            scanTime += dt; map.walk(eye); refreshAt -= dt
-            if refreshAt <= 0 { refreshAt = 0.6; map.refresh() }
-            if textTime < 0 { text = !floorSeen ? "Aponte para o chão para eu achar a altura" : "Aponte para o chão e ande devagar pelo cômodo" }
-            if progress >= 1, scanTime > 10 { endScan() }
+            scanTime += dt; map.time = time; refreshAt -= dt
+            if floorSeen {
+                map.walk(eye)
+                // pinta o chão com o olhar, como uma lanterna
+                if let q = gaze, !blocked, simd_length(SIMD2(q.x - eye.x, q.z - eye.z)) < 3.0 {
+                    let a = lastGaze.map { simd_length($0 - q) < 0.7 ? $0 : q } ?? q
+                    map.brush(SIMD2(a.x, a.z), SIMD2(q.x, q.z), r: 0.38); lastGaze = q
+                } else { lastGaze = nil }
+            }
+            if refreshAt <= 0 { refreshAt = 0.25; map.refresh() }
+            if textTime < 0 { text = !floorSeen ? "Aponte para o chão para eu achar a altura" : (map.area < 1.6 ? "Olhe para o chão que vai limpar: ele acende" : "Acenda todo o chão e aperte Pronto") }
         case .tool:
             // o círculo fica no chão, um pouco à frente, e para quando começa a aprender
             if let q = gaze, ring == nil || (hold == 0 && simd_length(q - ring!) > 0.45) { ring = P3(q.x, -floor, q.z) }
@@ -320,9 +330,8 @@ final class CleanGame: SceneArena, Buttoned, RoomReader {
     }
     var solids: [Solid] {
         var o: [Solid] = []; let r = Root(p: P3(0, map.floorY, 0)), v = map.version
-        if stage == .scan { return [Solid(key: "sala", version: v, vertices: { [map] in map.mesh() }, tint: SIMD4(0.2, 0.9, 1, 1), shadow: false, place: r, ext: SIMD4(0, 1.7, 0, 0), soft: true)] }
+        if stage == .scan { return [Solid(key: "tapete", version: v, vertices: { [map] in map.carpet() }, tint: SIMD4(0.35, 0.85, 0.80, 1), shadow: false, place: r, soft: true)] }
         guard stage != .won || dirt.part < 1 else { return [] }
-        o.append(Solid(key: "moveis", version: v, vertices: { [map] in map.mesh(minimum: 6, floor: false) }, shadow: false, place: r, hide: true))
         guard stage != .tool || clock > 0 else { return o }
         let y = -floor + 0.004, d = dirt
         for t in d.version.indices where any[t] { o.append(Solid(key: "sujo\(t)", version: d.version[t] + round * 100000, vertices: { d.mesh(t, y: y) }, shadow: false, ext: SIMD4(Float(theme), 0, 0, 0))) }
@@ -336,6 +345,7 @@ final class CleanGame: SceneArena, Buttoned, RoomReader {
         var o: [Item] = []; let one = P3(1, 1, 1)
         func ringAt(_ p: P3, _ r: Float, _ c: SIMD4<Float>) { o.append(Item(shape: .holo, p: p + P3(0, 0.012, 0), s: P3(r, 1, r), tint: c, ext: SIMD4(1, 0, 0, 0), soft: true, shadow: false)) }
         if stage == .tool, let r = ring { ringAt(r, 0.24, hold > 0 ? SIMD4(0.3, 1, 0.4, 1) : SIMD4(0.3, 0.8, 1, 1)); for i in 0..<Int(min(14, hold)) { let a = Float(i) / 14 * 2 * .pi; o.append(Item(shape: .glow, p: r + P3(sin(a) * 0.27, 0.02, -cos(a) * 0.27), s: one * 0.022, tint: SIMD4(0.3, 1, 0.4, 1), ext: SIMD4(0, 0, 1, 0), shadow: false)) } }
+        if stage == .scan, floorSeen, !blocked, let q = gaze { ringAt(P3(q.x, -floor, q.z), 0.38, SIMD4(0.75, 1, 0.95, 0.55)) }
         if stage == .run, let h = head, !lost { ringAt(h, 0.20, SIMD4(1, 1, 1, 0.75)) }
         for c in prizes {
             let k = smooth((time - c.born) / 0.4), up = P3(0, 0.03 * sin(time * 3 + c.seed), 0)

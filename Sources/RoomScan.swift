@@ -13,6 +13,34 @@ final class RoomMap {
     private(set) var clear = [Float](repeating: 0, count: n * n)
     private struct Vox { var hits: Float = 0, color = P3(0, 0, 0) }
     private var vox: [Int: Vox] = [:]
+    /// Chão que a pessoa mostrou olhando para ele, e quando cada pedaço apareceu.
+    private var painted = [Bool](repeating: false, count: n * n), born = [Float](repeating: -9, count: n * n)
+    var time: Float = 0
+    /// Olhou para o chão: esse pedaço conta, menos onde já se viu um móvel.
+    func brush(_ a: SIMD2<Float>, _ b: SIMD2<Float>, r: Float) {
+        let h = Self.n / 2, lo = simd_min(a, b) - SIMD2(repeating: r), hi = simd_max(a, b) + SIMD2(repeating: r), d = b - a, l = max(1e-6, simd_length_squared(d))
+        let i0 = max(1, Int(lo.x / Self.cell) + h - 1), i1 = min(Self.n - 2, Int(hi.x / Self.cell) + h + 1), j0 = max(1, Int(lo.y / Self.cell) + h - 1), j1 = min(Self.n - 2, Int(hi.y / Self.cell) + h + 1)
+        guard i0 <= i1, j0 <= j1 else { return }
+        for j in j0...j1 { for i in i0...i1 { let k = j * Self.n + i, c = Self.center(k), t = max(0, min(1, simd_dot(c - a, d) / l)); if simd_length(c - a - d * t) < r { painted[k] = true } } }
+    }
+    /// Aqui tem alguma coisa acima do chão.
+    func raise(_ p: P3, _ w: Float) { if let k = Self.index(p.x, p.z) { high[k] = min(60, high[k] + w) } }
+    /// Tapete de luz: o chão lido, liso e de beira redonda. Nada de quadradinhos.
+    func carpet() -> [SceneVertex] {
+        let n = Self.n, h = Self.cell / 2; var o: [SceneVertex] = []
+        // média larga, para a beira ficar redonda
+        func at(_ i: Int, _ j: Int) -> SIMD4<Float> {
+            var s: Float = 0, t: Float = 0, m: Float = 0
+            for y in (j - 2)...(j + 1) { for x in (i - 2)...(i + 1) where x >= 0 && y >= 0 && x < n && y < n { let k = y * n + x; if free[k] { s += 1; t += born[k]; m += 1 } } }
+            return SIMD4(s / 16, 0, m > 0 ? t / m : time, 0)
+        }
+        for j in 2..<(n - 2) { for i in 2..<(n - 2) {
+            let k = j * n + i; guard free[k] || free[k - 1] || free[k + 1] || free[k - n] || free[k + n] || free[k - n - 1] || free[k - n + 1] || free[k + n - 1] || free[k + n + 1] else { continue }
+            let m = Self.center(k), q = [P3(m.x - h, 0.006, m.y + h), P3(m.x + h, 0.006, m.y + h), P3(m.x + h, 0.006, m.y - h), P3(m.x - h, 0.006, m.y - h)], c = [at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j)]
+            for a in [0, 1, 2, 0, 2, 3] { o.append(SceneVertex(p: SIMD4(q[a], 1), n: SIMD4(0, 1, 0, 0), c: c[a], u: SIMD4(0, 0, 26, 1))) }
+        } }
+        return o.isEmpty ? [SceneVertex](repeating: SceneVertex(p: SIMD4(0, -99, 0, 1), n: SIMD4(0, 1, 0, 0), c: SIMD4(0, 0, 0, 0), u: SIMD4(0, 0, 26, 1)), count: 3) : o
+    }
     private(set) var version = 0
     private(set) var area: Float = 0
     private var seen = [Float](repeating: 0, count: 12)
@@ -39,7 +67,7 @@ final class RoomMap {
         vox[y * Self.n * Self.n + k, default: Vox()].hits += w
         vox[y * Self.n * Self.n + k]!.color += color * w
     }
-    func clearAll() { let z = [Float](repeating: 0, count: Self.n * Self.n); low = z; high = z; vox = [:]; walked = walked.map { _ in false }; seen = seen.map { _ in 0 }; refresh() }
+    func clearAll() { let z = [Float](repeating: 0, count: Self.n * Self.n); low = z; high = z; vox = [:]; walked = walked.map { _ in false }; painted = painted.map { _ in false }; seen = seen.map { _ in 0 }; refresh() }
     /// Por onde a pessoa passou é livre com certeza.
     func walk(_ eye: P3) {
         for a in 0..<9 { let r: Float = a == 0 ? 0 : 0.14, t = Float(a) * .pi / 4; if let k = Self.index(eye.x + cos(t) * r, eye.z + sin(t) * r) { walked[k] = true } }
@@ -52,7 +80,7 @@ final class RoomMap {
     func refresh() {
         let n = Self.n
         var f = [Bool](repeating: false, count: n * n)
-        for k in f.indices { f[k] = !danger[k] && (walked[k] || (low[k] >= 1.2 && high[k] < max(1.0, low[k] * 0.35))) }
+        for k in f.indices { f[k] = !danger[k] && (walked[k] || (painted[k] && high[k] < 2) || (low[k] >= 1.2 && high[k] < max(1.0, low[k] * 0.35))) }
         // buraquinho cercado de chão, sem nada em cima, também é chão
         for _ in 0..<2 { let c = f; for j in 1..<(n - 1) { for i in 1..<(n - 1) { let k = j * n + i; if !c[k], !danger[k], high[k] < 0.7 { var s = 0; for q in [k - 1, k + 1, k - n, k + n, k - n - 1, k - n + 1, k + n - 1, k + n + 1] where c[q] { s += 1 }; if s >= 6 { f[k] = true } } } } }
         // pontinho solto não conta
@@ -63,6 +91,7 @@ final class RoomMap {
         for j in 1..<(n - 1) { for i in 1..<(n - 1) { let k = j * n + i; if f[k] { d[k] = min(d[k], min(min(d[k - 1], d[k - n]) + a, min(d[k - n - 1], d[k - n + 1]) + b)) } } }
         for j in (1..<(n - 1)).reversed() { for i in (1..<(n - 1)).reversed() { let k = j * n + i; if f[k] { d[k] = min(d[k], min(min(d[k + 1], d[k + n]) + a, min(d[k + n + 1], d[k + n - 1]) + b)) } } }
         for i in 0..<n { for k in [i, (n - 1) * n + i, i * n, i * n + n - 1] { f[k] = false; d[k] = 0 } }
+        for k in f.indices where f[k] && !free[k] { born[k] = time }
         free = f; clear = d; area = Float(f.filter { $0 }.count) * a * a; version += 1
     }
     func room(_ x: Float, _ z: Float) -> Float { Self.index(x, z).map { clear[$0] } ?? 0 }
@@ -105,6 +134,8 @@ final class RoomMap {
         mid /= max(1, many)
         for (k, v) in vox where v.hits >= minimum {
             let y = k / N, g = k % N; if y == 0 && !floor { continue }
+            // em cima do chão livre não tem móvel: era erro de leitura, e escondia o chão
+            if !floor, free[g] { continue }
             let i = g % n, j = g / n, px: Float = (Float(i - n / 2) + 0.5) * c, pz: Float = (Float(j - n / 2) + 0.5) * c, py: Float = y == 0 ? 0 : (Float(y) + 0.5) * c, p = P3(px, py, pz), col: P3 = v.color / v.hits
             let wall = y > 0 && tall.contains(g), away = SIMD2<Float>(px, pz) - mid
             func face(_ m: P3, _ u: P3, _ w: P3) { let hide: Bool = wall && m.x * away.x + m.z * away.y > 0, gl: Float = hide ? 1 : 0.05, h: Float = c / 2, up: Float = y == 0 ? 0.002 : h, a: P3 = p + m * up, uh: P3 = u * h, wh: P3 = w * h, d1: P3 = uh + wh, d2: P3 = uh - wh, q: [P3] = [a - d1, a + d2, a + d1, a - d2]; for x in [0, 1, 2, 0, 2, 3] { o.append(SceneVertex(p: SIMD4(q[x], 1), n: SIMD4(m, 0), c: SIMD4(col, gl), u: SIMD4(x == 1 || x == 2 ? 1 : 0, x > 1 ? 1 : 0, 18, 1))) } }

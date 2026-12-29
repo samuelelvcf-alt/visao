@@ -890,6 +890,37 @@ final class VisaoTests: XCTestCase {
         for id in 42...46 { let g = Experience.make(id); XCTAssertEqual(Int(g.id), id); XCTAssertTrue(g is PadArena); XCTAssertTrue(Experience.all.contains { $0.id == id }) }
         for x in Folder.all[5].apps { XCTAssertNotNil(AppInfo.direct[x]); XCTAssertEqual(AppInfo.named(x).id, x) }
     }
+    func testFaxinaLeOChaoComOOlharSemBuracos() {
+        let g = CleanGame(); g.floorSeen = true
+        for x in stride(from: Float(-1.9), to: -0.9, by: 0.07) { for z in stride(from: Float(-2.4), to: -1.0, by: 0.07) { g.map.raise(P3(x, 0, z), 4) } }
+        func look(_ n: Int) { for i in 0..<n { let t = Float(i) / 60; g.gaze = P3(1.5 * sin(t * 1.1), -g.floor, -1.5 + 0.9 * sin(t * 0.43)); g.update(dt: 1 / 60, eye: .zero, hands: []); g.events = [] } }
+        look(600); let before = g.map.area; XCTAssertGreaterThan(before, 4)
+        // o app acerta a altura no meio da leitura: nada se apaga
+        g.floor = 1.6; look(20); XCTAssertGreaterThan(g.map.area, before * 0.95, "a leitura não pode sumir")
+        let n = RoomMap.n; var holes = 0, sofa = 0
+        for j in 3..<(n - 3) { for i in 3..<(n - 3) { let k = j * n + i, c = RoomMap.center(k), f = g.map.free
+            if !f[k], f[k - 2], f[k + 2], f[k - 2 * n], f[k + 2 * n] { holes += 1 }
+            if f[k], c.x > -1.8, c.x < -1.0, c.y > -2.3, c.y < -1.1 { sofa += 1 } } }
+        XCTAssertEqual(holes, 0, "chão sem falhas"); XCTAssertEqual(sofa, 0, "sofá não é chão")
+        XCTAssertGreaterThan(g.map.carpet().count, 1000); XCTAssertEqual(g.solids.map(\.key), ["tapete"])
+        // com um móvel na frente do olhar, não acende
+        let area = g.map.area; g.blocked = true; g.gaze = P3(2.6, -1.6, 1); for _ in 0..<60 { g.update(dt: 1 / 60, eye: .zero, hands: []) }; XCTAssertEqual(g.map.area, area, accuracy: 0.05)
+        g.endScan(); g.useGaze(); g.go(); XCTAssertEqual(g.stage, .run); XCTAssertFalse(g.solids.contains { $0.hide }, "nada escondendo o chão")
+    }
+    func testMaoFechadaNoJoyConNaoSome() {
+        var p: [HandSample.Joint: SIMD2<Float>] = [.wrist: SIMD2(0, 0), .indexMCP: SIMD2(10, 80), .middleMCP: SIMD2(0, 84), .ringMCP: SIMD2(-10, 80)]
+        XCTAssertTrue(HandTracker.enough(p, grip: true)); XCTAssertFalse(HandTracker.enough(p, grip: false)); p[.wrist] = nil; XCTAssertFalse(HandTracker.enough(p, grip: true))
+    }
+    func testLaminaNaoTremeComAMaoParada() {
+        var w = WandPair(), hs: [GameHand] = [], last = P3(0, 0, 0), move: Float = 0, shake: Float = 0
+        for i in 0..<600 {
+            if i % 2 == 0 { let n = P3(sin(Float(i) * 12.9), sin(Float(i) * 78.2), sin(Float(i) * 37.7)) * 0.005; var h = fist(P3(0.1, -0.2, -0.45) + n, 1, Double(i) / 60); h.lean = simd_normalize(P3(n.y * 16, 1, n.x * 16)); if i > 60 { shake += simd_length(h.position - (hs.first?.position ?? h.position)) }; hs = [h] }
+            w.update(hs, pad: PadState(), eye: .zero, dt: 1 / 60); if i > 60 { move += simd_length(w.w[1].drawBase - last) }; last = w.w[1].drawBase
+        }
+        XCTAssertLessThan(move, shake * 0.45)
+        // a mão some por um instante: a lâmina espera
+        for _ in 0..<15 { w.update([], pad: PadState(), eye: .zero, dt: 1 / 60) }; XCTAssertTrue(w.w[1].on); for _ in 0..<20 { w.update([], pad: PadState(), eye: .zero, dt: 1 / 60) }; XCTAssertFalse(w.w[1].on)
+    }
     func testSegurandoOJoyConAMaoNaoFazGesto() {
         let p = Pad(store: UserDefaults(suiteName: "teste.segurando")!)
         for (k, v) in [(Pad.Kind.none, false), (.other, false), (.half, true), (.pair, true)] { p.kind = k; XCTAssertEqual(p.held, v) }

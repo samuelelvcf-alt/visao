@@ -72,7 +72,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     /// Recorte da Apple: só fica ligado com a mão aparecendo, para poupar bateria.
     private var wantsMatte = false, hasMatte = false, matteAt = -99.0
     // controle Bluetooth
-    private var padAim = PadAim(), padRays = [HandRay(), HandRay()], padRayAt = [-9.0, -9.0], padSpot: [SIMD2<Float>?] = [nil, nil], padNow = 1, padVote = 0, padAt = -999.0, padSeen = -999.0, padHand = false, padSide = false, padAsked = false, padOpen: Double?
+    private var padAim = PadAim(), padRays = [HandRay(minCutoff: 0.8, beta: 7), HandRay(minCutoff: 0.8, beta: 7)], padSteady = [SteadyDepth(), SteadyDepth()], padRayAt = [-9.0, -9.0], padSpot: [SIMD2<Float>?] = [nil, nil], padNow = 1, padVote = 0, padAt = -999.0, padSeen = -999.0, padHand = false, padSide = false, padAsked = false, padOpen: Double?
     // trava de viagem
     private var carLock = CarLock(), carTime = 0.0
     private lazy var compass: CarCompass = { let c = CarCompass(); c.onCourse = { [weak self] in self?.carLock.gps($0, at: self?.carTime ?? 0) }; return c }()
@@ -88,6 +88,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     /// Mundos com objetos de verdade (Lua e fundo do mar).
     private var realWorld: WorldScene?
     private var pinchOn = [false, false]
+    private var pin: (id: UUID, at: SIMD3<Float>)?, lastEyeAt = 0.0, gazeAt = 0.0
     private let scanner = DepthScanner()
     // aspirador, foto de outro celular e nome do craque
     private let grabber = PhotoGrabber(), toolQueue = DispatchQueue(label: "aspirador", qos: .userInitiated)
@@ -1036,7 +1037,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             k.wallRay = { [weak self] o, d in self?.roomHit(o, d) }
             (g as? LanternGame)?.tape = demo == nil ? TunePlayer() : nil
         }
-        if g is RoomReader { scanner.prepare(); planesAt = 0 }
+        if g is RoomReader { if g is LavaRunGame { scanner.prepare() }; planesAt = 0; pin = nil }
         if let f = g as? PhotoSpace { startPhoto(f) }
         FootballGame.onWatch = { [weak self] m in DispatchQueue.main.async { self?.watchMatch(m) } }
         FootballGame.onList = { [weak self] in DispatchQueue.main.async { guard let self else { return }; if let a = self.arenaPanel { self.close(a) }; self.open(AppInfo.named("futebol")) } }
@@ -1071,7 +1072,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         floorAt = lastTime
         let down = ARRaycastQuery(origin: eye, direction: SIMD3(0, -1, 0), allowing: .existingPlaneInfinite, alignment: .horizontal)
         let found = session.raycast(down).map { self.gameFrame.origin.y - $0.worldTransform.columns.3.y }.filter { $0 > 0.65 && $0 < 2.1 }.max()
-        if found != nil { (g as? RoomReader)?.floorSeen = true }
+        if let f = found, let r = g as? RoomReader, !r.floorSeen { r.floorSeen = true; g.floor = f; game = g; return } // a primeira medida vale inteira
         if let f = found, abs(f - g.floor) > 0.02 { g.floor += (f - g.floor) * (g.time < 1.5 ? 1 : 0.3); game = g }
     }
 
@@ -1174,11 +1175,47 @@ final class WorldController: UIViewController, ARSessionDelegate {
         f?.veil = SIMD4(world.mix, 1 - immersionNow, simd_length(SIMD2(e.x, e.z)), 0)
         return f
     }
+    /// Prende o jogo num ponto do chão: quando o ARKit se corrige, o chão do jogo acompanha.
+    private func followFloor(_ f: ARFrame) {
+        guard let g = game as? RoomReader, g.floorSeen, demo == nil else { pin = nil; return }
+        guard let p = pin else {
+            let a = ARAnchor(name: "chao", transform: simd_float4x4(SIMD4(1, 0, 0, 0), SIMD4(0, 1, 0, 0), SIMD4(0, 0, 1, 0), SIMD4(gameFrame.origin, 1)))
+            session.add(anchor: a); pin = (a.identifier, gameFrame.origin); return
+        }
+        guard let a = f.anchors.first(where: { $0.identifier == p.id }) else { return }
+        let now = a.transform.columns.3.xyz, d = now - p.at
+        if simd_length(d) > 0.002 { gameFrame.origin += d; pin = (p.id, now) }
+    }
+    /// Faxina: o chão é o que a pessoa olha; aqui só se descobre o que está no caminho.
+    private func watchFloor(_ f: ARFrame, _ g: CleanGame) {
+        let frame = gameFrame, map = g.map, floor = gameFrame.origin.y - g.floor
+        if f.timestamp - gazeAt > 0.1 {
+            gazeAt = f.timestamp
+            let d = simd_normalize(-camera.columns.2.xyz - camera.columns.1.xyz * 0.12)
+            let hit = session.raycast(ARRaycastQuery(origin: eye, direction: d, allowing: .existingPlaneGeometry, alignment: .any)).first?.worldTransform.columns.3.xyz
+            g.blocked = hit.map { $0.y > floor + 0.15 } ?? false
+        }
+        guard f.timestamp - planesAt > 0.5 else { return }
+        planesAt = f.timestamp
+        for p in f.rawFeaturePoints?.points ?? [] {
+            let v = p - eye, h = p.y - floor, l = simd_length(SIMD2(v.x, v.z))
+            if h > 0.14, h < 1.5, l > 0.5, l < 2.5 { map.raise(frame.local(p), 0.4) }
+        }
+        for case let p as ARPlaneAnchor in f.anchors where p.alignment == .horizontal {
+            let y = p.transform.columns.3.y; guard y > floor + 0.15, y < eye.y - 0.1 else { continue }
+            let e = p.planeExtent, turn = simd_quatf(angle: e.rotationOnYAxis, axis: SIMD3(0, 1, 0)), edge = p.geometry.boundaryVertices
+            for i in 0...min(24, Int(e.width / 0.08)) { for j in 0...min(24, Int(e.height / 0.08)) {
+                let q = p.center + turn.act(SIMD3<Float>((Float(i) + 0.5) * 0.08 - e.width / 2, 0, (Float(j) + 0.5) * 0.08 - e.height / 2))
+                if Self.inside(q, edge) { map.raise(frame.local((p.transform * SIMD4(q, 1)).xyz), 3) }
+            } }
+        }
+    }
     /// Lê a sala para o jogo da lava: profundidade da câmera e superfícies do ARKit.
     private func scanRoom(_ f: ARFrame) {
         guard let g = game as? RoomReader, let height = (game as? Arena)?.floor, g.wantsScan else { return }
         if planesAt == 0 { session.run(configuration()) } // passa a procurar paredes também
         guard g.floorSeen else { return }
+        if let c = game as? CleanGame { watchFloor(f, c); return }
         let frame = gameFrame, map = g.map, floor = gameFrame.origin.y - height
         if f.timestamp - planesAt > 0.8 {
             planesAt = f.timestamp
@@ -1187,16 +1224,18 @@ final class WorldController: UIViewController, ARSessionDelegate {
                 let e = p.planeExtent, turn = simd_quatf(angle: e.rotationOnYAxis, axis: SIMD3(0, 1, 0)), y = p.transform.columns.3.y, wallish = p.alignment == .vertical
                 if !wallish, y > eye.y - 0.15 { continue }
                 if !wallish, abs(y - floor) > 0.06, y < floor { continue }
+                let edge = p.geometry.boundaryVertices // copiar isto a cada ponto travava a tela
                 for i in 0...min(60, Int(e.width / 0.1)) { for j in 0...min(60, Int(e.height / 0.1)) {
                     let px: Float = (Float(i) + 0.5) * 0.1 - e.width / 2, pz: Float = (Float(j) + 0.5) * 0.1 - e.height / 2, q = p.center + turn.act(SIMD3<Float>(px, 0, pz))
-                    guard Self.inside(q, p.geometry.boundaryVertices) else { continue }
+                    guard Self.inside(q, edge) else { continue }
                     map.add(frame.local((p.transform * SIMD4(q, 1)).xyz), eye: frame.local(eye), color: SIMD3(0.55, 0.62, 0.66), weight: 0.35)
                 } }
             }
         }
+        let at = f.camera.transform.columns.3.xyz // guardar o quadro inteiro deixava a câmera sem memória
         scanner.read(f, floor: floor, local: { frame.local($0) }) { [weak self] list in
             guard let self, let now = self.game as? RoomReader, now === g, now.wantsScan else { return }
-            let e = self.gameFrame.local(f.camera.transform.columns.3.xyz)
+            let e = self.gameFrame.local(at)
             for x in list { map.add(x.p, eye: e, color: x.color, weight: x.w) }
         }
     }
@@ -1532,14 +1571,17 @@ final class WorldController: UIViewController, ARSessionDelegate {
             asleepByStill = false
         }
         if world.isSleep || callPanel != nil || cinema != nil || car { still.reset() } else if placed, still.update(eye, -camera.columns.2.xyz, time: frame.timestamp) { rest(keep: true); return }
+        tracker.gripping = Pad.shared.held
         tracker.process(frame.capturedImage, time: frame.timestamp, camera: camera, intrinsics: intrinsics)
         if frame.timestamp - handSeen > 0.25 { lostHand() }
         scanRoom(frame)
         followTool(frame)
         watchPhone(frame)
         // quando o ARKit se corrige, tudo dá um pulo junto: leva o mundo com ele
-        if let l = lastEye, placed, simd_length(eye - l) > 0.18 { shiftWorld(eye - l) }
-        lastEye = eye
+        // andar durante um tranco não é pulo: só vale o que passa da velocidade de uma pessoa
+        if let l = lastEye, placed, simd_length(eye - l) > max(0.18, 3.5 * Float(frame.timestamp - lastEyeAt)) { shiftWorld(eye - l) }
+        lastEye = eye; lastEyeAt = frame.timestamp
+        followFloor(frame)
         step(frame.timestamp)
         guard renderer?.isReady ?? true else { return }
         CATransaction.begin()
@@ -1566,7 +1608,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
         for p in panels { p.pose.position += d }
         world.frame.origin += d
         bed.frame.origin += d
-        gameFrame.origin += d
+        // jogo no chão de verdade fica preso no chão, não vai junto
+        if !(game is RoomReader) { gameFrame.origin += d }
         Sculpture.shared.frame?.origin += d
         TrackLine.shared.frame?.origin += d
     }
@@ -1793,13 +1836,13 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let held = padHands(mine.map { ($0.hand, $0.at.depth) })
         handle(mine.first?.hand)
         gameHands = game == nil ? [] : mine.enumerated().map { n, m in
-            let h = m.hand, z = n == 0 ? handZ : m.at.depth
+            let h = m.hand, z = Pad.shared.two && n < min(2, held.count) ? padSteady[held[n]].update(h, raw: m.at.depth) : n == 0 ? handZ : m.at.depth
             var g = GameHand(position: gameFrame.local(h.palm.map { h.world($0, depth: z) } ?? m.at.position), time: h.time, open: h.isOpen)
             g.tip = gameFrame.local(h.points[.indexTip].map { h.world($0, depth: z) } ?? m.at.position)
             g.pointing = h.isPointing
             // de que lado é a mão: o controle sabe; sem ele, vale o lugar na imagem
             g.side = Pad.shared.two && n < held.count ? held[n] : mine.count > 1 ? ((h.palm?.x ?? 0) < (mine[1 - min(n, 1)].hand.palm?.x ?? 0) ? 0 : 1) : (h.right == false ? 0 : 1)
-            if let a = h.points[.wrist], let b = h.points[.middleMCP] ?? h.points[.indexMCP] { let d = gameFrame.local(h.world(b, depth: z)) - gameFrame.local(h.world(a, depth: z)), l = simd_length(d); if l > 0.01 { g.lean = d / l } }
+            if let a = h.points[.wrist], let b = h.knuckleRow ?? h.points[.middleMCP] { let d = gameFrame.local(h.world(b, depth: z)) - gameFrame.local(h.world(a, depth: z)), l = simd_length(d); if l > 0.01 { g.lean = d / l } }
             if g.pointing, game is SceneArena, let t = h.points[.indexTip], pick(eye, simd_normalize(h.world(t, depth: z) - eye)) != nil { g.pointing = false }
             // a pinça só vale para o jogo se não pegou uma janela
             // nas cenas, a pinça segura até abrir bem os dedos
@@ -1833,8 +1876,14 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if Pad.shared.two {
             if all.count > 1 {
                 // com as duas à vista, vale o lugar de cada uma
-                let x = all.prefix(2).map { $0.0.palm?.x ?? 0 }
-                side[0] = x[0] < x[1] ? 0 : 1; side[1] = 1 - side[0]; padVote = 0
+                let q = all.prefix(2).map { $0.0.palm ?? .zero }
+                side[0] = q[0].x < q[1].x ? 0 : 1
+                // cruzou os braços: cada controle continua com a mão que já era dele
+                if let a = padSpot[0], let b = padSpot[1], lastTime - padRayAt[0] < 0.25, lastTime - padRayAt[1] < 0.25 {
+                    let keep = simd_length(q[0] - a) + simd_length(q[1] - b), swap = simd_length(q[0] - b) + simd_length(q[1] - a)
+                    if abs(keep - swap) > 40 { side[0] = keep < swap ? 0 : 1 }
+                }
+                side[1] = 1 - side[0]; padVote = 0
             } else if let s = all.first?.0 {
                 // só uma: a câmera às vezes troca direita com esquerda, vale a maioria
                 if lastTime - max(padRayAt[0], padRayAt[1]) > 0.6 { padVote = 0 }
@@ -1847,9 +1896,9 @@ final class WorldController: UIViewController, ARSessionDelegate {
             }
         }
         for (i, (s, z)) in all.prefix(Pad.shared.two ? 2 : 1).enumerated() {
-            guard let k = s.points[.indexMCP] ?? s.palm else { continue }
+            guard let k = s.fist ?? s.palm else { continue }
             let n = side[i]
-            if s.time - padRayAt[n] > 0.4 { padRays[n].reset() }
+            if s.time - padRayAt[n] > 0.4 { padRays[n].reset(); padSteady[n].reset() }
             padRays[n].update(fingers: s.world(k, depth: z), eye: s.camera.columns.3.xyz, up: s.camera.columns.1.xyz, lift: 0.05, at: s.time)
             padRayAt[n] = s.time; padSpot[n] = k
         }

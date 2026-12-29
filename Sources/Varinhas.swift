@@ -46,7 +46,21 @@ struct Wand {
     var on = false, base = P3(0, 0, 0), dir = P3(0, 0.3, -0.95), fire = false, began = false, ended = false
     var oldBase = P3(0, 0, 0), oldDir = P3(0, 0.3, -0.95), fresh = false, step: Float = 0.03
     var tail: [P3] = []
-    fileprivate var time = -9.0, lost: Float = 0
+    fileprivate var time = -9.0, lost: Float = 0, since: Float = 0
+    // a mão chega 30 vezes por segundo e atrasada: alisa e adianta o desenho
+    private var place = OneEuro(minCutoff: 1.4, beta: 14), point = OneEuro(minCutoff: 0.4, beta: 1.8), go = P3(0, 0, 0), swing = P3(0, 0, 0)
+    fileprivate(set) var drawBase = P3(0, 0, 0), drawDir = P3(0, 0.3, -0.95)
+    fileprivate mutating func take(_ p: P3, _ d: P3, at t: Double, jump: Bool, gap: Float) {
+        if jump { place.reset(); point.reset(); go = P3(0, 0, 0); swing = P3(0, 0, 0) }
+        oldBase = jump ? p : base; oldDir = jump ? d : dir
+        base = place.filter(p, at: t); dir = unit(point.filter(d, at: t))
+        if !jump { let k: Float = 0.55; go += ((base - oldBase) / max(0.008, gap) - go) * k; swing += ((dir - oldDir) / max(0.008, gap) - swing) * k }
+    }
+    fileprivate mutating func aim(after s: Float) {
+        // adianta no máximo 90 ms; parado, não adianta nada
+        let k = min(0.09, s + 0.06) * smooth((simd_length(go) + simd_length(swing) * 0.15 - 0.22) / 0.45)
+        drawBase = base + go * k; drawDir = unit(dir + swing * k)
+    }
 }
 struct WandPair {
     var w = [Wand(), Wand()]
@@ -60,16 +74,16 @@ struct WandPair {
             w[i].fire = now; w[i].began = now && !was; w[i].ended = was && !now
             guard let h = mine[i] else {
                 w[i].lost += dt
-                if w[i].lost > 0.25 { w[i].on = false; w[i].tail = [] }
+                w[i].aim(after: 0)
+                if w[i].lost > 0.40 { w[i].on = false; w[i].tail = [] }
                 continue
             }
-            w[i].lost = 0
-            guard h.time != w[i].time else { continue }
+            w[i].lost = 0; w[i].since += dt
+            guard h.time != w[i].time else { w[i].aim(after: w[i].since); continue }
+            w[i].since = 0
             let out = unit(h.position - eye), aim = unit(out * 0.62 + h.lean * 0.80 + P3(0, 0.12, 0)), gap = Float(h.time - w[i].time)
-            let jump = !w[i].on || gap > 0.25 || simd_length(h.position - w[i].base) > 0.6
-            w[i].oldBase = jump ? h.position : w[i].base; w[i].oldDir = jump ? aim : w[i].dir
-            w[i].base = jump ? h.position : w[i].base + (h.position - w[i].base) * 0.85
-            w[i].dir = jump ? aim : unit(w[i].dir + (aim - w[i].dir) * 0.7)
+            let jump = !w[i].on || gap > 0.40 || simd_length(h.position - w[i].base) > 0.6
+            w[i].take(h.position, aim, at: h.time, jump: jump, gap: gap); w[i].aim(after: 0)
             w[i].on = true; w[i].time = h.time; w[i].fresh = !jump; w[i].step = max(0.008, min(0.2, gap))
             if jump { w[i].tail = [] }
             w[i].tail.append(w[i].base + w[i].dir * length); if w[i].tail.count > 7 { w[i].tail.removeFirst() }
@@ -98,9 +112,9 @@ struct WandPair {
     func items(_ i: Int, tint c: P3) -> [Item] {
         let a = w[i]
         guard a.on else { return [] }
-        let q = turn(P3(0, 1, 0), to: a.dir)
-        var o = [Item(shape: .tube, p: a.base - a.dir * 0.05, q: q, s: P3(0.020, 0.22, 0.020), tint: SIMD4(0.62, 0.46, 0.22, 1)),
-                 Item(shape: .leaf, p: a.base + a.dir * 0.13, q: q, s: P3(0.050, length - 0.13, 0.050), tint: SIMD4(c, 1), ext: SIMD4(0, 0, 0.30, 0))]
+        let q = turn(P3(0, 1, 0), to: a.drawDir)
+        var o = [Item(shape: .tube, p: a.drawBase - a.drawDir * 0.05, q: q, s: P3(0.020, 0.22, 0.020), tint: SIMD4(0.62, 0.46, 0.22, 1)),
+                 Item(shape: .leaf, p: a.drawBase + a.drawDir * 0.13, q: q, s: P3(0.050, length - 0.13, 0.050), tint: SIMD4(c, 1), ext: SIMD4(0, 0, 0.30, 0))]
         for (k, p) in a.tail.dropLast().enumerated() { let r = 0.005 + 0.0022 * Float(k); o.append(Item(shape: .glow, p: p, s: P3(r, r, r), tint: SIMD4(c, 1), shadow: false)) }
         return o
     }
