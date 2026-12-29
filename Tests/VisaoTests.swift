@@ -890,6 +890,10 @@ final class VisaoTests: XCTestCase {
         for id in 42...46 { let g = Experience.make(id); XCTAssertEqual(Int(g.id), id); XCTAssertTrue(g is PadArena); XCTAssertTrue(Experience.all.contains { $0.id == id }) }
         for x in Folder.all[5].apps { XCTAssertNotNil(AppInfo.direct[x]); XCTAssertEqual(AppInfo.named(x).id, x) }
     }
+    func testSegurandoOJoyConAMaoNaoFazGesto() {
+        let p = Pad(store: UserDefaults(suiteName: "teste.segurando")!)
+        for (k, v) in [(Pad.Kind.none, false), (.other, false), (.half, true), (.pair, true)] { p.kind = k; XCTAssertEqual(p.held, v) }
+    }
     func testListaELancesDoFutebol() {
         let list = Data(#"{"events":[{"id":"9","date":"2026-12-28T08:00Z","status":{"displayClock":"0'","type":{"state":"pre"}},"competitions":[{"altGameNote":"Liga B","competitors":[{"homeAway":"home","score":"0","team":{"id":"5","displayName":"A"}},{"homeAway":"away","score":"0","team":{"id":"6","displayName":"B"}}]}]},{"id":"8","competitions":[]},{"id":"7","date":"2026-12-28T07:00Z","status":{"displayClock":"61'","type":{"state":"in"}},"competitions":[{"altGameNote":"Liga A","playByPlayAvailable":true,"competitors":[{"homeAway":"home","score":"1","team":{"id":"1","displayName":"Western Sydney","color":"cc0000"}},{"homeAway":"away","score":"2","team":{"id":"2","displayName":"Canberra United"}}]}]}]}"#.utf8)
         let m = MatchFeed.matches(list); XCTAssertEqual(m.map(\.id), ["7", "9"], "ao vivo vem primeiro"); XCTAssertEqual(m[0].clock, "61'"); XCTAssertEqual(m[0].away.score, 2); XCTAssertEqual(m[0].league, "Liga A")
