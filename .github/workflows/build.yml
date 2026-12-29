@@ -6,7 +6,7 @@ permissions: { contents: write }
 concurrency: { group: testes, cancel-in-progress: true }
 jobs:
   simulador:
-    strategy: { fail-fast: false, matrix: { mac: [macos-15-intel, macos-26, macos-14, macos-15] } }
+    strategy: { fail-fast: false, matrix: { mac: [macos-15-intel, macos-26, macos-15] } }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 45
     steps:
