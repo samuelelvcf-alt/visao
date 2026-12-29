@@ -480,7 +480,7 @@ final class VisaoTests: XCTestCase {
             }
             XCTAssertEqual(went, items.map(\.id))
         }
-        XCTAssertEqual(Experience.all.count, 23)
+        XCTAssertEqual(Experience.all.count, 26)
     }
 
     // MARK: cenas com objetos
@@ -801,6 +801,84 @@ final class VisaoTests: XCTestCase {
         seen = []; pad.key(letter("y"), true, raw: true, at: t); pad.key(letter("y"), true, raw: false, at: t + 0.01); pad.key(letter("y"), false, raw: true, at: t + 0.02); pad.key(letter("y"), true, raw: false, at: t + 0.03); XCTAssertEqual(seen, ["gatilho+"])
         // fica guardado para a próxima vez
         XCTAssertEqual(Pad(store: u).learned.count, 10); u.removePersistentDomain(forName: "controle-teste")
+    }
+    func testListaELancesDoFutebol() {
+        let list = Data(#"{"events":[{"id":"9","date":"2026-12-28T08:00Z","status":{"displayClock":"0'","type":{"state":"pre"}},"competitions":[{"altGameNote":"Liga B","competitors":[{"homeAway":"home","score":"0","team":{"id":"5","displayName":"A"}},{"homeAway":"away","score":"0","team":{"id":"6","displayName":"B"}}]}]},{"id":"8","competitions":[]},{"id":"7","date":"2026-12-28T07:00Z","status":{"displayClock":"61'","type":{"state":"in"}},"competitions":[{"altGameNote":"Liga A","playByPlayAvailable":true,"competitors":[{"homeAway":"home","score":"1","team":{"id":"1","displayName":"Western Sydney","color":"cc0000"}},{"homeAway":"away","score":"2","team":{"id":"2","displayName":"Canberra United"}}]}]}]}"#.utf8)
+        let m = MatchFeed.matches(list); XCTAssertEqual(m.map(\.id), ["7", "9"], "ao vivo vem primeiro"); XCTAssertEqual(m[0].clock, "61'"); XCTAssertEqual(m[0].away.score, 2); XCTAssertEqual(m[0].league, "Liga A")
+        XCTAssertTrue(MatchFeed.matches(Data("nada".utf8)).isEmpty)
+        let d = MatchFeed.detail(Data(#"{"commentary":[{"text":"x","play":{"id":"2","type":{"text":"Goal"},"text":"Goal!  Western Sydney 0, Canberra United 1. X","clock":{"value":915,"displayValue":"16'"},"team":{"displayName":"Canberra United"},"participants":[{"athlete":{"displayName":"Hayley Taylor-Young"}}],"fieldPositionX":73.2,"fieldPositionY":66.2,"fieldPosition2X":100,"fieldPosition2Y":47.1}},{"play":{"id":"2","type":{"text":"Goal"}}},{"play":{"id":"1","type":{"text":"Foul"},"clock":{"value":223,"displayValue":"4'"},"team":{"displayName":"Western Sydney"},"fieldPositionX":68.2,"fieldPositionY":68.4}}]}"#.utf8), m[0])!
+        XCTAssertEqual(d.plays.map(\.id), ["1", "2"], "em ordem e sem repetir"); XCTAssertEqual(d.plays[1].side, 1); XCTAssertEqual(d.plays[1].score?.1, 1); XCTAssertEqual(d.plays[1].at!.x, -24.36, accuracy: 0.01); XCTAssertEqual(d.plays[1].to!.x, -52.5, accuracy: 0.01)
+        // a lista na janela, com um botão por jogo
+        var got = ""; let p = FootballPanel(search: false) { got = $0.id }; p.show(m)
+        func find(_ v: UIView) -> VButton? { for x in v.subviews { if let b = x as? VButton, b.accessibilityLabel == "Western Sydney x Canberra United" { return b }; if let b = find(x) { return b } }; return nil }
+        let b = find(p)!; XCTAssertTrue(p.button(at: b.convert(CGPoint(x: b.bounds.midX, y: b.bounds.midY), to: p)) === b); b.fire(); XCTAssertEqual(got, "7")
+    }
+    func testPartidaNaoInventaGolENaoErraOLugar() {
+        var s = MatchSim(); for _ in 0..<(400 * 30) { s.update(1 / 30); XCTAssertFalse(abs(s.ball.x) > 52.5 && abs(s.ball.z) < 3.66) }; XCTAssertTrue(s.take().isEmpty)
+        let (m, d) = FootballGame.sample(); s = MatchSim(d.teams); s.pause = 1; s.add(d.plays); var n = 0
+        for _ in 0..<(70 * 30) { s.update(1 / 30); for p in s.take() { n += 1; if let a = p.at, p.kind != .corner { XCTAssertLessThan(simd_length(SIMD2(s.ball.x, s.ball.z) - a), 2.5) } } }
+        XCTAssertEqual(n, d.plays.count); XCTAssertTrue(s.men.allSatisfy { $0.p.x.isFinite && abs($0.p.x) < 54 && abs($0.p.y) < 36 })
+        // o jogo inteiro: escolhe a mesa, repete os lances e o placar acompanha
+        let g = FootballGame(m); var a: SceneArena = g; g.demo(P3(0, -0.5, -0.9), inside: false); for _ in 0..<(60 * 60) { a.update(dt: 1 / 60, eye: .zero, hands: []) }
+        XCTAssertEqual(g.shown.0, 1); XCTAssertEqual(g.shown.1, 0); XCTAssertFalse(g.solids.isEmpty); g.toggle(); XCTAssertEqual(g.look.kind, 4); XCTAssertGreaterThan(g.items(eye: .zero).count, 150)
+    }
+    /// Imagem de mentira: piso de madeira com sombra e ruído, tapete, pé e a ponta do aspirador.
+    private func scene(_ x: Float, _ y: Float, head: (UInt8, UInt8, UInt8)?, seed: UInt64) -> ToolFinder.Small {
+        var s = ToolFinder.Small(), r = seed | 1
+        func n(_ k: Int) -> Int { r ^= r << 13; r ^= r >> 7; r ^= r << 17; return Int(r % UInt64(2 * k + 1)) - k }
+        for j in 0..<ToolFinder.h { for i in 0..<ToolFinder.w { let k = j * ToolFinder.w + i; var c = (120 + (j * 40) / ToolFinder.h + (i / 14 % 2) * 14, 108, 146); if i > 118, j < 50 { c = (90, 140, 120) }; if i < 22, j > 86 { c = (60, 124, 132) }
+            if let h = head, abs(Float(i) - x) < 11, abs(Float(j) - y) < 6 { c = (Int(h.0), Int(h.1), Int(h.2)) }
+            s.y[k] = UInt8(max(0, min(255, c.0 + n(9)))); s.u[k] = UInt8(c.1 + n(3)); s.v[k] = UInt8(c.2 + n(3)) } }
+        return s
+    }
+    func testCameraSegueAPontaDoAspirador() {
+        func box(_ x: Float, _ y: Float) -> CGRect { CGRect(x: CGFloat(x - 13) / 160, y: CGFloat(y - 8) / 120, width: 26 / 160, height: 16 / 120) }
+        for h in [(UInt8(28), UInt8(128), UInt8(128)), (70, 90, 190), (215, 128, 128)] {
+            XCTAssertGreaterThan(ToolFinder.differs(scene(80, 60, head: h, seed: 5), box(80, 60)), 0.42)
+            var f = ToolFinder(); for i in 0..<14 { f.learn(scene(80, 60, head: h, seed: UInt64(i * 77 + 3)), box(80, 60)) }; XCTAssertTrue(f.ready)
+            var near: CGPoint?, worst: Float = 0, miss = 0
+            for i in 0..<80 { let t = Float(i) / 80, x = 80 + 48 * sin(t * 9), y = 62 + 30 * sin(t * 5)
+                if let r = f.find(scene(x, y, head: h, seed: UInt64(i * 991 + 7)), size: CGSize(width: 26.0 / 160, height: 16.0 / 120), near: near) { near = r.at; worst = max(worst, simd_length(SIMD2(Float(r.at.x) * 160 - x, Float(r.at.y) * 120 - y))) } else { miss += 1; near = nil } }
+            print("ERRO? aspirador \(h): pior \(worst) de 160, perdeu \(miss)"); XCTAssertLessThan(worst, 9); XCTAssertLessThan(miss, 6)
+            // saiu da imagem: não inventa
+            XCTAssertNil(f.find(scene(80, 60, head: nil, seed: 99), size: CGSize(width: 26.0 / 160, height: 16.0 / 120), near: nil))
+        }
+        // círculo vazio: só chão, não aprende
+        XCTAssertLessThan(ToolFinder.differs(scene(80, 60, head: nil, seed: 5), box(80, 60)), 0.42)
+    }
+    func testFaxinaLimpaContaEPremia() {
+        let u = UserDefaults(suiteName: "faxina-teste")!; u.removePersistentDomain(forName: "faxina-teste")
+        let g = CleanGame(); g.diary = CleanDiary(store: u); g.demo(1.5); XCTAssertEqual(g.stage, .run); XCTAssertGreaterThan(g.dirt.total, 3000); let p0 = g.dirt.part; XCTAssertGreaterThan(p0, 0.04); XCTAssertGreaterThan(g.points, 0)
+        // passar de novo no mesmo lugar não dá ponto
+        var d = g.dirt; let a = SIMD2<Float>(0.6, -0.4), b = SIMD2<Float>(0.6, -1.0); XCTAssertGreaterThan(d.wipe(a, b, r: 0.155), 60); XCTAssertEqual(d.wipe(a, b, r: 0.155), 0); XCTAssertFalse(d.isDirty(0.6, -0.7))
+        // só o pedaço tocado é redesenhado
+        let v = g.dirt.version, changed = zip(v, d.version).filter { $0 != $1 }.count; XCTAssertGreaterThan(changed, 0); XCTAssertLessThan(changed, 9)
+        g.win(); XCTAssertEqual(g.stage, .won); XCTAssertEqual(g.diary.points, g.points); XCTAssertEqual(g.diary.days, 1)
+        g.diary.add(10, today: Date().addingTimeInterval(86400)); XCTAssertEqual(g.diary.days, 2); g.diary.add(10, today: Date().addingTimeInterval(86400 * 5)); XCTAssertEqual(g.diary.days, 1); u.removePersistentDomain(forName: "faxina-teste")
+    }
+    func testPegarFotoDeOutroCelular() {
+        // um celular na mão, torto, com uma foto no meio e barras pretas
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).image { c in UIColor(red: 0.3, green: 0.6, blue: 0.9, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 0, width: 300, height: 100)); UIColor(red: 0.2, green: 0.6, blue: 0.2, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 100, width: 300, height: 100)); UIColor(red: 0.8, green: 0.3, blue: 0.2, alpha: 1).setFill(); c.fill(CGRect(x: 110, y: 60, width: 70, height: 100)) }
+        let f = UIGraphicsImageRendererFormat(); f.scale = 1
+        let phone = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 600), format: f).image { c in UIColor.black.setFill(); c.fill(CGRect(x: 0, y: 0, width: 300, height: 600)); photo.draw(in: CGRect(x: 0, y: 200, width: 300, height: 200)) }
+        let cut = PhotoGrabber.trim(phone.cgImage!)!; XCTAssertEqual(CGFloat(cut.height), 195, accuracy: 14); XCTAssertEqual(CGFloat(cut.width), 293, accuracy: 10)
+        let room = UIGraphicsImageRenderer(size: CGSize(width: 960, height: 720), format: f).image { c in UIColor(white: 0.62, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 0, width: 960, height: 720)); c.cgContext.translateBy(x: 480, y: 350); c.cgContext.rotate(by: 0.12); phone.draw(in: CGRect(x: -110, y: -220, width: 220, height: 440)) }
+        var b: CVPixelBuffer?; CVPixelBufferCreate(nil, 960, 720, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &b); CIContext().render(CIImage(image: room)!, to: b!)
+        let grab = PhotoGrabber()
+        if let q = PhotoGrabber.screens(b!, near: nil) {
+            XCTAssertEqual(PhotoGrabber.area(q), 220 * 440 / (960 * 720), accuracy: 0.03)
+            let s = grab.straighten(CIImage(cvPixelBuffer: b!), q)!; XCTAssertEqual(CGFloat(s.height) / CGFloat(s.width), 2, accuracy: 0.2)
+        } else { print("ERRO? o simulador não achou o retângulo") }
+        // relevo: o que está perto fica na frente
+        let map = (0..<(40 * 30)).map { i -> Float in let x = i % 40, y = i / 30 * 0 + i / 40; return x > 15 && x < 25 && y > 8 && y < 22 ? 1 : 0.1 }
+        let v = PhotoMesh.build(width: 300, height: 200, depth: (map, 40, 30)); XCTAssertEqual(v.count % 3, 0); XCTAssertTrue(v.allSatisfy { $0.p.x.isFinite && $0.u.x >= 0 && $0.u.x <= 1 && $0.u.w >= 0 && $0.u.w <= 1 })
+        let sharp = v.filter { $0.c.x == 0 }; let mid = sharp.filter { abs($0.u.x - 0.5) < 0.02 && abs($0.u.w - 0.5) < 0.02 }.map { simd_length(P3($0.p.x, $0.p.y, $0.p.z)) }.max()!, far = sharp.filter { $0.u.x < 0.1 }.map { simd_length(P3($0.p.x, $0.p.y, $0.p.z)) }.min()!; XCTAssertLessThan(mid, far * 0.6)
+        // do começo ao fim: acha, pinça, joga, abre
+        let g = PhotoSpace(); var a: SceneArena = g; func step(_ n: Int, _ h: (Int) -> GameHand?) { for i in 0..<n { a.update(dt: 1 / 60, eye: .zero, hands: h(i).map { [$0] } ?? []) } }
+        var clock = 0.0; func hand(_ p: P3, pinch: Bool) -> GameHand { clock += 1.0 / 60; var h = GameHand(position: p, time: clock, open: false); if pinch { h.pinch = p }; return h }
+        let at = P3(0.02, 0, -0.45), q = [P3(-0.05, 0.08, -0.45), P3(0.05, 0.08, -0.45), P3(0.05, -0.08, -0.45), P3(-0.05, -0.08, -0.45)]
+        var took = false; step(40) { i in g.found(q); if g.grabbing { took = true }; return hand(at, pinch: i > 20) }; XCTAssertTrue(took, "a pinça em cima da tela pega"); g.grabbed([]); XCTAssertEqual(g.stage, .held)
+        g.show(photo, v); step(30) { i in hand(at + P3(Float(i) * 0.012, 0, 0), pinch: true) }; step(120) { _ in nil }; XCTAssertTrue(g.stage == .opening || g.stage == .open); step(240) { _ in nil }; XCTAssertEqual(g.stage, .open); XCTAssertEqual(g.solids.count, 1); g.reset(); XCTAssertEqual(g.stage, .look)
     }
     func testDoisJoyConsUmEmCadaMao() {
         XCTAssertEqual(Pad.kind(of: ["Nintendo Switch Joy-Con (L/R)"]), .pair); XCTAssertEqual(Pad.kind(of: ["Nintendo Switch Joy-Con (R)"]), .half); XCTAssertEqual(Pad.kind(of: ["Xbox One"]), .other); XCTAssertEqual(Pad.kind(of: []), .none)

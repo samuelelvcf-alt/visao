@@ -15,7 +15,7 @@ struct AppInfo {
         UIColor(red: CGFloat(h >> 16 & 255) / 255, green: CGFloat(h >> 8 & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: 1)
     }
     /// Aplicativos que abrem direto numa experiência.
-    static let direct = ["cidade": 30, "trilhos": 31, "foguete": 32, "blocos": 33, "fantasmas": 34, "banda": 35, "lava": 36, "pordentro": 37]
+    static let direct = ["cidade": 30, "trilhos": 31, "foguete": 32, "blocos": 33, "fantasmas": 34, "banda": 35, "lava": 36, "pordentro": 37, "faxina": 39, "foto3d": 41]
     static func named(_ id: String) -> AppInfo { all.first { $0.id == id } ?? all[0] }
     static let all: [AppInfo] = [
         AppInfo(id: "youtube", name: "YouTube", symbol: "play.rectangle.fill", color: c(0xE62117), url: "https://m.youtube.com"),
@@ -28,6 +28,9 @@ struct AppInfo {
         AppInfo(id: "blocos", name: "Construtor maluco", symbol: "cube.fill", color: c(0xC77A1E)),
         AppInfo(id: "lava", name: "O chão é lava", symbol: "flame.fill", color: c(0xE0500F)),
         AppInfo(id: "pordentro", name: "Por Dentro", symbol: "square.stack.3d.up.fill", color: c(0x1E7F92)),
+        AppInfo(id: "futebol", name: "Futebol ao vivo", symbol: "soccerball", color: c(0x1B8A3E)),
+        AppInfo(id: "faxina", name: "Hora da faxina", symbol: "bubbles.and.sparkles.fill", color: c(0x2B8FD8)),
+        AppInfo(id: "foto3d", name: "Pegar foto", symbol: "photo.on.rectangle.angled", color: c(0x6B4DE0)),
         AppInfo(id: "fantasmas", name: "Caça-fantasmas", symbol: "flashlight.on.fill", color: c(0x1F6F6B)),
         AppInfo(id: "banda", name: "Banda no ar", symbol: "pianokeys", color: c(0x7432B8)),
         AppInfo(id: "quarto", name: "Quarto Maluco", symbol: "wand.and.stars", color: c(0xE8590C)),
@@ -61,13 +64,13 @@ struct Folder {
     var apps: [String]
     static let all = [
         Folder(name: "Mundo em Miniatura", apps: ["cidade", "trilhos", "foguete", "blocos"]),
-        Folder(name: "Realidade Maluca", apps: ["lava", "quarto", "maos", "feras", "fantasmas", "russa"]),
+        Folder(name: "Realidade Maluca", apps: ["lava", "quarto", "maos", "feras", "fantasmas", "russa", "faxina"]),
         Folder(name: "Jogos e Música", apps: ["pingpong", "luta", "banda", "spotify", "jogos"]),
         Folder(name: "Redes", apps: ["whatsapp", "instagram", "tiktok", "email"]),
         Folder(name: "Ferramentas", apps: ["web", "notas", "mapa", "agenda", "bolsa", "relogio", "respirar"])
     ]
     /// Tela inicial: aplicativo solto ou pasta (número).
-    static let home: [(app: String?, folder: Int)] = [("youtube", 0), ("cinema", 0), ("multiverso", 0), ("pordentro", 0), (nil, 0), (nil, 1), (nil, 2), (nil, 3), ("fotos", 0), ("sono", 0), ("clima", 0), (nil, 4), ("ajustes", 0)]
+    static let home: [(app: String?, folder: Int)] = [("youtube", 0), ("cinema", 0), ("multiverso", 0), ("futebol", 0), ("pordentro", 0), (nil, 0), (nil, 1), (nil, 2), (nil, 3), ("fotos", 0), ("foto3d", 0), ("sono", 0), ("clima", 0), (nil, 4), ("ajustes", 0)]
 }
 
 enum Clock {

@@ -54,6 +54,9 @@ struct Experience {
         Experience(id: 34, name: "Caça-fantasmas", symbol: "flashlight.on.fill", top: 0x3FA8A0, bottom: 0x0B1420, help: "O celular é a lanterna. Ilumine o fantasma até capturar. Ouviu um sussurro? Vire!"),
         Experience(id: 36, name: "O chão é lava", symbol: "flame.fill", top: 0xFF6A1A, bottom: 0x4A0D05, help: "Primeiro mostre a sala toda. Ande devagar, longe de escada e piscina"),
         Experience(id: 37, name: "Por Dentro", symbol: "square.stack.3d.up.fill", top: 0x2B8C9E, bottom: 0x10262E, help: "Abra a mão para desmontar. Pinça pega uma peça. Mande objetos pelo computador"),
+        Experience(id: 38, name: "Futebol na mesa", symbol: "soccerball", top: 0x1E9E4A, bottom: 0x06331A, help: "Aponte para a mesa ou para o chão e faça a pinça: o campo aparece ali"),
+        Experience(id: 39, name: "Hora da faxina", symbol: "bubbles.and.sparkles.fill", top: 0x3FA9F5, bottom: 0x0B2A55, help: "Tire fios e brinquedos do chão. Depois mostre o chão do cômodo, andando devagar"),
+        Experience(id: 41, name: "Pegar foto", symbol: "photo.on.rectangle.angled", top: 0x7A5CF0, bottom: 0x1B1040, help: "Abra uma foto em tela cheia em outro celular e mostre para a câmera"),
         Experience(id: 35, name: "Banda no ar", symbol: "pianokeys", top: 0x8A3FD6, bottom: 0x1E1038, help: "Bata nos tambores e aperte as teclas com a ponta do dedo")
     ]
     static let all = room + hands + beasts + rides + real
@@ -76,6 +79,9 @@ struct Experience {
         case 35: return BandGame()
         case 36: return LavaRunGame()
         case 37: return OpenUpGame()
+        case 38: return FootballGame()
+        case 39: return CleanGame()
+        case 41: return PhotoSpace()
         default: return RideGame(kind: id - 20)
         }
     }

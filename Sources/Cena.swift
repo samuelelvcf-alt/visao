@@ -14,6 +14,8 @@ struct SceneLook {
     var torch: Float = 0
     var night: Float = 0, wet: Float = 0, flood: Float = 0
     var lamp = SIMD4<Float>(0, 0, 0, 0), lampColor = P3(0, 0, 0)
+    /// Ponta do aspirador (lugar e raio); onde a foto se abre (lugar e raio).
+    var tool = SIMD4<Float>(0, 0, 0, 0), photo = SIMD4<Float>(0, 0, 0, 0)
 }
 
 /// Experiência feita com objetos 3D.
@@ -148,6 +150,6 @@ extension SceneLook {
         let z = sun, x = simd_normalize(simd_cross(abs(z.y) > 0.99 ? P3(1, 0, 0) : P3(0, 1, 0), z)), y = simd_cross(z, x), k = 1 / (2 * radius)
         return [SIMD4(sun, shadow), SIMD4(sunColor * brightness, kind), SIMD4(sky * brightness, time), SIMD4(ground * brightness, exposure), SIMD4(eye, fog), SIMD4(fogColor, 0),
                 SIMD4(x * k, 0.5 - simd_dot(x, center) * k), SIMD4(-y * k, 0.5 + simd_dot(y, center) * k), SIMD4(-z * k * 0.5, 0.5 + simd_dot(z, center) * k * 0.5),
-                SIMD4(forward, torch), SIMD4(night, wet, flood, 0), lamp, SIMD4(lampColor, 0), SIMD4(0, 0, 0, radius * 0.006), .zero, .zero]
+                SIMD4(forward, torch), SIMD4(night, wet, flood, 0), lamp, SIMD4(lampColor, 0), SIMD4(0, 0, 0, radius * 0.006), tool, photo]
     }
 }

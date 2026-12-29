@@ -89,6 +89,9 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private var realWorld: WorldScene?
     private var pinchOn = [false, false]
     private let scanner = DepthScanner()
+    // aspirador, foto de outro celular e nome do craque
+    private let grabber = PhotoGrabber(), toolQueue = DispatchQueue(label: "aspirador", qos: .userInitiated)
+    private var toolBusy = false, toolAt = 0.0, nameTag: TagPanel?
     private var planesAt = 0.0
     // clima da casa e menu da mão
     private var weather = Weather(), orbs: [OrbPanel] = [], orbTime: Float = 0, houseFloor: Float = -1.35, houseAt = 0.0
@@ -260,7 +263,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         let c = ARWorldTrackingConfiguration(), eco = Settings.shared.economy
         c.worldAlignment = .gravity
-        if wantsPlanes || Settings.shared.saver < 2 || game is LavaRunGame { c.planeDetection = game is LavaRunGame ? [.horizontal, .vertical] : [.horizontal] } // para achar a altura da cama
+        if wantsPlanes || Settings.shared.saver < 2 || game is RoomReader { c.planeDetection = game is RoomReader ? [.horizontal, .vertical] : [.horizontal] } // para achar a altura da cama
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth), !(eco && sleeping), Settings.shared.saver < 2 || wantsMatte {
             c.frameSemantics.insert(.personSegmentationWithDepth)
         }
@@ -385,6 +388,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
             arenaPanel = nil; game = nil; experience = nil; trackBuffer = nil
             wantsPlanes = false
             Music.shared.stop(); PCServer.shared.stop(); OpenUpGame.address = nil
+            if let n = nameTag { nameTag = nil; close(n) }
+            if let c = panels.first(where: { $0.appID == "codigo" }) { close(c) }
             Sound.shared.ambience(world.env)
         }
         if p === keyboard { keyboard = nil }
@@ -458,6 +463,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
                 guard let h = HubPanel.make(a.id, go: { [weak self] in self?.startExperience($0) }) else { return }
                 p = h
             case "clima": showOrbs(); return
+            case "futebol": p = FootballPanel { [weak self] m in DispatchQueue.main.async { FootballGame.chosen = m; self?.startExperience(38) } }
             case "cinema": p = CinemaPanel { [weak self] a in DispatchQueue.main.async { self?.startCinema(a) } }
             case "sono": openedSleep(); p = sleepPanel()
             case "respirar": p = BreathPanel()
@@ -1011,7 +1017,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let shape = Int(g.id)
         if g is SceneArena { renderer?.scene.prepare() } else { renderer?.prepare(shape); if (g as? RideGame)?.kind == 5 { renderer?.scene.prepare() } }
         if g is BandGame { Music.shared.prepare() }
-        if g is LavaRunGame { scanner.prepare(); planesAt = 0 }
+        if g is RoomReader { scanner.prepare(); planesAt = 0 }
+        if let f = g as? PhotoSpace { startPhoto(f) }
+        FootballGame.onWatch = { [weak self] m in DispatchQueue.main.async { self?.watchMatch(m) } }
+        FootballGame.onList = { [weak self] in DispatchQueue.main.async { guard let self else { return }; if let a = self.arenaPanel { self.close(a) }; self.open(AppInfo.named("futebol")) } }
         if g is OpenUpGame { startPC() }
         hadSpot = !((g as? Placeable)?.needsSpot ?? false)
         var tools: ArenaPanel.Sculpt?
@@ -1021,7 +1030,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
                                       mirror: { [weak self] in change { $0.mirror.toggle() }; let on = (self?.game as? SculptGame)?.mirror ?? false; self?.hint(on ? "Espelho ligado: desenha dos dois lados" : "Espelho desligado", 2); return on },
                                       undo: { Sculpture.shared.undo() }, clear: { Sculpture.shared.clear() })
         }
-        let once = g is LavaRunGame || g is OpenUpGame || g is TrackGame || g is CityGame || g is BlockGame || g is BandGame
+        let once = g is LavaRunGame || g is CleanGame || g is PhotoSpace || g is FootballGame || g is OpenUpGame || g is TrackGame || g is CityGame || g is BlockGame || g is BandGame
         let p = (g as? Buttoned).map { b in ArenaPanel(title: e.name, game: b, again: once ? nil : { [weak self] in DispatchQueue.main.async { self?.startExperience(id, restart: true) } }) } ?? ArenaPanel(title: e.name, again: g is SculptGame ? nil : { [weak self] in DispatchQueue.main.async { self?.startExperience(id, restart: true) } }, sculpt: tools)
         arenaPanel = p
         add(p)
@@ -1042,7 +1051,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         floorAt = lastTime
         let down = ARRaycastQuery(origin: eye, direction: SIMD3(0, -1, 0), allowing: .existingPlaneInfinite, alignment: .horizontal)
         let found = session.raycast(down).map { self.gameFrame.origin.y - $0.worldTransform.columns.3.y }.filter { $0 > 0.65 && $0 < 2.1 }.max()
-        if found != nil { (g as? LavaRunGame)?.floorSeen = true }
+        if found != nil { (g as? RoomReader)?.floorSeen = true }
         if let f = found, abs(f - g.floor) > 0.02 { g.floor += (f - g.floor) * (g.time < 1.5 ? 1 : 0.3); game = g }
     }
 
@@ -1127,10 +1136,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
     }
     /// Lê a sala para o jogo da lava: profundidade da câmera e superfícies do ARKit.
     private func scanRoom(_ f: ARFrame) {
-        guard let g = game as? LavaRunGame, g.wantsScan else { return }
+        guard let g = game as? RoomReader, let height = (game as? Arena)?.floor, g.wantsScan else { return }
         if planesAt == 0 { session.run(configuration()) } // passa a procurar paredes também
         guard g.floorSeen else { return }
-        let frame = gameFrame, map = g.map, floor = gameFrame.origin.y - g.floor
+        let frame = gameFrame, map = g.map, floor = gameFrame.origin.y - height
         if f.timestamp - planesAt > 0.8 {
             planesAt = f.timestamp
             for case let p as ARPlaneAnchor in f.anchors {
@@ -1146,7 +1155,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             }
         }
         scanner.read(f, floor: floor, local: { frame.local($0) }) { [weak self] list in
-            guard let self, let now = self.game as? LavaRunGame, now === g, now.wantsScan else { return }
+            guard let self, let now = self.game as? RoomReader, now === g, now.wantsScan else { return }
             let e = self.gameFrame.local(f.camera.transform.columns.3.xyz)
             for x in list { map.add(x.p, eye: e, color: x.color, weight: x.w) }
         }
@@ -1165,6 +1174,106 @@ final class WorldController: UIViewController, ARSessionDelegate {
         s.start(); OpenUpGame.address = s.address
         if let g = game as? OpenUpGame, let f = OpenUpGame.sent.first { g.show(f) }
     }
+    // MARK: futebol
+
+    private func watchMatch(_ m: Match) {
+        var u = URLComponents(string: "https://www.google.com/search")!
+        u.queryItems = [URLQueryItem(name: "q", value: "onde assistir ao vivo \(m.home.name) x \(m.away.name)")]
+        open(AppInfo(id: "assistir", name: "Onde assistir", symbol: "tv.fill", color: AppInfo.c(0x1B8A3E), url: u.url?.absoluteString))
+    }
+    /// O nome anda em cima de quem está com a bola.
+    private func showTag() {
+        guard let t = (game as? FootballGame)?.tag else { if let n = nameTag { nameTag = nil; close(n) }; return }
+        let n = nameTag ?? TagPanel()
+        if nameTag == nil { nameTag = n; add(n) }
+        n.show(t.name)
+        let w = gameFrame.world(t.at), d = simd_length(w - eye)
+        n.metersPerPoint = 0.09 / 420 * max(0.6, d / 0.9)
+        n.pose = .facing(eye, at: w)
+    }
+
+    // MARK: aspirador
+
+    /// Ponto do quarto → parte da imagem (0 a 1).
+    private func inImage(_ w: SIMD3<Float>, _ cam: simd_float4x4, _ K: simd_float3x3, _ size: CGSize) -> CGPoint? {
+        let q = cam.inverse * SIMD4(w, 1), z = -q.z
+        guard z > 0.15 else { return nil }
+        return CGPoint(x: CGFloat(K[0][0] * q.x / z + K[2][0]) / size.width, y: CGFloat(K[2][1] - K[1][1] * q.y / z) / size.height)
+    }
+    private func followTool(_ f: ARFrame) {
+        guard let g = game as? CleanGame else { return }
+        let floor = gameFrame.origin.y - g.floor, cam = f.camera.transform, K = f.camera.intrinsics, size = f.camera.imageResolution, frame = gameFrame, o = cam.columns.3.xyz
+        func ground(_ d: SIMD3<Float>, _ h: Float) -> SIMD3<Float>? { guard d.y < -0.12 else { return nil }; let p = o + d * ((floor + h - o.y) / d.y); return simd_length(p - o) < 4 ? p : nil }
+        g.gaze = ground(simd_normalize(-cam.columns.2.xyz - cam.columns.1.xyz * 0.12), 0).map { frame.local($0) }
+        guard g.wantsTool, !toolBusy, f.timestamp - toolAt > 0.045, case .normal = f.camera.trackingState else { return }
+        func box(_ p: SIMD3<Float>) -> CGRect? {
+            let q = (0..<8).compactMap { i -> CGPoint? in let a = Float(i) * .pi / 4; return inImage(p + SIMD3(cos(a), 0.15, sin(a)) * 0.15, cam, K, size) }
+            guard q.count == 8 else { return nil }
+            let x = q.map(\.x), y = q.map(\.y); return CGRect(x: x.min()!, y: y.min()!, width: x.max()! - x.min()!, height: y.max()! - y.min()!)
+        }
+        toolBusy = true; toolAt = f.timestamp
+        let image = f.capturedImage, finder = g.finder
+        if let l = g.lesson {
+            guard let b = box(frame.world(l)), b.minX > 0.02, b.minY > 0.02, b.maxX < 0.98, b.maxY < 0.98 else { toolBusy = false; return }
+            toolQueue.async { [weak self] in
+                var k = finder; let s = ToolFinder.shrink(image), odd = ToolFinder.differs(s, b); if odd > 0.42 { k.learn(s, b) }
+                DispatchQueue.main.async { self?.toolBusy = false; guard let now = self?.game as? CleanGame, now === g, now.lesson != nil else { return }; if odd > 0.42 { now.finder = k; now.learned() } else { now.nothing() } }
+            }
+            return
+        }
+        let last = g.head.map { frame.world($0) }, guess = last ?? ground(-cam.columns.2.xyz, 0)
+        guard let p = guess, let b = box(p) else { toolBusy = false; return }
+        let near = last.flatMap { inImage($0, cam, K, size) }.flatMap { CGRect(x: 0, y: 0, width: 1, height: 1).contains($0) && !g.lost ? $0 : nil }
+        toolQueue.async { [weak self] in
+            let r = finder.find(ToolFinder.shrink(image), size: b.size, near: near)
+            var at: SIMD3<Float>?
+            if let r {
+                let x = (Float(r.at.x * size.width) - K[2][0]) / K[0][0], y = -(Float(r.at.y * size.height) - K[2][1]) / K[1][1], d = simd_normalize((cam * SIMD4(x, y, -1, 0)).xyz)
+                at = ground(d, 0.03)
+            }
+            DispatchQueue.main.async { self?.toolBusy = false; guard let now = self?.game as? CleanGame, now === g else { return }; now.saw(at.map { var q = frame.local($0); q.y = -now.floor; return q }, sure: r?.sure ?? 0) }
+        }
+    }
+
+    // MARK: foto de outro celular
+
+    private func startPhoto(_ g: PhotoSpace) {
+        grabber.prepare()
+        g.onShow = { [weak self, weak g] i in self?.grabber.open(i) { i, m in guard let i, let g else { return }; self?.renderer?.scene.setPhoto(i); g.show(i, m) } }
+        g.onCode = { [weak self] in DispatchQueue.main.async { guard let self else { return }; if let c = self.panels.first(where: { $0.appID == "codigo" }) { self.close(c) }; let c = CodePanel(address: PCServer.shared.address); self.makeRoom(); self.add(c); self.place(c, 0.8) } }
+        let s = PCServer.shared
+        s.changed = { PhotoSpace.address = PCServer.shared.address }
+        s.handle = { [weak self] p, _, d in
+            if p == "/foto" {
+                guard let g = self?.game as? PhotoSpace, let i = UIImage(data: d) else { return (409, "text/plain", Data()) }
+                if let c = self?.panels.first(where: { $0.appID == "codigo" }) { self?.close(c) }
+                g.receive(i); return (200, "text/plain", Data("ok".utf8))
+            }
+            return p.isEmpty || p == "/" ? (200, "text/html; charset=utf-8", Data(PhotoGrabber.page.utf8)) : (404, "text/plain", Data())
+        }
+        s.start()
+    }
+    private func watchPhone(_ f: ARFrame) {
+        guard let g = game as? PhotoSpace, g.stage == .look, !g.arrived else { return }
+        let cam = f.camera.transform, K = f.camera.intrinsics, size = f.camera.imageResolution, image = f.capturedImage, frame = gameFrame
+        if g.grabbing, grabber.quad.count == 4 {
+            g.grabbed([])
+            grabber.take(image, grabber.quad, colors: { [weak g] c in g?.paint(c) }) { [weak self, weak g] i, m in
+                guard let g else { return }
+                guard let i, i.size.width > 40, i.size.height > 40 else { g.failed("A foto saiu ruim. Chegue mais perto da tela e tente de novo"); return }
+                self?.renderer?.scene.setPhoto(i); g.show(i, m)
+            }
+            return
+        }
+        let near = hand?.pinchPoint.map { CGPoint(x: CGFloat($0.x) / size.width, y: CGFloat($0.y) / size.height) }
+        grabber.look(image, at: f.timestamp, near: near) { [weak g] q in
+            g?.found(q.map { p in
+                let x = (Float(p.x * size.width) - K[2][0]) / K[0][0], y = -(Float(p.y * size.height) - K[2][1]) / K[1][1]
+                return frame.local((cam * SIMD4(SIMD3(x, y, -1) * 0.45, 1)).xyz)
+            })
+        }
+    }
+
     /// Procura a mesa ou o chão para onde a pessoa aponta.
     private func findSpot(_ p: Placeable) {
         if hadSpot != !p.needsSpot {
@@ -1204,7 +1313,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     }
     /// Quem anda pela casa leva a janela junto.
     private func keepPanel(_ g: Game) {
-        guard g is TrackGame || g is BlockGame || g is CityGame || g is LavaRunGame, let a = arenaPanel, grab == nil, demo == nil else { return }
+        guard g is TrackGame || g is CleanGame || g is BlockGame || g is CityGame || g is LavaRunGame, let a = arenaPanel, grab == nil, demo == nil else { return }
         let v = a.pose.position - eye, d = simd_length(v), away = d > 2.2 || simd_dot(v / max(d, 0.01), -camera.columns.2.xyz) < 0.25
         lonely = away ? lonely + 1 : 0
         if lonely > 75 { lonely = 0; place(a, 0.95, pitch: 0.12) }
@@ -1275,6 +1384,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         g.events = []
         game = g
+        showTag()
         score?.show(g.score)
         if g is Arena { arenaPanel?.show(g.score) }
     }
@@ -1359,6 +1469,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
         tracker.process(frame.capturedImage, time: frame.timestamp, camera: camera, intrinsics: intrinsics)
         if frame.timestamp - handSeen > 0.25 { lostHand() }
         scanRoom(frame)
+        followTool(frame)
+        watchPhone(frame)
         // quando o ARKit se corrige, tudo dá um pulo junto: leva o mundo com ele
         if let l = lastEye, placed, simd_length(eye - l) > 0.18 { shiftWorld(eye - l) }
         lastEye = eye
@@ -2098,6 +2210,12 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if let c = game as? CityGame, t > 20 { c.toggleRain(); c.meteor() }
         if let r = game as? RocketGame, t > 8 { r.auto(); r.launch() }
         if let b = game as? BlockGame { if t > 8 { b.spiral() } else { b.tower() } }
+        if let g = game as? FootballGame { g.demo(SIMD3(0, -0.42, -0.95), inside: t > 20) }
+        if let g = game as? CleanGame { g.demo(t); return }
+        if let g = game as? PhotoSpace {
+            if let u = Bundle.main.url(forResource: "Clima9", withExtension: "jpg"), let d = try? Data(contentsOf: u), let i = UIImage(data: d) { renderer?.scene.setPhoto(i); g.demo(i, depth: DepthScanner.load().flatMap { m in i.cgImage.flatMap { PhotoGrabber.buffer($0) }.flatMap { DepthScanner.infer(m, $0) } }, stage: Int(t)) }
+            return
+        }
         if let g = game as? LavaRunGame { g.demo(t); if t < 4 { return } }
         if let g = game as? OpenUpGame { g.demo(Int(t) % 5, open: t >= 5 ? 1 : 0) }
         if let g = game as? GhostGame { g.add(at: -0.1, kind: 0) }

@@ -5,7 +5,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "6.4"
+    MARKETING_VERSION: "7.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     GENERATE_INFOPLIST_FILE: "NO"
@@ -32,7 +32,7 @@ targets:
         NSPhotoLibraryUsageDescription: Para mostrar as suas fotos e vídeos nas janelas.
         NSContactsUsageDescription: Para você ligar para os seus contatos pela tela inicial.
         NSLocationWhenInUseUsageDescription: No modo viagem, o GPS avisa quando o carro faz uma curva, para as janelas virarem junto. Nada sai do iPhone.
-        NSLocalNetworkUsageDescription: Para o seu computador mandar objetos para o Por Dentro.
+        NSLocalNetworkUsageDescription: Para o seu computador mandar objetos e outro celular mandar fotos para o Visão.
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
         NSMicrophoneUsageDescription: Alguns sites usam o microfone.
   VisaoTests:

@@ -1,5 +1,6 @@
 import ImageIO
 import Metal
+import MetalKit
 import UIKit
 import simd
 
@@ -29,6 +30,12 @@ final class SceneRenderer {
     private var color: MTLTexture?, depth: MTLTexture?
     private var cache: [String: (version: Int, buffer: MTLBuffer, count: Int)] = [:]
     private(set) var ready = false
+    /// Foto da vez, para o Pegar foto.
+    private(set) var photo: MTLTexture?
+    func setPhoto(_ i: UIImage) {
+        guard let c = i.cgImage else { return }
+        photo = try? MTKTextureLoader(device: device).newTexture(cgImage: c, options: [.SRGB: false, .generateMipmaps: true, .textureUsage: MTLTextureUsage.shaderRead.rawValue, .textureStorageMode: MTLStorageMode.private.rawValue])
+    }
     private var loading = false
     static let samples = 4
 
@@ -63,7 +70,13 @@ final class SceneRenderer {
         float4 w = float4(bend(v[k], is[n], S), 1);
         return float4(dot(S[6], w) * 2 - 1, 1 - dot(S[7], w) * 2, dot(S[8], w), 1);
     }
-    fragment float4 sceneFrag(SO in [[stage_in]], constant float4* S [[buffer(0)]], texture2d_array<float> tA [[texture(0)]], depth2d<float> tS [[texture(1)]]) {
+    fragment float4 sceneFrag(SO in [[stage_in]], constant float4* S [[buffer(0)]], texture2d_array<float> tA [[texture(0)]], depth2d<float> tS [[texture(1)]], texture2d<float> tP [[texture(4)]]) {
+        if (in.u.z > 24.5 && in.u.z < 25.5) { // foto viva: abre a partir de onde caiu
+            if (in.ex.x > 0.5 && in.c.x > 0.02) discard_fragment();
+            float n = ns3(in.wp * 5.0) * 0.55 + ns3(in.wp * 19.0) * 0.25, d = distance(in.wp, S[15].xyz) * (0.8 + n * 0.5), g = S[15].w - d; if (g < 0) discard_fragment();
+            constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge); float3 c = tP.sample(s, in.uv, level(in.c.x * 5.5)).rgb;
+            float e = S[15].w > 50 ? 0 : exp(-g * 9.0); return float4(mix(c, float3(0.85, 0.96, 1.0), e * (0.35 + 0.65 * step(0.55, ns3(in.wp * 42.0)))), 1);
+        }
         bool fish = (in.u.z > 3.5 && in.u.z < 4.5) || (in.u.z > 17.5 && in.u.z < 18.5);
         float4 u = float4(fish ? in.uv.x : in.u.x, fish ? in.uv.y : in.u.y, in.u.z, fish ? 1.0 : in.uv.y);
         float4 c = scenePixel(in.wp, in.op, normalize(in.wn), in.c, u, in.ti, in.ex, S, tA, tS);
@@ -216,7 +229,7 @@ final class SceneRenderer {
         let u: [SIMD4<Float>] = [m.columns.0, m.columns.1, m.columns.2, m.columns.3, data[0], data[1], f.veil]
         e.setVertexBytes(u, length: stride * u.count, index: 2); e.setFragmentBytes(u, length: stride * u.count, index: 2)
         e.setVertexBytes(S, length: stride * S.count, index: 3); e.setFragmentBytes(S, length: stride * S.count, index: 0)
-        e.setFragmentTexture(textures, index: 0); e.setFragmentTexture(shadowMap, index: 1); e.setFragmentTexture(y, index: 2); e.setFragmentTexture(c, index: 3)
+        e.setFragmentTexture(textures, index: 0); e.setFragmentTexture(shadowMap, index: 1); e.setFragmentTexture(y, index: 2); e.setFragmentTexture(c, index: 3); e.setFragmentTexture(photo ?? y, index: 4)
         e.setRenderPipelineState(back); e.setDepthStencilState(none)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         // os móveis lidos só entram na profundidade: escondem, mas não aparecem
