@@ -802,6 +802,41 @@ final class VisaoTests: XCTestCase {
         // fica guardado para a próxima vez
         XCTAssertEqual(Pad(store: u).learned.count, 10); u.removePersistentDomain(forName: "controle-teste")
     }
+    /// Som de mentira: um apito na frequência pedida.
+    private func beep(_ hz: Double, at t: Double, channels: UInt32) -> CMSampleBuffer {
+        let n = 4410; var a = AudioStreamBasicDescription(mSampleRate: 44100, mFormatID: kAudioFormatLinearPCM, mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked, mBytesPerPacket: 2 * channels, mFramesPerPacket: 1, mBytesPerFrame: 2 * channels, mChannelsPerFrame: channels, mBitsPerChannel: 16, mReserved: 0)
+        var f: CMAudioFormatDescription?; CMAudioFormatDescriptionCreate(allocator: nil, asbd: &a, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &f)
+        var d = [Int16](); for i in 0..<n { let v = Int16(9000 * sin(2 * .pi * hz * (t + Double(i) / 44100))); for _ in 0..<channels { d.append(v) } }
+        var b: CMBlockBuffer?; CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: d.count * 2, blockAllocator: nil, customBlockSource: nil, offsetToData: 0, dataLength: d.count * 2, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &b); CMBlockBufferReplaceDataBytes(with: d, blockBuffer: b!, offsetIntoDestination: 0, dataLength: d.count * 2)
+        var s: CMSampleBuffer?; CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil, dataBuffer: b!, formatDescription: f!, sampleCount: n, presentationTimeStamp: CMTime(seconds: t, preferredTimescale: 44100), packetDescriptions: nil, sampleBufferOut: &s); return s!
+    }
+    func testGravaUmOlhoSoComAVozJunto() async throws {
+        let s = CGSize(width: 2736, height: 1260)
+        for k in RecShape.allCases { let v = k.crop(s, vr: true), h = k.crop(s, vr: false); XCTAssertLessThanOrEqual(v.maxX, 1368.01, "nunca pega o olho direito"); XCTAssertGreaterThanOrEqual(v.minY, 0); XCTAssertEqual(v.width / v.height, k.size.width / k.size.height, accuracy: 0.001); XCTAssertLessThan(h.maxX, 2736 - 72 * 3, "a bolinha vermelha fica fora do vídeo") }
+        // tela dividida: olho esquerdo verde, direito vermelho; vídeo de 3 segundos
+        var b: CVPixelBuffer?; CVPixelBufferCreate(nil, 1368, 630, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &b)
+        CIContext().render(CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 1368, height: 630)).composited(over: .empty()), to: b!); CIContext().render(CIImage(color: CIColor(red: 0, green: 0.8, blue: 0)).cropped(to: CGRect(x: 0, y: 0, width: 684, height: 630)).composited(over: CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 1368, height: 630))), to: b!)
+        var f: CMVideoFormatDescription?; CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: b!, formatDescriptionOut: &f)
+        let w = try ClipWriter(shape: .square, mic: true, vr: true)
+        for i in 0..<90 {
+            let t = 100 + Double(i) / 30; var tm = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: CMTime(seconds: t, preferredTimescale: 6000), decodeTimeStamp: .invalid), v: CMSampleBuffer?
+            CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: b!, formatDescription: f!, sampleTiming: &tm, sampleBufferOut: &v); w.frame(v!)
+            if i % 3 == 0 { w.sound(beep(440, at: t, channels: 2), voice: false); if i >= 30 { w.sound(beep(1500, at: t, channels: 1), voice: true) } }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        let u: URL? = await withCheckedContinuation { c in w.finish { c.resume(returning: $0) } }
+        let a = AVURLAsset(url: try XCTUnwrap(u)), sounds = try await a.loadTracks(withMediaType: .audio), video = try await a.loadTracks(withMediaType: .video), long = try await a.load(.duration).seconds
+        XCTAssertEqual(sounds.count, 1, "uma faixa só, para tocar em qualquer aplicativo"); XCTAssertEqual(video.count, 1); XCTAssertEqual(long, 3, accuracy: 0.3); let size = try await video[0].load(.naturalSize); XCTAssertEqual(size, CGSize(width: 1080, height: 1080))
+        let g = AVAssetImageGenerator(asset: a), i = try await g.image(at: CMTime(seconds: 1.5, preferredTimescale: 600)).image, c = PhotoGrabber.palette(i); print("ERRO? gravou \(w.frames) quadros, \(long) s, cor \(c[0]) \(c[69])"); XCTAssertTrue(c.allSatisfy { $0.y > 0.5 && $0.x < 0.35 }, "só o olho esquerdo"); XCTAssertGreaterThan(w.frames, 40)
+        // os dois sons estão lá: o do app desde o começo, a voz depois de 1 segundo
+        let r = try AVAssetReader(asset: a), o = AVAssetReaderTrackOutput(track: sounds[0], outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVNumberOfChannelsKey: 1, AVSampleRateKey: 44100]); r.add(o); r.startReading()
+        var pcm: [Int16] = []; while let x = o.copyNextSampleBuffer() { let k = CMSampleBufferGetDataBuffer(x)!, n = CMBlockBufferGetDataLength(k); var d = [Int16](repeating: 0, count: n / 2); CMBlockBufferCopyDataBytes(k, atOffset: 0, dataLength: n, destination: &d); pcm += d }
+        func power(_ hz: Double, _ from: Int) -> Double { var p = 0.0, q = 0.0; for i in 0..<8820 where from + i < pcm.count { let v = Double(pcm[from + i]), k = 2 * .pi * hz * Double(i) / 44100; p += v * cos(k); q += v * sin(k) }; return (p * p + q * q).squareRoot() / 8820 }
+        XCTAssertGreaterThan(power(440, 80000), 500); XCTAssertGreaterThan(power(1500, 80000), 1000); XCTAssertLessThan(power(1500, 15000), power(1500, 80000) / 10)
+        try? FileManager.default.removeItem(at: u!)
+        // a janela
+        let p = RecPanel {}; XCTAssertEqual(p.appID, "gravar"); XCTAssertEqual(Recorder.clock(75), "1:15")
+    }
     func testListaELancesDoFutebol() {
         let list = Data(#"{"events":[{"id":"9","date":"2026-12-28T08:00Z","status":{"displayClock":"0'","type":{"state":"pre"}},"competitions":[{"altGameNote":"Liga B","competitors":[{"homeAway":"home","score":"0","team":{"id":"5","displayName":"A"}},{"homeAway":"away","score":"0","team":{"id":"6","displayName":"B"}}]}]},{"id":"8","competitions":[]},{"id":"7","date":"2026-12-28T07:00Z","status":{"displayClock":"61'","type":{"state":"in"}},"competitions":[{"altGameNote":"Liga A","playByPlayAvailable":true,"competitors":[{"homeAway":"home","score":"1","team":{"id":"1","displayName":"Western Sydney","color":"cc0000"}},{"homeAway":"away","score":"2","team":{"id":"2","displayName":"Canberra United"}}]}]}]}"#.utf8)
         let m = MatchFeed.matches(list); XCTAssertEqual(m.map(\.id), ["7", "9"], "ao vivo vem primeiro"); XCTAssertEqual(m[0].clock, "61'"); XCTAssertEqual(m[0].away.score, 2); XCTAssertEqual(m[0].league, "Liga A")

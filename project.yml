@@ -5,7 +5,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "7.0"
+    MARKETING_VERSION: "7.1"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     GENERATE_INFOPLIST_FILE: "NO"
@@ -34,7 +34,8 @@ targets:
         NSLocationWhenInUseUsageDescription: No modo viagem, o GPS avisa quando o carro faz uma curva, para as janelas virarem junto. Nada sai do iPhone.
         NSLocalNetworkUsageDescription: Para o seu computador mandar objetos e outro celular mandar fotos para o Visão.
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
-        NSMicrophoneUsageDescription: Alguns sites usam o microfone.
+        NSMicrophoneUsageDescription: Para gravar a sua voz junto com o vídeo da tela, e para sites que usam o microfone.
+        NSPhotoLibraryAddUsageDescription: Para guardar os vídeos gravados no app Fotos.
   VisaoTests:
     type: bundle.unit-test
     platform: iOS

@@ -28,6 +28,7 @@ struct AppInfo {
         AppInfo(id: "blocos", name: "Construtor maluco", symbol: "cube.fill", color: c(0xC77A1E)),
         AppInfo(id: "lava", name: "O chão é lava", symbol: "flame.fill", color: c(0xE0500F)),
         AppInfo(id: "pordentro", name: "Por Dentro", symbol: "square.stack.3d.up.fill", color: c(0x1E7F92)),
+        AppInfo(id: "gravar", name: "Gravar vídeo", symbol: "record.circle", color: c(0xC9252D)),
         AppInfo(id: "futebol", name: "Futebol ao vivo", symbol: "soccerball", color: c(0x1B8A3E)),
         AppInfo(id: "faxina", name: "Hora da faxina", symbol: "bubbles.and.sparkles.fill", color: c(0x2B8FD8)),
         AppInfo(id: "foto3d", name: "Pegar foto", symbol: "photo.on.rectangle.angled", color: c(0x6B4DE0)),
@@ -70,7 +71,7 @@ struct Folder {
         Folder(name: "Ferramentas", apps: ["web", "notas", "mapa", "agenda", "bolsa", "relogio", "respirar"])
     ]
     /// Tela inicial: aplicativo solto ou pasta (número).
-    static let home: [(app: String?, folder: Int)] = [("youtube", 0), ("cinema", 0), ("multiverso", 0), ("futebol", 0), ("pordentro", 0), (nil, 0), (nil, 1), (nil, 2), (nil, 3), ("fotos", 0), ("foto3d", 0), ("sono", 0), ("clima", 0), (nil, 4), ("ajustes", 0)]
+    static let home: [(app: String?, folder: Int)] = [("youtube", 0), ("cinema", 0), ("multiverso", 0), ("futebol", 0), ("pordentro", 0), (nil, 0), (nil, 1), (nil, 2), (nil, 3), ("fotos", 0), ("foto3d", 0), ("sono", 0), ("clima", 0), ("gravar", 0), (nil, 4), ("ajustes", 0)]
 }
 
 enum Clock {

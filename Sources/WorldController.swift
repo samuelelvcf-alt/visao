@@ -92,6 +92,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     // aspirador, foto de outro celular e nome do craque
     private let grabber = PhotoGrabber(), toolQueue = DispatchQueue(label: "aspirador", qos: .userInitiated)
     private var toolBusy = false, toolAt = 0.0, nameTag: TagPanel?, wasInside = false
+    private let recDot = UIButton(type: .custom)
     private var planesAt = 0.0
     // clima da casa e menu da mão
     private var weather = Weather(), orbs: [OrbPanel] = [], orbTime: Float = 0, houseFloor: Float = -1.35, houseAt = 0.0
@@ -197,6 +198,14 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         hud.spacing = 8
         view.addSubview(hud)
+        recDot.titleLabel?.font = .monospacedDigitSystemFont(ofSize: 15, weight: .bold)
+        recDot.setTitleColor(.white, for: .normal); recDot.backgroundColor = UIColor(red: 0.85, green: 0.12, blue: 0.14, alpha: 0.95)
+        recDot.layer.cornerRadius = 15; recDot.isHidden = true
+        recDot.addAction(UIAction { _ in Recorder.shared.stop() }, for: .touchUpInside)
+        view.addSubview(recDot)
+        Recorder.shared.onSay = { [weak self] s, t in self?.hint(s, t) }
+        Recorder.shared.onChange = { [weak self] in self?.recChanged() }
+        Pad.shared.onShare = { Recorder.shared.toggle() }
         // no óculos: segurar o dedo na tela volta ao modo na mão
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(holdTouch(_:)))
         hold.minimumPressDuration = 1.2
@@ -302,13 +311,15 @@ final class WorldController: UIViewController, ARSessionDelegate {
             right.frame = .zero
         }
         hud.frame = CGRect(x: view.safeAreaInsets.left + 12, y: 12, width: 290, height: 38)
+        placeDot()
         toast.frame = CGRect(x: b.midX - 230, y: b.height - 62, width: 460, height: 40)
     }
 
     private func applyMode() {
         right.isHidden = !vr
         left.isUserInteractionEnabled = !vr
-        hud.isHidden = vr
+        Recorder.shared.vr = vr
+        hud.isHidden = vr || Recorder.shared.state == .on
         toast.isHidden = vr
         for (_, m) in mirrors { m.removeFromSuperview() }
         mirrors = [:]
@@ -463,6 +474,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
                 guard let h = HubPanel.make(a.id, go: { [weak self] in self?.startExperience($0) }) else { return }
                 p = h
             case "clima": showOrbs(); return
+            case "gravar": p = RecPanel { [weak self] in DispatchQueue.main.async { guard let self else { return }; self.panels.filter { $0.appID == "gravar" }.forEach { self.close($0) }; Recorder.shared.toggle() } }
             case "futebol": p = FootballPanel { [weak self] m in DispatchQueue.main.async { FootballGame.chosen = m; self?.startExperience(38) } }
             case "cinema": p = CinemaPanel { [weak self] a in DispatchQueue.main.async { self?.startCinema(a) } }
             case "sono": openedSleep(); p = sleepPanel()
@@ -1175,6 +1187,22 @@ final class WorldController: UIViewController, ARSessionDelegate {
         s.start(); OpenUpGame.address = s.address
         if let g = game as? OpenUpGame, let f = OpenUpGame.sent.first { g.show(f) }
     }
+    // MARK: gravação
+
+    /// A bolinha vermelha fica onde o vídeo não pega: no olho direito, ou na beirada da tela.
+    private func placeDot() {
+        let b = view.bounds
+        recDot.frame = vr ? CGRect(x: b.width * 0.75 - 36, y: 14, width: 72, height: 30) : CGRect(x: b.width - 72, y: b.midY - 15, width: 62, height: 30)
+    }
+    private func recChanged() {
+        let on = Recorder.shared.state == .on
+        recDot.isHidden = !on
+        recDot.setTitle("● " + Recorder.clock(Recorder.shared.seconds), for: .normal)
+        hud.isHidden = vr || on
+        placeDot()
+        if on { still.reset() }
+    }
+
     // MARK: futebol
 
     private func watchMatch(_ m: Match) {
@@ -2161,6 +2189,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         case "raio", "maoescura":
             if demo == "maoescura" { travel(2); world.jump(crack: nil) }
             showMenu(); fakeHand()
+        case "gravar": open(AppInfo.named("gravar"))
         case "controle": showPad()
         case "joycon": Pad.shared.kind = .pair; showPad()
         case "alavanca": showMenu(); padAt = CACurrentMediaTime() + 60; padSeen = padAt; padAim.point(at: simd_normalize(SIMD3(0.10, 0.06, -0.86)))

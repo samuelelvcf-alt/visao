@@ -73,7 +73,8 @@ final class Pad: NSObject {
     /// O que está conectado agora.
     enum Kind { case none, other, half, pair }
     var kind = Kind.none { didSet { if kind != oldValue { watchVolume(); onKind?(kind); NotificationCenter.default.post(name: Self.changed, object: self) } } }
-    var onKind: ((Kind) -> Void)?
+    var onKind: ((Kind) -> Void)?, onShare: (() -> Void)?
+    private var shareAt = 0.0
     static let changed = Notification.Name("controleMudou")
     /// Um controle em cada mão?
     var two: Bool { kind == .pair }
@@ -120,6 +121,8 @@ final class Pad: NSObject {
     func pressing(_ s: Int) -> Bool { sides[s].contains(.gatilho) || sides[s].contains(.a) }
 
     func signal(_ t: String, _ down: Bool, side n: Int = 1) {
+        // botão de foto do controle: começa e para a gravação
+        if t == "g:Button Share" { if down { shareAt = CACurrentMediaTime() } else if CACurrentMediaTime() - shareAt < 0.8 { onShare?() }; return }
         if let f = onToken { f(t, down); return }
         let k = "\(t)#\(n)"
         if down {
