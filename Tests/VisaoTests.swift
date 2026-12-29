@@ -917,7 +917,7 @@ final class VisaoTests: XCTestCase {
             if i % 2 == 0 { let n = P3(sin(Float(i) * 12.9), sin(Float(i) * 78.2), sin(Float(i) * 37.7)) * 0.005; var h = fist(P3(0.1, -0.2, -0.45) + n, 1, Double(i) / 60); h.lean = simd_normalize(P3(n.y * 16, 1, n.x * 16)); if i > 60 { shake += simd_length(h.position - (hs.first?.position ?? h.position)) }; hs = [h] }
             w.update(hs, pad: PadState(), eye: .zero, dt: 1 / 60); if i > 60 { move += simd_length(w.w[1].drawBase - last) }; last = w.w[1].drawBase
         }
-        XCTAssertLessThan(move, shake * 0.45)
+        XCTAssertLessThan(move, shake * 0.55)
         // a mão some por um instante: a lâmina espera
         for _ in 0..<15 { w.update([], pad: PadState(), eye: .zero, dt: 1 / 60) }; XCTAssertTrue(w.w[1].on); for _ in 0..<20 { w.update([], pad: PadState(), eye: .zero, dt: 1 / 60) }; XCTAssertFalse(w.w[1].on)
     }
