@@ -80,7 +80,7 @@ final class Pad: NSObject {
     /// Um controle em cada mão?
     var two: Bool { kind == .pair }
     /// Joy-Con conectado: a mão fica fechada nele e parece uma pinça. Enquanto isso, só os botões valem.
-    var held: Bool { kind == .pair || kind == .half }
+    var holding: Bool { kind == .pair || kind == .half }
     private var analog = [SIMD2<Float>(0, 0), SIMD2<Float>(0, 0)], lastStick = ""
     private var decoder = PadDecoder()
     private let store: UserDefaults

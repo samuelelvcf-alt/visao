@@ -1571,7 +1571,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             asleepByStill = false
         }
         if world.isSleep || callPanel != nil || cinema != nil || car { still.reset() } else if placed, still.update(eye, -camera.columns.2.xyz, time: frame.timestamp) { rest(keep: true); return }
-        tracker.gripping = Pad.shared.held
+        tracker.gripping = Pad.shared.holding
         tracker.process(frame.capturedImage, time: frame.timestamp, camera: camera, intrinsics: intrinsics)
         if frame.timestamp - handSeen > 0.25 { lostHand() }
         scanRoom(frame)
@@ -1849,7 +1849,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             let hold = game is SceneArena && n < 2 && pinchOn[n]
             defer { if n < 2 { pinchOn[n] = g.pinch != nil } }
             // segurando os Joy-Cons os dedos ficam fechados: ali só o gatilho vale
-            let fist = Pad.shared.held || (game is PadArena && Pad.shared.kind != .none)
+            let fist = Pad.shared.holding || (game is PadArena && Pad.shared.kind != .none)
             if !fist, let gap = h.pinchGap, gap < (hold ? 0.048 : 0.030), hold || !h.isPointing, let p = h.pinchPoint {
                 let w = h.world(p, depth: z)
                 var free = pick(eye, simd_normalize(w - eye)) == nil
@@ -1907,7 +1907,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func padSees(_ n: Int) -> Bool { CACurrentMediaTime() - padRayAt[n] < 0.3 && simd_length(padRays[n].origin - eye) < 0.3 && padRays[n].isReady }
 
     /// Controle em uso: os gestos da mão descansam até ela se abrir ou passar um minuto.
-    private var padOn: Bool { CACurrentMediaTime() - padAt < 60 || (Pad.shared.held && setup == nil && Pad.shared.onToken == nil) }
+    private var padOn: Bool { CACurrentMediaTime() - padAt < 60 || (Pad.shared.holding && setup == nil && Pad.shared.onToken == nil) }
     override var canBecomeFirstResponder: Bool { true }
     override func pressesBegan(_ p: Set<UIPress>, with e: UIPressesEvent?) { if !padKeys(p, true) { super.pressesBegan(p, with: e) } }
     override func pressesEnded(_ p: Set<UIPress>, with e: UIPressesEvent?) { if !padKeys(p, false) { super.pressesEnded(p, with: e) } }
@@ -1961,7 +1961,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
                 drag(eye, dir, reach: 1)
             } else {
                 grab = .nothing
-                if game == nil { if cinema != nil { showCineBar() } else if panels.isEmpty, !Pad.shared.held { showMenu() } }
+                if game == nil { if cinema != nil { showCineBar() } else if panels.isEmpty, !Pad.shared.holding { showMenu() } }
             }
         case .agarrar:
             // controle que só dá toque: um aperto agarra, o outro solta
@@ -2069,7 +2069,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         handSeen = s.time
         if padOn {
             // abriu bem a mão: largou o controle, voltam os gestos
-            if s.isOpen, grab == nil, !Pad.shared.held { if padOpen == nil { padOpen = s.time } } else { padOpen = nil }
+            if s.isOpen, grab == nil, !Pad.shared.holding { if padOpen == nil { padOpen = s.time } } else { padOpen = nil }
             if let t = padOpen, s.time - t > 0.6 { padAt = -999; padOpen = nil; rayHit = nil } else {
                 cursor = nil; openSince = nil; openProgress = 0; progress = 0
                 return
@@ -2083,7 +2083,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if far, let k = s.pinchPoint { ray.update(fingers: s.world(k, depth: z), eye: o, up: s.camera.columns.1.xyz, at: s.time) }
         // palma virada para o rosto e pinça: menu, como no botão dos óculos
         if s.isOpen, facing == true { palmSeen = s.time }
-        if far, !Pad.shared.held, grab == nil, facing != false, gap < 0.022, s.time - palmSeen < 0.45, orbs.isEmpty, setup == nil, !world.wantsHand {
+        if far, !Pad.shared.holding, grab == nil, facing != false, gap < 0.022, s.time - palmSeen < 0.45, orbs.isEmpty, setup == nil, !world.wantsHand {
             palmSeen = -9; grab = .nothing; tap = nil; hot = nil; cursor = nil; openSince = nil; openProgress = 0
             summon()
             return
@@ -2166,7 +2166,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         } else { cursor = nil; hot = nil }
 
         // mão aberta e parada: menu
-        if s.isOpen, !Pad.shared.held, !(game is Arena), orbs.isEmpty, setup == nil, let c = s.palm {
+        if s.isOpen, !Pad.shared.holding, !(game is Arena), orbs.isEmpty, setup == nil, let c = s.palm {
             // costas da mão apontando para uma janela não é pedido de menu
             if facing == false, rayHit != nil { openSince = nil; openProgress = 0; return }
             if openSince == nil || simd_length(c - openAt) > 0.035 * (s.pixelsPerMeter ?? 1000) { openSince = s.time; openAt = c }
