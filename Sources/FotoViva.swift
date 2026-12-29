@@ -101,7 +101,7 @@ final class PhotoSpace: SceneArena, Buttoned {
     var root: Root {
         if inside { return Root(p: centre, yaw: turn, k: 1) }
         let f = P3(-sin(turn), 0, -cos(turn))
-        return Root(p: P3(impact.x, max(impact.y, -floor) + 0.42, impact.z) - f * 0.30, yaw: turn, k: 0.17)
+        return Root(p: P3(impact.x, max(impact.y, -floor) + 0.34, impact.z) - f * 0.25, yaw: turn, k: 0.11)
     }
     var look: SceneLook { var l = SceneLook(); l.shadow = 0; l.radius = 2; l.photo = SIMD4(impact, inside ? (stage == .open ? 99 : 0.02 + open * open * 2.2 + open * 0.5) : open * 1.2); return l }
     var score: (left: String, right: String, message: String) { ("", "", text) }
@@ -159,7 +159,11 @@ enum PhotoMesh {
         var o: [SceneVertex] = []
         // u e v da foto, o quanto desfoca
         func vert(_ p: P3, _ u: Float, _ v: Float, _ blur: Float) -> SceneVertex { SceneVertex(p: SIMD4(p, 1), n: SIMD4(0, 0, 1, 0), c: SIMD4(blur, 0, 0, 0), u: SIMD4(fold(u), 0, 25, fold(v))) }
-        func quad(_ a: SceneVertex, _ b: SceneVertex, _ c: SceneVertex, _ d: SceneVertex) { o += [a, b, c, a, c, d] }
+        func quad(_ a: SceneVertex, _ b: SceneVertex, _ c: SceneVertex, _ d: SceneVertex) {
+            // pedaço esticado entre o que está perto e o que está longe: some na maquete
+            let z = [-a.p.z, -b.p.z, -c.p.z, -d.p.z], torn: Float = z.min()! > 0 && z.max()! > z.min()! * 1.22 ? 1 : 0
+            for var v in [a, b, c, a, c, d] { v.c.y = torn; o.append(v) }
+        }
         // a foto, e uma borda em volta que vai se afastando e desfocando
         let rim = 26, big: Float = 0.75
         func side(_ i: Int, _ n: Int) -> Float { i < 0 ? -big * powf(Float(-i) / Float(rim), 1.5) : i > n ? 1 + big * powf(Float(i - n) / Float(rim), 1.5) : Float(i) / Float(n) }

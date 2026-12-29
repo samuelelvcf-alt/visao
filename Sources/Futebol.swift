@@ -22,7 +22,7 @@ final class FootballGame: SceneArena, Placeable, Buttoned {
     private var minute = "", text = "", textTime: Float = 0, joy: Float = 0, card: (P3, Float)?, born: Float = 0, page = 0, replayed = false
     private let live = 18 as Float
 
-    init(_ m: Match? = nil) { match = m ?? FootballGame.chosen ?? Match(); shown = match.state == .over ? (0, 0) : (match.home.score, match.away.score) }
+    init(_ m: Match? = nil) { match = m ?? FootballGame.chosen ?? FootballGame.sample().0; shown = match.state == .over ? (0, 0) : (match.home.score, match.away.score) }
 
     private func say(_ s: String, _ t: Float = 3) { text = s; textTime = t }
     var colors: (P3, P3) {
@@ -44,7 +44,7 @@ final class FootballGame: SceneArena, Placeable, Buttoned {
             guard let d, let x = MatchFeed.detail(d, self.match) else { self.fails += 1; if self.fails == 2 { self.say("Sem internet ou o site dos jogos não respondeu", 5) }; return }
             self.fails = 0; self.receive(x)
         }
-        if match.state != .over { MatchFeed.get("scoreboard?limit=400") { [weak self] d in
+        if match.state != .over { MatchFeed.get(Date().timeIntervalSince(match.date) > 0 ? "scoreboard?limit=400" : "scoreboard?limit=400&dates=\(MatchFeed.day(match.date))") { [weak self] d in
             guard let self, let d, let m = MatchFeed.matches(d).first(where: { $0.id == self.match.id }) else { return }
             let was = self.match.state; self.match = m
             if was == .live, m.state == .over { self.say("Fim de jogo!", 8); self.events.append("sino") }
@@ -313,11 +313,15 @@ final class FootballPanel: Panel {
     override func scroll(by dy: CGFloat, at p: CGPoint) { roll += dy; if abs(roll) > 130 { move(roll < 0 ? 1 : -1); roll = 0 } }
     private var roll: CGFloat = 0
     private func load() {
-        MatchFeed.get("scoreboard?limit=400") { [weak self] d in
-            guard let self else { return }
-            guard let d, case let m = MatchFeed.matches(d), !m.isEmpty else { if self.all.isEmpty { self.empty.text = "Não consegui buscar os jogos. Veja se o iPhone está com internet. Vou tentar de novo sozinho." }; return }
-            self.show(m)
-        }
+        // a rodada de agora e a do dia daqui: perto da meia-noite são duas
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyyMMdd"
+        var got: [Match] = [], left = 2
+        for q in ["scoreboard?limit=400", "scoreboard?limit=400&dates=\(f.string(from: Date()))"] { MatchFeed.get(q) { [weak self] d in
+            got += d.map(MatchFeed.matches) ?? []; left -= 1
+            guard let self, left == 0 else { return }
+            guard !got.isEmpty else { if self.all.isEmpty { self.empty.text = "Não consegui buscar os jogos. Veja se o iPhone está com internet. Vou tentar de novo sozinho." }; return }
+            self.show(MatchFeed.merge(got))
+        } }
     }
     func show(_ m: [Match]) {
         let begin = all.isEmpty

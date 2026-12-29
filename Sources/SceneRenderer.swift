@@ -72,7 +72,7 @@ final class SceneRenderer {
     }
     fragment float4 sceneFrag(SO in [[stage_in]], constant float4* S [[buffer(0)]], texture2d_array<float> tA [[texture(0)]], depth2d<float> tS [[texture(1)]], texture2d<float> tP [[texture(4)]]) {
         if (in.u.z > 24.5 && in.u.z < 25.5) { // foto viva: abre a partir de onde caiu
-            if (in.ex.x > 0.5 && in.c.x > 0.02) discard_fragment();
+            if (in.ex.x > 0.5 && (in.c.x > 0.02 || in.c.y > 0.5)) discard_fragment();
             float n = ns3(in.wp * 5.0) * 0.55 + ns3(in.wp * 19.0) * 0.25, d = distance(in.wp, S[15].xyz) * (0.8 + n * 0.5), g = S[15].w - d; if (g < 0) discard_fragment();
             constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge); float3 c = tP.sample(s, in.uv, level(in.c.x * 5.5)).rgb;
             float e = S[15].w > 50 ? 0 : exp(-g * 9.0); return float4(mix(c, float3(0.85, 0.96, 1.0), e * (0.35 + 0.65 * step(0.55, ns3(in.wp * 42.0)))), 1);

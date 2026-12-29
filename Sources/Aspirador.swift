@@ -8,7 +8,7 @@ struct ToolFinder {
     static let w = 160, h = 120
     /// Imagem pequena: luz e as duas cores de cada ponto, de 0 a 255.
     struct Small { var y = [UInt8](repeating: 0, count: w * h), u = [UInt8](repeating: 0, count: w * h), v = [UInt8](repeating: 0, count: w * h) }
-    private static let ny = 8, nc = 16
+    private static let ny = 16, nc = 16
     private var ink = [Float](repeating: 0, count: ny * nc * nc), back = [Float](repeating: 0, count: ny * nc * nc)
     private(set) var table = [Float](repeating: 0, count: ny * nc * nc)
     private(set) var typical: Float = 0
@@ -41,7 +41,7 @@ struct ToolFinder {
         let c = SIMD2(Float(box.midX) * Float(Self.w), Float(box.midY) * Float(Self.h)), r = SIMD2(max(2, Float(box.width) * Float(Self.w) / 2), max(2, Float(box.height) * Float(Self.h) / 2))
         for j in 0..<Self.h { for i in 0..<Self.w {
             let d = (SIMD2(Float(i), Float(j)) - c) / r, l = simd_length(d), k = Self.bin(s, j * Self.w + i)
-            if l < 0.72 { ink[k] += 1 } else if l > 1.35 { back[k] += l < 4 ? 1 : 0.15 }
+            if l < 0.72 { ink[k] += 1 } else if l > 1.35 { back[k] += l < 4 ? 1 : 0.35 }
         } }
         lessons += 1
         let a = ink.reduce(0, +), b = back.reduce(0, +)

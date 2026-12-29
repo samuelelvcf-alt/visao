@@ -65,12 +65,23 @@ enum MatchFeed {
             }
             return m
         }
-        // ao vivo primeiro (os que mandam lances na frente), depois os próximos, depois os que acabaram há menos tempo
-        .sorted { a, b in
+        .sorted(by: order)
+    }
+    /// Junta duas buscas sem repetir jogo.
+    static func merge(_ m: [Match]) -> [Match] { var s = Set<String>(); return m.filter { s.insert($0.id).inserted }.sorted(by: order) }
+    /// Campeonatos que quase todo mundo procura vêm antes.
+    static func rank(_ m: Match) -> Int {
+        let big = ["fifa world cup", "brazil", "libertadores", "champions league", "sudamericana", "copa america", "euro", "club world cup", "english premier league", "laliga", "italian serie a", "bundesliga", "ligue 1", "europa league", "portugu", "argentin"], l = m.league.lowercased()
+        return big.firstIndex { l.contains($0) } ?? big.count
+    }
+    /// Dia do jogo, como o site usa.
+    static func day(_ d: Date) -> String { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "America/New_York"); f.dateFormat = "yyyyMMdd"; return f.string(from: d) }
+    /// Ao vivo primeiro (os que mandam lances na frente), depois os próximos, depois os que acabaram há menos tempo.
+    private static func order(_ a: Match, _ b: Match) -> Bool {
             if a.state != b.state { return a.state.rawValue < b.state.rawValue }
             if a.rich != b.rich, a.state != .soon { return a.rich }
+            if rank(a) != rank(b) { return rank(a) < rank(b) }
             return a.state == .over ? a.date > b.date : a.date < b.date
-        }
     }
     static func kind(_ s: String) -> Play.Kind {
         let t = s.lowercased()

@@ -46,9 +46,9 @@ final class ArenaPanel: Panel {
     init(title: String, game: Buttoned, again: (() -> Void)?) {
         source = game
         let list = game.buttons, big = list.contains { $0.big }, rows = max(game.panelRows, (list.filter { !$0.big }.count + 3) / 4)
-        super.init(appID: "arena", title: title, size: CGSize(width: 860, height: 250 + CGFloat(list.isEmpty ? 0 : rows) * ArenaPanel.row + (big || game is LavaRunGame ? 128 : 0) + (game.detail == nil ? 0 : 190)), width: 0.56)
+        super.init(appID: "arena", title: title, size: CGSize(width: 860, height: 250 + CGFloat(list.isEmpty && !(game is FootballGame || game is CleanGame) ? 0 : rows) * ArenaPanel.row + (big || game is LavaRunGame || game is CleanGame ? 128 : 0) + (game.detail == nil ? 0 : 190)), width: 0.56)
         head(again: again, y: 48)
-        if game.detail != nil { info.frame = CGRect(x: 16, y: content.bounds.height - 200, width: content.bounds.width - 32, height: 190); info.numberOfLines = 0; info.font = Style.font(28, .medium); info.textColor = .white; info.adjustsFontSizeToFitWidth = true; info.minimumScaleFactor = 0.6; content.addSubview(info) }
+        if game.detail != nil { info.frame = CGRect(x: 16, y: content.bounds.height - (game is FootballGame || game is CleanGame ? 176 : 200), width: content.bounds.width - 32, height: game is FootballGame || game is CleanGame ? 170 : 190); info.numberOfLines = 0; info.font = Style.font(28, .medium); info.textColor = .white; info.adjustsFontSizeToFitWidth = true; info.minimumScaleFactor = 0.6; content.addSubview(info) }
         fill(list)
     }
     /// Refaz os botões quando o jogo muda de etapa.
