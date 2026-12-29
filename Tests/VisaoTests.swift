@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreVideo
+import GameController
 import XCTest
 import simd
 @testable import Visao
@@ -800,6 +801,25 @@ final class VisaoTests: XCTestCase {
         seen = []; pad.key(letter("y"), true, raw: true, at: t); pad.key(letter("y"), true, raw: false, at: t + 0.01); pad.key(letter("y"), false, raw: true, at: t + 0.02); pad.key(letter("y"), true, raw: false, at: t + 0.03); XCTAssertEqual(seen, ["gatilho+"])
         // fica guardado para a próxima vez
         XCTAssertEqual(Pad(store: u).learned.count, 10); u.removePersistentDomain(forName: "controle-teste")
+    }
+    func testDoisJoyConsUmEmCadaMao() {
+        XCTAssertEqual(Pad.kind(of: ["Nintendo Switch Joy-Con (L/R)"]), .pair); XCTAssertEqual(Pad.kind(of: ["Nintendo Switch Joy-Con (R)"]), .half); XCTAssertEqual(Pad.kind(of: ["Xbox One"]), .other); XCTAssertEqual(Pad.kind(of: []), .none)
+        let u = UserDefaults(suiteName: "controle-joy")!; u.removePersistentDomain(forName: "controle-joy")
+        let pad = Pad(store: u), c = GCController.withExtendedGamepad(), g = c.extendedGamepad!; var seen: [String] = []
+        // ensinado com o controlinho antigo: não pode atrapalhar o Joy-Con
+        pad.teach(["r:anterior": .cima, "r:proxima": .baixo, "r:tocar": .gatilho]); XCTAssertTrue(pad.oneAxis)
+        pad.onRole = { seen.append("\($0.rawValue)\($1 ? "+" : "-")\(pad.side)") }
+        pad.kind = .pair; pad.hook(c, as: .pair)
+        func wait() { let e = expectation(description: "t"); DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { e.fulfill() }; self.wait(for: [e], timeout: 5) }
+        g.rightTrigger.setValue(1); wait(); XCTAssertTrue(pad.pressing(1)); XCTAssertFalse(pad.pressing(0))
+        g.leftTrigger.setValue(1); wait(); XCTAssertTrue(pad.pressing(0)); g.rightTrigger.setValue(0); wait(); XCTAssertFalse(pad.pressing(1)); XCTAssertTrue(pad.pressing(0), "soltar uma mão não solta a outra")
+        g.leftTrigger.setValue(0); wait(); XCTAssertEqual(seen, ["gatilho+1", "gatilho+0", "gatilho-1", "gatilho-0"])
+        seen = []; g.dpad.setValueForXAxis(0, yAxis: -1); wait(); g.dpad.setValueForXAxis(0, yAxis: 0); wait(); XCTAssertEqual(seen, ["b+0", "b-0"], "seta para baixo do esquerdo volta")
+        g.rightThumbstick.setValueForXAxis(0.6, yAxis: 0); wait(); XCTAssertGreaterThan(pad.stick.x, 0.3); XCTAssertLessThan(pad.stick.x, 0.9); XCTAssertFalse(pad.oneAxis)
+        g.rightThumbstick.setValueForXAxis(0, yAxis: 0); wait(); XCTAssertEqual(pad.stick, SIMD2(0, 0))
+        // a tela já abre pronta, sem ensinar nada; se desconectar, volta a ensinar
+        let p = PadPanel(pad: pad); XCTAssertTrue(p.isReady); XCTAssertNil(pad.onToken); pad.kind = .none; XCTAssertFalse(p.isReady); XCTAssertNotNil(pad.onToken)
+        u.removePersistentDomain(forName: "controle-joy")
     }
     func testControleQueSoMandaMusicaEVolume() {
         let u = UserDefaults(suiteName: "controle-musica")!; u.removePersistentDomain(forName: "controle-musica")

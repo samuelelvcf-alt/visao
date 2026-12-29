@@ -72,7 +72,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     /// Recorte da Apple: só fica ligado com a mão aparecendo, para poupar bateria.
     private var wantsMatte = false, hasMatte = false, matteAt = -99.0
     // controle Bluetooth
-    private var padAim = PadAim(), padRay = HandRay(), padAt = -999.0, padSeen = -999.0, padHand = false, padSide = false, padAsked = false, padOpen: Double?
+    private var padAim = PadAim(), padRays = [HandRay(), HandRay()], padRayAt = [-9.0, -9.0], padSpot: [SIMD2<Float>?] = [nil, nil], padNow = 1, padVote = 0, padAt = -999.0, padSeen = -999.0, padHand = false, padSide = false, padAsked = false, padOpen: Double?
     // trava de viagem
     private var carLock = CarLock(), carTime = 0.0
     private lazy var compass: CarCompass = { let c = CarCompass(); c.onCourse = { [weak self] in self?.carLock.gps($0, at: self?.carTime ?? 0) }; return c }()
@@ -221,6 +221,15 @@ final class WorldController: UIViewController, ARSessionDelegate {
             guard let self, !self.padAsked, !Pad.shared.isTaught, self.resting == nil, !self.world.isSleep else { return }
             self.padAsked = true
             self.showPad()
+        }
+        Pad.shared.onKind = { [weak self] k in
+            guard let self, self.resting == nil, !self.world.isSleep else { return }
+            switch k {
+            case .pair: self.hint("Joy-Cons prontos! Aponte com a mão e aperte ZR ou ZL", 6)
+            case .half: self.hint("Falta unir os Joy-Cons: segure juntos o quadradinho do esquerdo e a casinha do direito por 3 segundos", 9)
+            case .other: self.hint("Controle pronto! O gatilho clica e a alavanca move a bolinha", 5)
+            case .none: break
+            }
         }
         Pad.shared.start(in: view)
         session.delegate = self
@@ -1520,7 +1529,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         e.ring.strokeColor = UIColor.white.cgColor
         e.dot.fillColor = Style.accent.cgColor
         if let w = rayHit, let c = projectLens(w, e, i) {
-            let from = (padOn ? hand?.points[.indexMCP] : hand?.pinchPoint) ?? hand?.points[.indexMCP]
+            let from = (padOn ? padSpot[padNow] : hand?.pinchPoint) ?? hand?.points[.indexMCP]
             // um risquinho dos dedos até a bolinha
             let down = grab != nil, rad: CGFloat = down ? 7 : 11
             if let from, !padOn || padHand { let a = pt(from), d = CGPoint(x: c.x - a.x, y: c.y - a.y), l = max(1, hypot(d.x, d.y)), e0 = (l - rad - 2) / l
@@ -1566,7 +1575,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if padOn {
             // com o controle, a mão pode sair da câmera sem largar nada
             hand = nil; gameHands = []; openPalm = nil; pinchOn = [false, false]; padOpen = nil
-            steady.reset(); padRay.reset(); openSince = nil; openProgress = 0; progress = 0; cursor = nil
+            steady.reset(); openSince = nil; openProgress = 0; progress = 0; cursor = nil
             return
         }
         hand = nil; cursor = nil; hot = nil; grab = nil; progress = 0; locked = nil; pointedAt = -1
@@ -1592,7 +1601,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             guard let c = h.palm, let z = h.depth(handScale: scale) else { return nil }
             return (h, HandOwner.Candidate(position: h.world(c, depth: z), depth: z, up: h.up))
         }
-        let mine = owner.pick(seen.map(\.at), time: all.first?.time ?? handSeen, reach: Settings.shared.get("reach") / 100, limit: game == nil && table == nil && setup == nil ? 1 : 2).map { seen[$0] }
+        let mine = owner.pick(seen.map(\.at), time: all.first?.time ?? handSeen, reach: Settings.shared.get("reach") / 100, limit: game == nil && table == nil && setup == nil && !Pad.shared.two ? 1 : 2).map { seen[$0] }
         updateCutouts(mine.map(\.hand))
         if setup != nil { watchSetup(mine.map(\.hand), scale) }
         if typeOnTable(mine.map(\.hand), scale), let h = mine.first {
@@ -1603,6 +1612,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             push.reset(); steady.reset(); tipFilter.reset(); pinchFilter.reset()
             return
         }
+        let held = padHands(mine.map { ($0.hand, $0.at.depth) })
         handle(mine.first?.hand)
         gameHands = game == nil ? [] : mine.enumerated().map { n, m in
             let h = m.hand, z = n == 0 ? handZ : m.at.depth
@@ -1621,14 +1631,48 @@ final class WorldController: UIViewController, ARSessionDelegate {
                 if free || (hold && n > 0) { g.pinch = gameFrame.local(w) }
             }
             // no jogo, o gatilho pega o que está na mão
-            if n == 0, padOn, Pad.shared.pressing, g.pinch == nil {
-                if case .nothing? = grab { g.pinch = gameFrame.local(h.world(h.pinchPoint ?? h.palm ?? .zero, depth: z)) }
+            if padOn, n < held.count, g.pinch == nil, Pad.shared.two ? Pad.shared.pressing(held[n]) : n == 0 && Pad.shared.pressing {
+                // a mão que está mexendo numa janela não pega nada do jogo
+                var busy = false
+                if let k = grab, padNow == held[n] || !Pad.shared.two { if case .nothing = k {} else { busy = true } }
+                if !busy { g.pinch = gameFrame.local(h.world(h.pinchPoint ?? h.palm ?? .zero, depth: z)) }
             }
             return g
         }
     }
 
     // MARK: controle Bluetooth
+
+    /// Mira de cada mão que segura um controle. Devolve de que lado é cada uma: 0 = esquerda, 1 = direita.
+    private func padHands(_ all: [(HandSample, Float)]) -> [Int] {
+        guard Pad.shared.kind != .none || padOn else { return all.map { _ in 1 } }
+        var side = all.map { _ in 1 }
+        if Pad.shared.two {
+            if all.count > 1 {
+                // com as duas à vista, vale o lugar de cada uma
+                let x = all.prefix(2).map { $0.0.palm?.x ?? 0 }
+                side[0] = x[0] < x[1] ? 0 : 1; side[1] = 1 - side[0]; padVote = 0
+            } else if let s = all.first?.0 {
+                // só uma: a câmera às vezes troca direita com esquerda, vale a maioria
+                if lastTime - max(padRayAt[0], padRayAt[1]) > 0.6 { padVote = 0 }
+                if padVote == 0, let old = [0, 1].filter({ lastTime - padRayAt[$0] < 0.3 }).min(by: { a, b in
+                    let p = s.palm ?? .zero
+                    return simd_length((padSpot[a] ?? .zero) - p) < simd_length((padSpot[b] ?? .zero) - p)
+                }) { padVote = old == 1 ? 6 : -6 }
+                padVote = max(-12, min(12, padVote + (s.right.map { $0 ? 1 : -1 } ?? 0)))
+                side[0] = padVote == 0 ? padNow : padVote > 0 ? 1 : 0
+            }
+        }
+        for (i, (s, z)) in all.prefix(Pad.shared.two ? 2 : 1).enumerated() {
+            guard let k = s.points[.indexMCP] ?? s.palm else { continue }
+            let n = side[i]
+            if s.time - padRayAt[n] > 0.4 { padRays[n].reset() }
+            padRays[n].update(fingers: s.world(k, depth: z), eye: s.camera.columns.3.xyz, up: s.camera.columns.1.xyz, lift: 0.05, at: s.time)
+            padRayAt[n] = s.time; padSpot[n] = k
+        }
+        return side
+    }
+    private func padSees(_ n: Int) -> Bool { CACurrentMediaTime() - padRayAt[n] < 0.3 && simd_length(padRays[n].origin - eye) < 0.3 && padRays[n].isReady }
 
     /// Controle em uso: os gestos da mão descansam até ela se abrir ou passar um minuto.
     private var padOn: Bool { CACurrentMediaTime() - padAt < 60 }
@@ -1660,11 +1704,19 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func padButton(_ r: PadRole, _ down: Bool) {
         if resting != nil { if down { wake() }; return }
         if !down {
-            if (r == .gatilho || r == .a), !Pad.shared.pressing { padRelease() }
+            guard Pad.shared.side == padNow || !Pad.shared.two else { return }
+            if (r == .gatilho || r == .a), !Pad.shared.pressing(Pad.shared.side) { padRelease() }
             if r == .agarrar, !Pad.shared.isPulse, case .move? = grab { endGrab() }
             return
         }
-        let ready = padWake(), dir = padAim.direction
+        var ready = padWake()
+        // a outra mão apertou: o raio passa para ela, sem clicar sem querer
+        let n = Pad.shared.side
+        if Pad.shared.two, n != padNow, grab == nil, ![.cima, .baixo, .esquerda, .direita].contains(r) {
+            padNow = n
+            if padSees(n) { padAim.point(at: padRays[n].direction); if r == .gatilho || r == .a || r == .agarrar { ready = game != nil } }
+        }
+        let dir = padAim.direction
         switch r {
         case .gatilho, .a:
             guard ready, grab == nil else { return }
@@ -1749,8 +1801,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
         guard padOn, Pad.shared.onToken == nil, setup == nil, resting == nil else { padHand = false; return }
         let s = Pad.shared.stick, now = CACurrentMediaTime()
         // mão na câmera: ela mira, como o raio dos óculos. Mão abaixada: a alavanca move a bolinha
-        padHand = hand != nil && now - handSeen < 0.3 && simd_length(padRay.origin - eye) < 0.3 && padRay.isReady
-        if padHand { padAim.point(at: padRay.direction); padSeen = now }
+        // só uma mão levantada: é ela que mira
+        if Pad.shared.two, grab == nil, !padSees(padNow), now - padRayAt[padNow] > 0.6, padSees(1 - padNow) { padNow = 1 - padNow }
+        padHand = padSees(Pad.shared.two ? padNow : 1)
+        if padHand { padAim.point(at: padRays[Pad.shared.two ? padNow : 1].direction); padSeen = now }
         let moving: Bool
         if case .move? = grab { moving = true } else { moving = false }
         if simd_length(s) > 0 {
@@ -1782,7 +1836,6 @@ final class WorldController: UIViewController, ARSessionDelegate {
             // abriu bem a mão: largou o controle, voltam os gestos
             if s.isOpen, grab == nil { if padOpen == nil { padOpen = s.time } } else { padOpen = nil }
             if let t = padOpen, s.time - t > 0.6 { padAt = -999; padOpen = nil; rayHit = nil } else {
-                if let k = s.points[.indexMCP] ?? s.palm { padRay.update(fingers: s.world(k, depth: z), eye: s.camera.columns.3.xyz, up: s.camera.columns.1.xyz, lift: 0.05, at: s.time) }
                 cursor = nil; openSince = nil; openProgress = 0; progress = 0
                 return
             }
@@ -1992,6 +2045,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             if demo == "maoescura" { travel(2); world.jump(crack: nil) }
             showMenu(); fakeHand()
         case "controle": showPad()
+        case "joycon": Pad.shared.kind = .pair; showPad()
         case "alavanca": showMenu(); padAt = CACurrentMediaTime() + 60; padSeen = padAt; padAim.point(at: simd_normalize(SIMD3(0.10, 0.06, -0.86)))
         case "whats": open(AppInfo.named("whatsapp")); if let w = panels.last as? WebPanel { linkHelp(w) }
         case "ligando": showMenu(); call(.talking)

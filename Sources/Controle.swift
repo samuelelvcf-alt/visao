@@ -64,8 +64,20 @@ final class Pad: NSObject {
     var onMove: ((Float, Float) -> Void)?
     /// Chegou sinal que ninguém ensinou ainda.
     var onUnknown: (() -> Void)?
-    private(set) var held = Set<PadRole>()
-    private var tokens: [String: PadRole] = [:]
+    /// Botões apertados em cada mão: 0 = esquerda, 1 = direita. Controle de uma mão só conta como direita.
+    private var sides: [Set<PadRole>] = [[], []]
+    var held: Set<PadRole> { sides[0].union(sides[1]) }
+    private var tokens: [String: (role: PadRole, side: Int)] = [:]
+    /// De que mão veio o botão de agora.
+    private(set) var side = 1
+    /// O que está conectado agora.
+    enum Kind { case none, other, half, pair }
+    var kind = Kind.none { didSet { if kind != oldValue { watchVolume(); onKind?(kind); NotificationCenter.default.post(name: Self.changed, object: self) } } }
+    var onKind: ((Kind) -> Void)?
+    static let changed = Notification.Name("controleMudou")
+    /// Um controle em cada mão?
+    var two: Bool { kind == .pair }
+    private var analog = [SIMD2<Float>(0, 0), SIMD2<Float>(0, 0)], lastStick = ""
     private var decoder = PadDecoder()
     private let store: UserDefaults
     private(set) var learned: [String: PadRole] = [:]
@@ -77,6 +89,8 @@ final class Pad: NSObject {
         "s:cima": .cima, "s:baixo": .baixo, "s:esquerda": .esquerda, "s:direita": .direita,
         "g:Right Trigger": .gatilho, "g:Left Trigger": .gatilho, "g:Right Shoulder": .agarrar, "g:Left Shoulder": .agarrar,
         "g:Button A": .a, "g:Button B": .b, "g:Button X": .c, "g:Button Y": .d, "g:Button Menu": .c,
+        "g:Button Options": .c, "g:Left Thumbstick Button": .d, "g:Right Thumbstick Button": .d,
+        "d:direita": .a, "d:baixo": .b, "d:cima": .c, "d:esquerda": .d,
         "m1": .gatilho, "m2": .agarrar]
 
     init(store: UserDefaults = .standard) {
@@ -87,28 +101,37 @@ final class Pad: NSObject {
     }
     var isTaught: Bool { !learned.isEmpty }
     func teach(_ m: [String: PadRole]) {
-        learned = m; held = []; tokens = [:]
+        learned = m; sides = [[], []]; tokens = [:]
         store.set(m.mapValues(\.rawValue), forKey: "controle")
         store.set(decoder.pairs, forKey: "controlePares")
         watchVolume()
     }
-    func forget() { store.removeObject(forKey: "controle"); store.removeObject(forKey: "controlePares"); learned = [:]; held = []; tokens = [:]; decoder = PadDecoder(); watchVolume() }
+    func forget() { store.removeObject(forKey: "controle"); store.removeObject(forKey: "controlePares"); learned = [:]; sides = [[], []]; tokens = [:]; decoder = PadDecoder(); watchVolume() }
 
     /// Alavanca: -1, 0 ou 1 para cada lado.
     var stick: SIMD2<Float> {
-        SIMD2((held.contains(.direita) ? 1 : 0) - (held.contains(.esquerda) ? 1 : 0), (held.contains(.cima) ? 1 : 0) - (held.contains(.baixo) ? 1 : 0))
+        // alavanca de videogame: quanto mais empurra, mais anda
+        if !learned.keys.contains(where: { $0.hasPrefix("s:") }) { let a = simd_length(analog[0]) > simd_length(analog[1]) ? analog[0] : analog[1]; if simd_length(a) > 0 { return a } }
+        return SIMD2((held.contains(.direita) ? 1 : 0) - (held.contains(.esquerda) ? 1 : 0), (held.contains(.cima) ? 1 : 0) - (held.contains(.baixo) ? 1 : 0))
     }
     /// A alavanca só manda dois sinais (próximo e anterior)?
-    var oneAxis: Bool { let r = Set(learned.values); return r.contains(.cima) && r.contains(.baixo) && !r.contains(.esquerda) && !r.contains(.direita) }
-    var pressing: Bool { held.contains(.gatilho) || held.contains(.a) }
+    var oneAxis: Bool { if lastStick.hasPrefix("s:") { return false }; let r = Set(learned.filter { !$0.key.hasPrefix("s:") }.values); return r.contains(.cima) && r.contains(.baixo) && !r.contains(.esquerda) && !r.contains(.direita) }
+    var pressing: Bool { pressing(0) || pressing(1) }
+    func pressing(_ s: Int) -> Bool { sides[s].contains(.gatilho) || sides[s].contains(.a) }
 
-    func signal(_ t: String, _ down: Bool) {
+    func signal(_ t: String, _ down: Bool, side n: Int = 1) {
         if let f = onToken { f(t, down); return }
-        guard let r = down ? (learned[t] ?? Self.usual[t]) : tokens.removeValue(forKey: t) else { if down { onUnknown?() }; return }
+        let k = "\(t)#\(n)"
         if down {
-            tokens[t] = r
-            if held.insert(r).inserted { onRole?(r, true) }
-        } else if !tokens.values.contains(r), held.remove(r) != nil { onRole?(r, false) }
+            guard let r = learned[t] ?? Self.usual[t] else { if !t.hasPrefix("g:") { onUnknown?() }; return }
+            if [.cima, .baixo, .esquerda, .direita].contains(r) { lastStick = t }
+            tokens[k] = (r, n)
+            side = n
+            if sides[n].insert(r).inserted { onRole?(r, true) }
+        } else if let (r, n) = tokens.removeValue(forKey: k), !tokens.values.contains(where: { $0.role == r && $0.side == n }), sides[n].remove(r) != nil {
+            side = n
+            onRole?(r, false)
+        }
     }
     /// Sinal que não avisa quando solta.
     func pulse(_ t: String, _ hold: Double = 0.12) {
@@ -145,14 +168,26 @@ final class Pad: NSObject {
         let n = NotificationCenter.default
         n.addObserver(forName: .GCKeyboardDidConnect, object: nil, queue: .main) { [weak self] _ in self?.hookKeyboard() }
         n.addObserver(forName: .GCMouseDidConnect, object: nil, queue: .main) { [weak self] x in if let m = x.object as? GCMouse { self?.hook(m) } }
-        n.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] x in if let c = x.object as? GCController { self?.hook(c) } }
+        n.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] x in if let c = x.object as? GCController { self?.hook(c); self?.look() } }
+        n.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] _ in DispatchQueue.main.async { self?.look() } }
         // desligou no meio de um aperto: solta tudo
         for k in [Notification.Name.GCKeyboardDidDisconnect, .GCMouseDidDisconnect, .GCControllerDidDisconnect, UIApplication.willResignActiveNotification] {
             n.addObserver(forName: k, object: nil, queue: .main) { [weak self] _ in self?.releaseAll() }
         }
-        hookKeyboard(); GCMouse.mice().forEach(hook); GCController.controllers().forEach(hook)
+        hookKeyboard(); GCMouse.mice().forEach(hook); GCController.controllers().forEach { hook($0) }
+        look()
     }
-    private func releaseAll() { keys = []; for t in Array(tokens.keys) { signal(t, false) } }
+    private func releaseAll() {
+        keys = []; analog = [.zero, .zero]
+        for (k, v) in tokens { signal(String(k.dropLast(2)), false, side: v.side) }
+    }
+    private func look() { kind = Self.kind(of: GCController.controllers().map(\.productCategory)) }
+    /// Nomes que o iPhone dá: "... Joy-Con (L/R)" é o par unido; "(L)" ou "(R)" é um só.
+    static func kind(of names: [String]) -> Kind {
+        if names.contains(where: { $0.contains("Joy-Con") && $0.contains("L/R") }) { return .pair }
+        if names.contains(where: { $0.contains("Joy-Con") }) { return .half }
+        return names.isEmpty ? .none : .other
+    }
     private func hookKeyboard() {
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] _, _, code, down in self?.key(code.rawValue, down, raw: true) }
     }
@@ -163,19 +198,31 @@ final class Pad: NSObject {
         i.rightButton?.pressedChangedHandler = { [weak self] _, _, d in self?.signal("m2", d) }
         i.middleButton?.pressedChangedHandler = { [weak self] _, _, d in self?.signal("m3", d) }
     }
-    private func hook(_ c: GCController) {
-        let p = c.physicalInputProfile
+    func hook(_ c: GCController, as given: Kind? = nil) {
+        let p = c.physicalInputProfile, k = given ?? Self.kind(of: [c.productCategory]), leftHalf = k == .half && c.productCategory.contains("(L)")
         for (name, b) in p.buttons where !name.contains("Direction Pad") && !(name.contains("Thumbstick") && !name.contains("Button")) {
-            b.pressedChangedHandler = { [weak self] _, _, d in self?.signal("g:\(name)", d) }
+            // o botão é do Visão, não atalho do iPhone (foto da tela, jogos)
+            b.preferredSystemGestureState = .disabled
+            let n = k == .pair && (name.contains("Left") || name.contains("Options")) ? 0 : 1
+            // vale a letra escrita no botão: a Nintendo troca A com B e X com Y
+            var t = "g:\(name)"
+            if k != .other, let g = b.sfSymbolsName?.split(separator: ".").first, ["a", "b", "x", "y"].contains(g) { t = "g:Button \(g.uppercased())" }
+            b.pressedChangedHandler = { [weak self] _, _, d in self?.signal(t, d, side: n) }
         }
-        for (_, s) in p.dpads {
+        for (name, s) in p.dpads {
+            let n = k == .pair && !name.contains("Right") ? 0 : 1
+            // no Joy-Con esquerdo, as setas são os botões do polegar
+            let head = k == .pair && name.contains("Direction Pad") ? "d:" : "s:"
             var now: String?
-            s.valueChangedHandler = { [weak self] _, x, y in
-                let far = max(abs(x), abs(y)), next = far < (now == nil ? 0.5 : 0.35) ? nil : "s:" + (abs(x) > abs(y) ? (x > 0 ? "direita" : "esquerda") : (y > 0 ? "cima" : "baixo"))
+            s.valueChangedHandler = { [weak self] _, a, b in
+                // um Joy-Con sozinho acha que está deitado: aqui ele fica em pé
+                let v = k != .half ? SIMD2(a, b) : leftHalf ? SIMD2(b, -a) : SIMD2(-b, a), x = v.x, y = v.y
+                if head == "s:" { let l = simd_length(v); self?.analog[n] = l < 0.18 ? .zero : v / l * min(1, (l - 0.18) / 0.77) }
+                let far = max(abs(x), abs(y)), next = far < (now == nil ? 0.5 : 0.35) ? nil : head + (abs(x) > abs(y) ? (x > 0 ? "direita" : "esquerda") : (y > 0 ? "cima" : "baixo"))
                 guard next != now else { return }
-                if let o = now { self?.signal(o, false) }
+                if let o = now { self?.signal(o, false, side: n) }
                 now = next
-                if let o = next { self?.signal(o, true) }
+                if let o = next { self?.signal(o, true, side: n) }
             }
         }
     }
@@ -185,7 +232,7 @@ final class Pad: NSObject {
     private var volume: MPVolumeView?, seen: NSKeyValueObservation?, base: Float = 0.5, media: [(MPRemoteCommand, Any)] = [], hush: AVAudioPlayer?
     /// Só mexe no volume se o controle usar esses botões, ou enquanto aprende.
     private func watchVolume() {
-        let want = host != nil && (onToken != nil || learned.keys.contains { $0.hasPrefix("v") || $0.hasPrefix("r") })
+        let want = host != nil && kind == .none && (onToken != nil || learned.keys.contains { $0.hasPrefix("v") || $0.hasPrefix("r") })
         guard want != (seen != nil) else { return }
         if !want {
             seen = nil; volume?.removeFromSuperview(); volume = nil
@@ -257,7 +304,8 @@ struct PadAim {
         held += dt
         // começa devagar, para acertar botão pequeno, e acelera
         let v = 0.16 + 0.85 * min(1, held / 0.9), n = simd_normalize(s)
-        nudge(n.x * v * dt, n.y * v * dt)
+        let k = min(1, simd_length(s))
+        nudge(n.x * v * k * dt, n.y * v * k * dt)
     }
     mutating func nudge(_ x: Float, _ y: Float) { yaw -= x / max(0.3, cos(pitch)); pitch = max(-1.35, min(1.35, pitch + y)) }
     /// Não deixa a bolinha sair de vista quando a cabeça vira.
@@ -276,7 +324,7 @@ final class PadPanel: Panel {
     private var at = 0, map: [String: PadRole] = [:], waiting: String?, got = 0
     private let pad: Pad
     private(set) var done = false
-    private var left: NSObjectProtocol?, exits = 0
+    private var left: NSObjectProtocol?, joined: NSObjectProtocol?, exits = 0
     init(pad: Pad = .shared) {
         self.pad = pad
         super.init(appID: "controle", title: "Controle", size: CGSize(width: 860, height: 656), width: 0.46)
@@ -294,11 +342,38 @@ final class PadPanel: Panel {
         skip = VButton(text: "Não tenho esse", size: 25) { [weak self] in self?.pass() }
         again = VButton(text: "Começar de novo", size: 25) { [weak self] in self?.begin() }
         for (i, b) in [again!, skip!].enumerated() { b.frame = CGRect(x: 12 + CGFloat(i) * ((w - 36) / 2 + 12), y: 414, width: (w - 36) / 2, height: 72); content.addSubview(b) }
-        begin()
+        if pad.kind == .none { begin() } else { ready() }
+        joined = NotificationCenter.default.addObserver(forName: Pad.changed, object: pad, queue: .main) { [weak self] _ in
+            guard let self, self.got == 0 || self.isReady else { return }
+            if self.pad.kind == .none { self.begin() } else { self.ready() }
+        }
         // apertou e o iPhone foi para a tela inicial: esse botão é do iPhone, segue para o próximo
         left = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in self?.escaped() }
     }
-    deinit { if let l = left { NotificationCenter.default.removeObserver(l) } }
+    deinit { if let l = left { NotificationCenter.default.removeObserver(l) }; if let l = joined { NotificationCenter.default.removeObserver(l) } }
+    private(set) var isReady = false
+    /// Controle de videogame: já vem sabendo os botões.
+    private func ready() {
+        pad.onToken = nil
+        done = true; isReady = true; waiting = nil
+        let half = pad.kind == .half
+        icon.image = UIImage(systemName: half ? "link.circle.fill" : "gamecontroller.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 74, weight: .semibold))
+        switch pad.kind {
+        case .pair:
+            title.text = "Joy-Cons prontos!"; what.text = "Um em cada mão. Aponte com a mão e aperte ZR ou ZL"
+            count.text = "R ou L agarra a janela · alavanca rola a página"
+        case .half:
+            title.text = "Falta unir os dois"; what.text = "Segure juntos, por 3 segundos: o quadradinho do esquerdo e a casinha do direito"
+            count.text = "Os dois precisam estar conectados no Bluetooth"
+        default:
+            title.text = "Controle pronto!"; what.text = "Aponte com a mão ou use a alavanca, e aperte o gatilho"
+            count.text = "R1 ou L1 agarra a janela · alavanca rola a página"
+        }
+        last.textColor = Style.accent
+        last.text = half ? "" : pad.kind == .pair ? "A clica · B volta · X menu · Y centraliza" : "A clica · B volta · X menu · Y centraliza"
+        help.text = pad.kind == .pair ? "No esquerdo, as setas fazem o mesmo: direita clica, baixo volta, cima menu, esquerda centraliza." : half ? "Dá para usar um só, mas alguns botões de trás podem não funcionar." : "Se algum botão estiver trocado, ensine de novo."
+        again.label.text = "Ensinar botões"; skip.label.text = "Fechar"
+    }
     func escaped() {
         guard !done, waiting == nil else { return }
         exits += 1; at += 1
@@ -309,10 +384,11 @@ final class PadPanel: Panel {
     required init?(coder: NSCoder) { fatalError() }
 
     private func begin() {
+        isReady = false; again.label.text = "Começar de novo"
         at = 0; map = [:]; waiting = nil; done = false; got = 0; exits = 0
         pad.onToken = { [weak self] t, d in self?.heard(t, d) }
         last.text = "Nenhum sinal ainda"; last.textColor = UIColor(white: 1, alpha: 0.6)
-        help.text = "O controle precisa estar conectado no Bluetooth do iPhone. Aperte e solte. Se não aparecer \"Recebi\", clique em Não tenho esse e siga em frente."
+        help.text = "Joy-Con: segure o botãozinho redondo da lateral, entre o SL e o SR, e conecte os dois no Bluetooth do iPhone. Outro controle: conecte e aperte o que eu pedir."
         show()
     }
     private func show() {
@@ -368,7 +444,7 @@ final class PadPanel: Panel {
         case "r:tocar": return "tocar"
         case "r:proxima": return "próxima"
         case "r:anterior": return "anterior"
-        default: return t.hasPrefix("k") ? "tecla \(t.dropFirst())" : t.hasPrefix("m") ? "mouse \(t.dropFirst())" : String(t.dropFirst(2))
+        default: return t.hasPrefix("k") ? "tecla \(t.dropFirst())" : t.hasPrefix("d") ? "seta \(t.dropFirst(2))" : t.hasPrefix("m") ? "mouse \(t.dropFirst())" : String(t.dropFirst(2))
         }
     }
     override func willClose() { if !done { pad.onToken = nil } }
