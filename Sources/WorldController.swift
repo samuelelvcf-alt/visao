@@ -1092,7 +1092,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func padPanel(_ g: PadArena) {
         guard padPlaying != g.playing, let p = arenaPanel else { return }
         padPlaying = g.playing
-        if g.playing { place(p, 1.7, pitch: vr ? 0.40 : 0.34) } else { place(p, 1.0, pitch: 0.02) }
+        if g.playing { place(p, 2.1, pitch: vr ? 0.31 : 0.235) } else { place(p, 1.0, pitch: 0.02) }
     }
 
     /// Malhas do quadro: trilho, carrinho e riscos de luz.
