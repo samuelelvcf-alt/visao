@@ -91,7 +91,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private let scanner = DepthScanner()
     // aspirador, foto de outro celular e nome do craque
     private let grabber = PhotoGrabber(), toolQueue = DispatchQueue(label: "aspirador", qos: .userInitiated)
-    private var toolBusy = false, toolAt = 0.0, nameTag: TagPanel?, wasInside = false
+    private var toolBusy = false, toolAt = 0.0, nameTag: TagPanel?, wasInside = false, padPlaying: Bool?
     private let recDot = UIButton(type: .custom)
     private var planesAt = 0.0
     // clima da casa e menu da mão
@@ -272,7 +272,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         let c = ARWorldTrackingConfiguration(), eco = Settings.shared.economy
         c.worldAlignment = .gravity
-        if wantsPlanes || Settings.shared.saver < 2 || game is RoomReader { c.planeDetection = game is RoomReader ? [.horizontal, .vertical] : [.horizontal] } // para achar a altura da cama
+        if wantsPlanes || Settings.shared.saver < 2 || game is RoomReader || game is PadArena { c.planeDetection = game is RoomReader || game is PadArena ? [.horizontal, .vertical] : [.horizontal] } // para achar a altura da cama
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth), !(eco && sleeping), Settings.shared.saver < 2 || wantsMatte {
             c.frameSemantics.insert(.personSegmentationWithDepth)
         }
@@ -396,6 +396,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         panels.removeAll { $0 === p }
         if p === score { score = nil; game = nil }
         if p === arenaPanel {
+            (game as? PadArena)?.leave()
             arenaPanel = nil; game = nil; experience = nil; trackBuffer = nil
             wantsPlanes = false
             Music.shared.stop(); PCServer.shared.stop(); OpenUpGame.address = nil
@@ -1029,6 +1030,12 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let shape = Int(g.id)
         if g is SceneArena { renderer?.scene.prepare() } else { renderer?.prepare(shape); if (g as? RideGame)?.kind == 5 { renderer?.scene.prepare() } }
         if g is BandGame { Music.shared.prepare() }
+        padPlaying = nil
+        if let k = g as? PadArena {
+            if demo == nil { session.run(configuration()) } // passa a achar as paredes
+            k.wallRay = { [weak self] o, d in self?.roomHit(o, d) }
+            (g as? LanternGame)?.tape = demo == nil ? TunePlayer() : nil
+        }
         if g is RoomReader { scanner.prepare(); planesAt = 0 }
         if let f = g as? PhotoSpace { startPhoto(f) }
         FootballGame.onWatch = { [weak self] m in DispatchQueue.main.async { self?.watchMatch(m) } }
@@ -1066,6 +1073,26 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let found = session.raycast(down).map { self.gameFrame.origin.y - $0.worldTransform.columns.3.y }.filter { $0 > 0.65 && $0 < 2.1 }.max()
         if found != nil { (g as? RoomReader)?.floorSeen = true }
         if let f = found, abs(f - g.floor) > 0.02 { g.floor += (f - g.floor) * (g.time < 1.5 ? 1 : 0.3); game = g }
+    }
+
+    /// Onde uma reta do jogo bate na sala de verdade.
+    private func roomHit(_ o: SIMD3<Float>, _ d: SIMD3<Float>) -> (p: P3, n: P3)? {
+        guard demo == nil else { return nil }
+        let a = gameFrame.world(o), b = simd_normalize(gameFrame.world(o + d) - a)
+        for t in [ARRaycastQuery.Target.existingPlaneGeometry, .estimatedPlane] {
+            guard let h = session.raycast(ARRaycastQuery(origin: a, direction: b, allowing: t, alignment: .any)).first else { continue }
+            let p = h.worldTransform.columns.3.xyz; var n = simd_normalize(h.worldTransform.columns.1.xyz)
+            guard simd_length(p - a) < 6 else { continue }
+            if simd_dot(n, b) > 0 { n = -n }
+            return (gameFrame.local(p), simd_normalize(gameFrame.local(p + n) - gameFrame.local(p)))
+        }
+        return nil
+    }
+    /// Jogando, a janela sobe e sai da frente; parado, ela volta para dar para apertar.
+    private func padPanel(_ g: PadArena) {
+        guard padPlaying != g.playing, let p = arenaPanel else { return }
+        padPlaying = g.playing
+        if g.playing { place(p, 1.7, pitch: vr ? 0.40 : 0.34) } else { place(p, 1.0, pitch: 0.02) }
     }
 
     /// Malhas do quadro: trilho, carrinho e riscos de luz.
@@ -1398,7 +1425,13 @@ final class WorldController: UIViewController, ARSessionDelegate {
             (g as? GhostGame)?.forward = gameFrame.localDir(-camera.columns.2.xyz)
             keepPanel(g)
         }
+        if let k = g as? PadArena {
+            if demo == nil { k.pad = Pad.shared.state }
+            padPanel(k)
+            if k.usesStick, simd_length(k.pad.any) > 0.2 { still.reset() }
+        }
         g.update(dt: dt, eye: gameFrame.local(eye), hands: gameHands)
+        if let k = g as? PadArena { for (s, f) in k.buzz { Pad.shared.buzz(s, f) }; k.buzz = [] }
         for e in g.events {
             if e.hasPrefix("mundo:"), let n = Int(e.dropFirst(6)) {
                 world.arrive(n, frame: here)
@@ -1764,11 +1797,16 @@ final class WorldController: UIViewController, ARSessionDelegate {
             var g = GameHand(position: gameFrame.local(h.palm.map { h.world($0, depth: z) } ?? m.at.position), time: h.time, open: h.isOpen)
             g.tip = gameFrame.local(h.points[.indexTip].map { h.world($0, depth: z) } ?? m.at.position)
             g.pointing = h.isPointing
+            // de que lado é a mão: o controle sabe; sem ele, vale o lugar na imagem
+            g.side = Pad.shared.two && n < held.count ? held[n] : mine.count > 1 ? ((h.palm?.x ?? 0) < (mine[1 - min(n, 1)].hand.palm?.x ?? 0) ? 0 : 1) : (h.right == false ? 0 : 1)
+            if let a = h.points[.wrist], let b = h.points[.middleMCP] ?? h.points[.indexMCP] { let d = gameFrame.local(h.world(b, depth: z)) - gameFrame.local(h.world(a, depth: z)), l = simd_length(d); if l > 0.01 { g.lean = d / l } }
             if g.pointing, game is SceneArena, let t = h.points[.indexTip], pick(eye, simd_normalize(h.world(t, depth: z) - eye)) != nil { g.pointing = false }
             // a pinça só vale para o jogo se não pegou uma janela
             // nas cenas, a pinça segura até abrir bem os dedos
             let hold = game is SceneArena && n < 2 && pinchOn[n]
             defer { if n < 2 { pinchOn[n] = g.pinch != nil } }
+            // segurando os Joy-Cons os dedos ficam fechados: ali só o gatilho vale
+            if game is PadArena, Pad.shared.kind != .none { return g }
             if let gap = h.pinchGap, gap < (hold ? 0.048 : 0.030), hold || !h.isPointing, let p = h.pinchPoint {
                 let w = h.world(p, depth: z)
                 var free = pick(eye, simd_normalize(w - eye)) == nil
@@ -1865,6 +1903,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
         switch r {
         case .gatilho, .a:
             guard ready, grab == nil else { return }
+            // dirigindo sem mostrar a mão, o gatilho é do carrinho
+            if (game as? PadArena)?.usesStick == true, !padHand { return }
             if let (p, _, q) = pick(eye, dir) {
                 let b = p.aimedButton(at: q, holding: hot)
                 if b != nil || !p.isGrip(q) { tap = (p, q, b, lastTime, dir) }
@@ -1954,7 +1994,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if case .move? = grab { moving = true } else { moving = false }
         if simd_length(s) > 0 {
             padAt = now
-            if !padHand { padSeen = now; if !Pad.shared.oneAxis { padAim.push(s, dt: dt) } } else if case .move(let p, let d, let far, let h)? = grab {
+            if (game as? PadArena)?.usesStick == true {} else if !padHand { padSeen = now; if !Pad.shared.oneAxis { padAim.push(s, dt: dt) } } else if case .move(let p, let d, let far, let h)? = grab {
                 // segurando a janela, a alavanca afasta e aproxima
                 grab = .move(p, dir: d, dist: max(0.3, min(4, far * (1 + s.y * dt * 1.2))), handDist: h)
             } else if s.y != 0, let (p, _, q) = pick(eye, padAim.direction) { p.scroll(by: CGFloat(s.y * dt * 1100), at: q) }
@@ -1964,7 +2004,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
         guard padHand || now - padSeen < 4 || grab != nil else { rayHit = nil; hot = nil; return }
         if let t = tap, acos(min(1, simd_dot(t.from, dir))) > 0.045 { tap = nil; hot = nil }
         if grab != nil { if tap == nil { drag(eye, dir, reach: 1) } } else { hot = pick(eye, dir).flatMap { $0.0.aimedButton(at: $0.2, holding: hot) } }
-        rayHit = rayEnd(eye, dir) ?? eye + dir * 1.1
+        // nos jogos de controle o raio só aparece em cima de uma janela
+        rayHit = rayEnd(eye, dir) ?? (game is PadArena ? nil : eye + dir * 1.1)
         if let b = cineBar, let (p, _, _) = pick(eye, dir), p === b { cineUsed = lastTime }
     }
 
@@ -2254,6 +2295,15 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if let g = game as? OpenUpGame { g.demo(Int(t) % 5, open: t >= 5 ? 1 : 0) }
         if let g = game as? GhostGame { g.add(at: -0.1, kind: 0) }
         if game is TrackGame { let l = TrackLine.shared; l.clear(); for i in 0...330 { let a = Float(i) / 330 * 6.2; let p = SIMD3<Float>(0.45 * cos(a), -0.30 + 0.14 * sin(a * 2), -1.0 + 0.30 * sin(a)); if i == 0 { l.begin(at: p) } else { l.extend(to: p) } }; l.finish(); (game as? TrackGame)?.start() }
+        if let k = game as? PadArena, var g = game {
+            func two(_ q: Float) -> [GameHand] { (0..<2).map { s in var h = GameHand(position: SIMD3((s == 0 ? -0.17 : 0.17) + 0.05 * sin(q * 9), -0.16 + 0.05 * cos(q * 7), -0.45), time: Double(q), open: false); h.side = s; h.lean = simd_normalize(SIMD3(s == 0 ? -0.2 : 0.2, 1, 0)); return h } }
+            if t > 3 { (g as? LanternGame)?.start(); (g as? LanternGame)?.skip(to: Double(t)) }
+            if t > 9 { (g as? RemoteGame)?.change() }
+            if g is PaintGame || g is BowGame { k.pad.fire = [g is PaintGame, true] }
+            if g is RemoteGame { k.pad.stick[1] = SIMD2(0.35, 0.8) }
+            for i in 0..<Int(min(t, 6) * 60) { g.update(dt: 1 / 60, eye: .zero, hands: two(Float(i / 2) / 30)); g.events = [] }
+            k.pad.stick[1] = .zero; gameHands = two(99); game = g; return
+        }
         guard var g = game else { return }
         for i in 0..<Int(t * 60) {
             var h = GameHand(position: SIMD3(0.3, 0.2, -0.5), time: Double(i) / 60, open: false); h.tip = SIMD3(0.28, 0.2, -0.55)

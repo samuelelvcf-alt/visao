@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreHaptics
 import GameController
 import MediaPlayer
 import UIKit
@@ -120,6 +121,28 @@ final class Pad: NSObject {
     var pressing: Bool { pressing(0) || pressing(1) }
     func pressing(_ s: Int) -> Bool { sides[s].contains(.gatilho) || sides[s].contains(.a) }
 
+    /// O que a mão de cada lado está fazendo agora, para os jogos.
+    var state: PadState {
+        var s = PadState(); s.two = two
+        for i in 0..<2 { s.fire[i] = pressing(i); s.grip[i] = sides[i].contains(.agarrar); s.stick[i] = analog[i] }
+        if !two { s.stick[1] = stick; s.stick[0] = .zero }
+        return s
+    }
+    // tremidinha no controle, se ele souber; senão, no próprio iPhone
+    private var motors: [Int: CHHapticEngine] = [:], noMotor = Set<Int>()
+    func buzz(_ side: Int, _ k: Float) {
+        guard kind != .none else { return }
+        if motors[side] == nil, !noMotor.contains(side) {
+            let c = GCController.controllers().first { $0.haptics != nil }
+            if let h = c?.haptics, let e = h.createEngine(withLocality: h.supportedLocalities.contains(side == 0 ? .leftHandle : .rightHandle) ? (side == 0 ? .leftHandle : .rightHandle) : .default) {
+                e.isAutoShutdownEnabled = true; e.resetHandler = { [weak self] in DispatchQueue.main.async { self?.motors[side] = nil } }; motors[side] = e
+            } else { noMotor.insert(side) }
+        }
+        guard let e = motors[side] else { return }
+        let ev = CHHapticEvent(eventType: .hapticTransient, parameters: [CHHapticEventParameter(parameterID: .hapticIntensity, value: k), CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.6)], relativeTime: 0)
+        do { try e.start(); try e.makePlayer(with: CHHapticPattern(events: [ev], parameters: [])).start(atTime: CHHapticTimeImmediate) } catch { motors[side] = nil; noMotor.insert(side) }
+    }
+
     func signal(_ t: String, _ down: Bool, side n: Int = 1) {
         // botão de foto do controle: começa e para a gravação
         if t == "g:Button Share" { if down { shareAt = CACurrentMediaTime() } else if CACurrentMediaTime() - shareAt < 0.8 { onShare?() }; return }
@@ -184,7 +207,7 @@ final class Pad: NSObject {
         keys = []; analog = [.zero, .zero]
         for (k, v) in tokens { signal(String(k.dropLast(2)), false, side: v.side) }
     }
-    private func look() { kind = Self.kind(of: GCController.controllers().map(\.productCategory)) }
+    private func look() { motors = [:]; noMotor = []; kind = Self.kind(of: GCController.controllers().map(\.productCategory)) }
     /// Nomes que o iPhone dá: "... Joy-Con (L/R)" é o par unido; "(L)" ou "(R)" é um só.
     static func kind(of names: [String]) -> Kind {
         if names.contains(where: { $0.contains("Joy-Con") && $0.contains("L/R") }) { return .pair }

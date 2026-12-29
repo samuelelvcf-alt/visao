@@ -78,3 +78,20 @@ final class Music {
         }
     }
 }
+
+/// Toca a música das lanternas e diz em que ponto ela está.
+final class TunePlayer: Tape {
+    private var player: AVAudioPlayer?, turn = 0
+    private(set) var ready = false
+    func load(_ t: Tune, _ s: [Tune.Sound]) {
+        stop(); ready = false; turn += 1; let n = turn
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let p = try? AVAudioPlayer(data: Sound.wav(Tune.render(s, length: t.length))); p?.prepareToPlay()
+            DispatchQueue.main.async { guard let self, self.turn == n else { return }; self.player = p; self.ready = true }
+        }
+    }
+    func play() { player?.currentTime = 0; player?.play() }
+    func stop() { player?.stop() }
+    /// O fone sem fio atrasa o som: desconta, para a lanterna chegar junto com o que se ouve.
+    var now: Double? { guard let p = player, p.isPlaying else { return nil }; return p.currentTime - min(0.4, AVAudioSession.sharedInstance().outputLatency) }
+}

@@ -15,6 +15,7 @@ enum Shape: Int, CaseIterable {
     case cart, engine, hull, cabin, nose, fin, flag, rock
     case axe, button, balloon
     case fish, coral, fan, brain, kelp, star
+    case lantern, leaf, half, splat, arrow, glass
 }
 
 /// Uma coisa na cena: forma, lugar, giro, tamanho.
@@ -238,8 +239,72 @@ enum Models {
         case .brain: brainM(&b)
         case .kelp: kelpM(&b)
         case .star: starM(&b)
+        case .lantern: lanternM(&b)
+        case .leaf: leafM(&b)
+        case .half: halfM(&b)
+        case .splat: splatM(&b)
+        case .arrow: arrowM(&b)
+        case .glass: glassM(&b)
         }
         return b
+    }
+    /// Lanterna de papel com gomos e tampas de madeira.
+    private static func lanternM(_ b: inout Build) {
+        b.paint(1, 1, 1, 0.12, plain: false)
+        var side: [SIMD2<Float>] = []
+        for i in 0...14 { let t: Float = Float(i) / 14 * .pi, bulge: Float = pow(max(0, sin(t)), 0.72), rib: Float = 1 - 0.045 * abs(sin(t * 7)); side.append(SIMD2<Float>(0.40 * bulge * rib + 0.10, -0.44 * cos(t))) }
+        b.lathe(side, 24)
+        b.paint(0.16, 0.08, 0.05, 0.4)
+        for s in [Float(-1), 1] { b.pipe(P3(0, 0.42 * s, 0), P3(0, 0.50 * s, 0), 0.17, 0.15, 16) }
+        b.paint(0.75, 0.16, 0.10, 0.2); b.pipe(P3(0, -0.50, 0), P3(0, -0.72, 0), 0.03, 0.05, 8)
+    }
+    /// Folha fininha, com o talo no meio; de y = 0 a 1.
+    private static func leafM(_ b: inout Build) {
+        b.paint(1, 1, 1, 0.35, plain: false)
+        for z in [Float(1), -1] {
+            var g: [[P3]] = []
+            for i in 0...12 { let y: Float = Float(i) / 12, a: Float = .pi * pow(y, 0.75), w: Float = 0.5 * pow(max(0, sin(a)), 0.8), m: Float = 0.10 * z * w, t: Float = 0.22 * z * w; g.append([P3(-w, y, 0), P3(-w * 0.45, y, m), P3(0, y, t), P3(w * 0.45, y, m), P3(w, y, 0)]) }
+            b.grid(g, closed: false, flip: z < 0)
+        }
+    }
+    /// Meia bola: a casca de uma fruta cortada, com o corte em y = 0.
+    private static func halfM(_ b: inout Build) {
+        b.paint(1, 1, 1, 0.6, plain: false)
+        var dome: [SIMD2<Float>] = []
+        for i in 0...9 { let t: Float = Float(i) / 9 * .pi / 2; dome.append(SIMD2<Float>(0.5 * cos(t), 0.5 * sin(t))) }
+        b.lathe(dome, 24)
+        b.lathe([SIMD2(0, 0), SIMD2(0.5, 0)], 24)
+    }
+    /// Mancha de tinta deitada no chão, com respingos e a beirada gordinha.
+    private static func splatM(_ b: inout Build) {
+        b.paint(1, 1, 1, 0.8, plain: false)
+        func edge(_ a: Float) -> Float { let s1: Float = sin(a * 5 + 0.6), s2: Float = sin(a * 2 + 1), u: Float = 0.16 * s1 * s2, v: Float = 0.13 * max(0, sin(a * 9)); return 0.74 + u + v }
+        let R: [(Float, Float)] = [(1, 0), (0.95, 0.0035), (0.80, 0.0050), (0.45, 0.0042), (0, 0.0040)]
+        func ring(_ n: Int, _ c: P3, _ y: Float, _ f: (Float) -> Float) -> [P3] { (0..<n).map { i -> P3 in let a: Float = Float(i) / Float(n) * 2 * .pi, r: Float = f(a); return c + P3(cos(a) * r, y, -sin(a) * r) } }
+        b.grid(R.map { k in ring(40, P3(0, 0, 0), k.1) { k.0 * edge($0) } }, closed: true)
+        for (a, d, r) in [(Float(0.4), Float(1.10), Float(0.10)), (1.7, 1.18, 0.07), (2.9, 1.05, 0.12), (4.1, 1.22, 0.06), (5.3, 1.12, 0.09)] {
+            let c = P3(cos(a) * d, 0, -sin(a) * d)
+            b.grid([ring(12, c, 0) { _ in r }, ring(12, c, 0.0035) { _ in r * 0.8 }, ring(12, c, 0.0045) { _ in 0 }], closed: true)
+        }
+    }
+    /// Flecha apontando para a frente (-z), com a ponta em z = 0.
+    private static func arrowM(_ b: inout Build) {
+        b.paint(0.72, 0.52, 0.28, 0.3); b.pipe(P3(0, 0, 0.92), P3(0, 0, -0.02), 0.009, 0.009, 8)
+        b.paint(0.75, 0.80, 0.88, 0.95); b.pipe(P3(0, 0, 0.03), P3(0, 0, -0.07), 0.026, 0.001, 8)
+        b.paint(0.98, 0.72, 0.18, 0.1)
+        for i in 0..<3 {
+            let a: Float = Float(i) / 3 * 2 * .pi, u = P3(sin(a), cos(a), 0), lo: P3 = u * 0.008, hi: P3 = u * 0.055
+            let q: [P3] = [P3(lo.x, lo.y, 0.72), P3(hi.x, hi.y, 0.80), P3(hi.x, hi.y, 0.92), P3(lo.x, lo.y, 0.88)]
+            b.quad(q[0], q[1], q[2], q[3]); b.quad(q[3], q[2], q[1], q[0])
+        }
+    }
+    /// Jarra de vidro, de y = 0 a 1.
+    private static func glassM(_ b: inout Build) {
+        b.paint(1, 1, 1, 0.9, plain: false, mat: 20)
+        b.lathe([SIMD2(0, 0), SIMD2(0.47, 0), SIMD2(0.50, 0.04), SIMD2(0.50, 0.80), SIMD2(0.44, 0.90), SIMD2(0.50, 1.0)], 28)
+        var hold: [[P3]] = []
+        for i in 0...10 { let t: Float = Float(i) / 10 * .pi, st: Float = sin(t), ct: Float = cos(t), c = P3(0.48 + 0.26 * st, 0.50 + 0.24 * ct, 0); var row: [P3] = []; for j in 0..<8 { let a: Float = Float(j) / 8 * 2 * .pi, ca: Float = cos(a), d = P3(ca * st, ca * ct, sin(a)); row.append(c + d * 0.035) }; hold.append(row) }
+        b.grid(hold, closed: true)
     }
     private static func boxM(_ b: inout Build) {
         b.gloss = 0.1; b.box(P3(0, 0.5, 0), P3(0.5, 0.5, 0.5))

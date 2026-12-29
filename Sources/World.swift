@@ -107,7 +107,7 @@ final class Sound {
     private let queue = DispatchQueue(label: "sons")
     private static let rate = 22050
 
-    private static func wav(_ s: [Float]) -> Data {
+    static func wav(_ s: [Float]) -> Data {
         var d = Data()
         func u32(_ v: Int) { withUnsafeBytes(of: UInt32(v).littleEndian) { d.append(contentsOf: $0) } }
         func u16(_ v: Int) { withUnsafeBytes(of: UInt16(v).littleEndian) { d.append(contentsOf: $0) } }

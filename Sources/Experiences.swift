@@ -57,6 +57,11 @@ struct Experience {
         Experience(id: 38, name: "Futebol na mesa", symbol: "soccerball", top: 0x1E9E4A, bottom: 0x06331A, help: "Aponte para a mesa ou para o chão e faça a pinça: o campo aparece ali"),
         Experience(id: 39, name: "Hora da faxina", symbol: "bubbles.and.sparkles.fill", top: 0x3FA9F5, bottom: 0x0B2A55, help: "Tire fios e brinquedos do chão. Depois mostre o chão do cômodo, andando devagar"),
         Experience(id: 41, name: "Pegar foto", symbol: "photo.on.rectangle.angled", top: 0x7A5CF0, bottom: 0x1B1040, help: "Abra uma foto em tela cheia em outro celular e mostre para a câmera"),
+        Experience(id: 42, name: "Lanternas no Ritmo", symbol: "music.note", top: 0xF0912B, bottom: 0x14463A, help: "Corte cada lanterna no sentido da faixa clara, no ritmo. Vaga-lume: aperte o gatilho"),
+        Experience(id: 43, name: "Casa de Sucos", symbol: "takeoutbag.and.cup.and.straw.fill", top: 0xF2622E, bottom: 0x2F6B1C, help: "Corte só as frutas do pedido. Cuidado com o vespeiro"),
+        Experience(id: 44, name: "Arco das Estrelas", symbol: "star.fill", top: 0x3B6FE0, bottom: 0x1A1440, help: "Uma mão mira. Segure o gatilho da outra para puxar e solte para atirar"),
+        Experience(id: 45, name: "Tinta na Sala", symbol: "paintbrush.fill", top: 0xE0359A, bottom: 0x2A2470, help: "Aponte e segure o gatilho. A alavanca troca a cor"),
+        Experience(id: 46, name: "Controle Remoto", symbol: "car.side.fill", top: 0x2E7BE8, bottom: 0x0E2A55, help: "Dirija pela alavanca. Pegue os cristais no seu chão"),
         Experience(id: 35, name: "Banda no ar", symbol: "pianokeys", top: 0x8A3FD6, bottom: 0x1E1038, help: "Bata nos tambores e aperte as teclas com a ponta do dedo")
     ]
     static let all = room + hands + beasts + rides + real
@@ -82,6 +87,11 @@ struct Experience {
         case 38: return FootballGame()
         case 39: return CleanGame()
         case 41: return PhotoSpace()
+        case 42: return LanternGame()
+        case 43: return JuiceGame()
+        case 44: return BowGame()
+        case 45: return PaintGame()
+        case 46: return RemoteGame()
         default: return RideGame(kind: id - 20)
         }
     }
