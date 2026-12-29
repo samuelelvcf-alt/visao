@@ -17,8 +17,16 @@ final class Music {
             self.start()
         }
     }
-    private func start() { if !engine.isRunning { try? engine.start() } }
-    func stop() { queue.async { self.voices.forEach { $0.stop() }; self.engine.stop() } }
+    private func start() {
+        if watch == nil {
+            // ligar o microfone para gravar desliga o som: liga de volta
+            watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in self?.queue.async { if let self, self.wanted, !self.engine.isRunning { try? self.engine.start() } } }
+        }
+        wanted = true
+        if !engine.isRunning { try? engine.start() }
+    }
+    private var watch: NSObjectProtocol?, wanted = false
+    func stop() { queue.async { self.wanted = false; self.voices.forEach { $0.stop() }; self.engine.stop() } }
     /// "caixa:80" = som e volume.
     func play(_ s: String) {
         let p = s.split(separator: ":"), name = String(p[0]), v = Float(p.count > 1 ? Int(p[1]) ?? 80 : 80) / 100

@@ -143,6 +143,8 @@ final class Recorder: NSObject, RPScreenRecorderDelegate {
     var shape: RecShape { get { RecShape(rawValue: UserDefaults.standard.integer(forKey: "gravar.formato")) ?? .wide } set { UserDefaults.standard.set(newValue.rawValue, forKey: "gravar.formato") } }
     var voice: Bool { get { UserDefaults.standard.object(forKey: "gravar.voz") as? Bool ?? true } set { UserDefaults.standard.set(newValue, forKey: "gravar.voz") } }
     var vr = false { didSet { writer?.vr = vr } }
+    /// Vídeo pronto que as Fotos ainda não aceitaram.
+    private(set) var pending: URL?
     private var writer: ClipWriter?, began = 0.0, timer: Timer?, guardTask = UIBackgroundTaskIdentifier.invalid
     private let gate = NSLock()
     private var open: ClipWriter?
@@ -154,10 +156,10 @@ final class Recorder: NSObject, RPScreenRecorderDelegate {
         super.init()
         NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             // os avisos de permissão também passam por aqui: só vale se já estava gravando
-            if self?.state == .on { self?.stop() }
+            if self?.state == .on || self?.state == .count { self?.stop() }
         }
     }
-    func toggle() { switch state { case .idle: start(); case .on, .count: stop(); default: break } }
+    func toggle() { switch state { case .idle: if let u = pending { state = .saving; save(u) } else { start() }; case .on, .count: stop(); default: break } }
 
     private static var free: Int64 { (try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max }
     func start() {
@@ -220,11 +222,18 @@ final class Recorder: NSObject, RPScreenRecorderDelegate {
         guard had, let w else { over(); return }
         w.finish { [weak self] u in
             guard let u else { DispatchQueue.main.async { self?.fail("O vídeo não saiu. Grave por mais tempo") }; return }
-            PHPhotoLibrary.requestAuthorization(for: .addOnly) { s in
-                guard s == .authorized || s == .limited else { DispatchQueue.main.async { self?.fail("Permita as Fotos em Ajustes > Visão para guardar os vídeos") }; return }
-                PHPhotoLibrary.shared().performChanges({ PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: u, options: nil) }) { ok, _ in
+            DispatchQueue.main.async { self?.save(u) }
+        }
+    }
+    private func save(_ u: URL) {
+        pending = u
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { [weak self] s in
+            guard s == .authorized || s == .limited else { DispatchQueue.main.async { self?.fail("Permita as Fotos nos Ajustes do iPhone > Visão. Depois abra o Gravar e toque em Guardar de novo") }; return }
+            PHPhotoLibrary.shared().performChanges({ PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: u, options: nil) }) { ok, _ in
+                DispatchQueue.main.async {
+                    guard ok else { self?.fail("Não consegui guardar. Abra o Gravar e toque em Guardar de novo"); return }
                     try? FileManager.default.removeItem(at: u)
-                    DispatchQueue.main.async { if ok { Sound.shared.play("sino"); self?.onSay?("Vídeo guardado no app Fotos", 4); self?.over() } else { self?.fail("Não consegui guardar nas Fotos") } }
+                    self?.pending = nil; Sound.shared.play("sino"); self?.onSay?("Vídeo guardado no app Fotos", 4); self?.over()
                 }
             }
         }
@@ -272,6 +281,6 @@ final class RecPanel: Panel {
         let r = Recorder.shared
         for (i, b) in shapes.enumerated() { b.base = i == r.shape.rawValue ? Style.accent : Style.chip }
         mic.label.text = r.voice ? "Minha voz: ligada" : "Minha voz: desligada"; mic.base = r.voice ? Style.accent : Style.chip
-        go.label.text = r.state == .on ? "PARAR E GUARDAR" : r.state == .saving ? "Guardando…" : "GRAVAR"
+        go.label.text = r.state == .on ? "PARAR E GUARDAR" : r.state == .saving ? "Guardando…" : r.pending != nil ? "GUARDAR DE NOVO" : "GRAVAR"
     }
 }
