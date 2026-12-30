@@ -341,7 +341,7 @@ final class Sound {
 
     func play(_ n: String) {
         queue.async {
-            let p = self.players[n] ?? (try? AVAudioPlayer(data: Self.wav(Self.effect(n))))
+            let p = self.players[n] ?? (n == "abertura" ? Bundle(for: Sound.self).url(forResource: n, withExtension: "m4a").flatMap { try? AVAudioPlayer(contentsOf: $0) } : try? AVAudioPlayer(data: Self.wav(Self.effect(n))))
             self.players[n] = p
             p?.currentTime = 0
             p?.play()

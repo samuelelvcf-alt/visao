@@ -1142,11 +1142,11 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if !d.playing, danceLive { danceLive = false; Ear.shared.stop() }
     }
     private func stopDance() {
-        danceLive = false; Ear.shared.stop(); Ear.shared.onBeat = nil
+        danceLive = false; Ear.shared.stop(); Ear.shared.onBeat = nil; if let l = danceLogo { close(l); danceLogo = nil }
         panels.filter { $0.appID == "danca-tv" || $0.appID == "teclado" }.forEach(close)
         renderer?.scene.undress()
     }
-    private var danceLive = false, danceFar = false
+    private var danceLive = false, danceFar = false, danceLogo: LogoPanel?
 
     /// Jogando, a janela sobe e sai da frente; parado, ela volta para dar para apertar.
     private func padPanel(_ g: PadArena) {
@@ -1343,6 +1343,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func showTag() {
         // no estádio, a janela vira o telão lá em cima
         if let g = game as? FootballGame, g.stadium != wasInside { wasInside = g.stadium; if let a = arenaPanel { if wasInside { place(a, 1.5, pitch: 0.34) } else { place(a, 1.1, pitch: 0.16) } } }
+        if let d = game as? DanceGame, d.stage == .intro {
+            let l = danceLogo ?? LogoPanel(); if danceLogo == nil { danceLogo = l; add(l) }
+            l.show(d.intro); l.pose = .facing(eye, at: gameFrame.world(SIMD3(0, 0.30, -2.35)))
+        } else if let l = danceLogo { close(l); danceLogo = nil }
         if let d = game as? DanceGame, let s = d.sign {
             let n = nameTag ?? TagPanel(); if nameTag == nil { nameTag = n; add(n) }
             n.show(s.text); n.metersPerPoint = 0.0021; n.pose = .facing(eye, at: gameFrame.world(s.at)); return
@@ -2421,7 +2425,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if game is TrackGame { let l = TrackLine.shared; l.clear(); for i in 0...330 { let a = Float(i) / 330 * 6.2; let p = SIMD3<Float>(0.45 * cos(a), -0.30 + 0.14 * sin(a * 2), -1.0 + 0.30 * sin(a)); if i == 0 { l.begin(at: p) } else { l.extend(to: p) } }; l.finish(); (game as? TrackGame)?.start() }
         if let k = game as? PadArena, var g = game {
             func two(_ q: Float) -> [GameHand] { (0..<2).map { s in var h = GameHand(position: SIMD3((s == 0 ? -0.17 : 0.17) + 0.05 * sin(q * 9), -0.16 + 0.05 * cos(q * 7), -0.45), time: Double(q), open: false); h.side = s; h.lean = simd_normalize(SIMD3(s == 0 ? -0.2 : 0.2, 1, 0)); return h } }
-            if let d = g as? DanceGame { let k = Int(t) / 100; for _ in 0..<k { d.buttons.last?.act() }; d.skip(to: t.truncatingRemainder(dividingBy: 100)); d.update(dt: 1 / 60, eye: .zero, hands: two(9)); d.events = []; gameHands = two(99); return }
+            if let d = g as? DanceGame { if t >= 1000 { d.open(at: t - 1000); game = d; showTag(); return }; let k = Int(t) / 100; for _ in 0..<k { d.buttons.last?.act() }; d.skip(to: t.truncatingRemainder(dividingBy: 100)); d.update(dt: 1 / 60, eye: .zero, hands: two(9)); d.events = []; gameHands = two(99); return }
             if t > 3 { (g as? LanternGame)?.start(); (g as? LanternGame)?.skip(to: Double(t)) }
             if t > 9 { (g as? RemoteGame)?.change() }
             if g is PaintGame || g is BowGame { k.pad.fire = [g is PaintGame, true] }

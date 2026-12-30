@@ -111,9 +111,12 @@ final class DanceGame: SceneArena, Buttoned, PadArena {
     let song: Song, cast = Cast.shared
     var deck: Deck?, onPick: (() -> Void)?
     private(set) var time: Float = 0
-    enum Phase { case ready, wait, dance, done }
+    enum Phase { case ready, intro, wait, dance, done }
     private(set) var stage = Phase.ready
-    var playing: Bool { stage == .wait || stage == .dance }
+    var playing: Bool { stage == .intro || stage == .wait || stage == .dance }
+    /// Segundos da abertura cantada e os instantes de cada palavra.
+    static let opening: Float = 3.7, words: [Float] = [0, 0.73, 1.69, 2.06, 2.42]
+    private(set) var intro: Float = 0
     private(set) var clock: BeatClock, scene: Int, choreo: Choreo?
     private(set) var level = min(2, UserDefaults.standard.object(forKey: "danca.nivel") as? Int ?? 1), lead = UserDefaults.standard.integer(forKey: "danca.quem") % Cast.names.count
     private(set) var points = 0, combo = 0, best = 0, marks = [0, 0, 0, 0]
@@ -143,12 +146,12 @@ final class DanceGame: SceneArena, Buttoned, PadArena {
                 ArenaButton(symbol: "flame.fill", title: { [weak self] in ["Leve", "Animado", "Fogo"][self?.level ?? 0] }) { [weak self] in if let g = self { g.level = (g.level + 1) % 3; UserDefaults.standard.set(g.level, forKey: "danca.nivel") } },
                 ArenaButton(symbol: "photo.fill", title: { [weak self] in Stage.names[self?.scene ?? 0] }) { [weak self] in if let g = self { g.scene = (g.scene + 1) % Stage.names.count } }]
     }
-    func pause() { paused.toggle(); deck?.hold(paused) }
+    func pause() { guard stage != .intro else { return }; paused.toggle(); deck?.hold(paused) }
     func askTaps() { taps = []; say("Aperte o gatilho junto com a batida, 4 vezes", 8) }
     func start() {
         guard !playing else { return }
         points = 0; combo = 0; best = 0; marks = [0, 0, 0, 0]; started = nil; beat = -8; now = 0; last = 0; paused = false; lastStep = -1; mark = -1; taps = []; judge = DanceJudge()
-        clock = BeatClock(bpm: song.bpm); stage = .wait; deck?.play()
+        clock = BeatClock(bpm: song.bpm); stage = .intro; intro = 0; text = ""; events.append("abertura")
     }
     func finish(early: Bool) {
         guard playing else { return }
@@ -183,6 +186,13 @@ final class DanceGame: SceneArena, Buttoned, PadArena {
         guard playing else { beat += dt * Float(speed / 60); return }
         if deck?.over == true { finish(early: false); return }
         guard !paused else { say("Pausado", 0.2); return }
+        if stage == .intro {
+            // "Vision Dance, dance, dance, dance!" e só depois começa a música
+            let was = intro; intro += dt; beat += dt * 124 / 60
+            for (i, w) in Self.words.enumerated() where was <= w && intro > w { flash = 1; for k in 0..<10 { let a = Float(k) / 10 * 2 * .pi + Float(i); smoke.add(P3(cos(a) * 0.9, -floor + 2.2 + sin(a) * 0.35, -Self.far + 0.2), P3(cos(a) * 1.1, sin(a) * 0.9 + 0.3, 0.2), size: 0.05, grow: 0, life: 0.9, tint: Self.party[(i + k) % 3], alpha: 1) } }
+            if intro >= Self.opening { stage = .wait; beat = -8; deck?.play() }
+            return
+        }
         if deck == nil { now += Double(dt) } else if let t = deck?.now {
             // o relógio é a música
             now += Double(dt); let e = t - now; now += abs(e) > 0.25 ? e : e * 0.08
@@ -230,7 +240,7 @@ final class DanceGame: SceneArena, Buttoned, PadArena {
         playing ? ("\(points)", combo > 1 ? "\(combo) seguidos  ×\(1 + min(3, combo / 8))" : "", text) : (song.name, record > 0 ? "recorde \(record)" : song.by, stage == .done ? text : "Toque em DANÇAR")
     }
     /// Plaquinha em cima dos dançarinos.
-    var sign: (text: String, at: P3)? { playing && !text.isEmpty ? (text, P3(0, -floor + 2.08, -Self.far)) : nil }
+    var sign: (text: String, at: P3)? { stage != .intro && playing && !text.isEmpty ? (text, P3(0, -floor + 2.08, -Self.far)) : nil }
 
     static let far: Float = 2.9, mini = P3(0.62, -0.72, -1.75)
     static let party = [P3(1.0, 0.30, 0.05), P3(0.98, 0.80, 0.10), P3(0.08, 0.62, 0.95)]
@@ -271,6 +281,7 @@ final class DanceGame: SceneArena, Buttoned, PadArena {
         return o + smoke.items(eye: eye)
     }
     /// Para as fotos e os testes.
+    func open(at t: Float) { start(); intro = t; events = []; flash = 0.6 }
     func skip(to b: Float) { deck = nil; if stage != .dance { start(); clock.set(bpm: song.bpm, one: 0); renew(200); stage = .dance }; period = 60 / speed; now = Double(b) * period; started = 0; last = now; beat = b; mark = Int(b / 2); text = "" }
 }
 
@@ -328,3 +339,4 @@ struct DanceJudge {
     /// A mão do dançarino, vista como se fosse a sua: a partir do seu olho.
     static func fromEye(_ h: P3) -> P3 { P3(h.x, h.y - 0.22, -h.z - 0.06) }
 }
+

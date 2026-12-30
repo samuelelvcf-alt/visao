@@ -225,3 +225,36 @@ final class SongsPanel: Panel {
         if list.isEmpty { let l = UILabel(frame: CGRect(x: 40, y: 220, width: content.bounds.width - 80, height: 160)); l.text = "Nenhuma música guardada ainda."; l.textAlignment = .center; l.numberOfLines = 0; l.textColor = .white; l.font = Style.font(32, .semibold); content.addSubview(l); rows.append(l) }
     }
 }
+
+/// O letreiro da abertura: cada palavra salta quando é cantada.
+final class LogoPanel: Panel {
+    override var isChromeless: Bool { true }
+    private let big = [UILabel(), UILabel()], small = [UILabel(), UILabel(), UILabel()], ring = CAShapeLayer(), art = UIView()
+    init() {
+        super.init(appID: "danca-logo", title: "", size: CGSize(width: 1100, height: 620), width: 1.9)
+        isUserInteractionEnabled = false; art.frame = CGRect(x: 0, y: 0, width: 1100, height: 620); content.addSubview(art)
+        // olho do Vision, girando atrás do nome
+        ring.path = UIBezierPath(ovalIn: CGRect(x: -250, y: -250, width: 500, height: 500)).cgPath; ring.position = CGPoint(x: 550, y: 250); ring.fillColor = nil; ring.lineWidth = 34; ring.lineDashPattern = [150, 46]; ring.lineCap = .round; ring.strokeColor = UIColor(red: 0.10, green: 0.75, blue: 0.95, alpha: 0.9).cgColor; art.layer.addSublayer(ring)
+        let c = [UIColor(red: 1, green: 0.82, blue: 0.16, alpha: 1), UIColor(red: 1, green: 0.22, blue: 0.55, alpha: 1)]
+        for (i, t) in ["VISION", "DANCE"].enumerated() { style(big[i], t, 178, c[i]); big[i].frame = CGRect(x: 0, y: 60 + CGFloat(i) * 176, width: 1100, height: 190) }
+        for i in 0..<3 { style(small[i], "dance", 84, [c[0], UIColor(red: 0.20, green: 0.85, blue: 1, alpha: 1), c[1]][i]); small[i].frame = CGRect(x: 110 + CGFloat(i) * 300, y: 462, width: 280, height: 110) }
+        show(0)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    private func style(_ l: UILabel, _ t: String, _ s: CGFloat, _ c: UIColor) {
+        l.textAlignment = .center; l.attributedText = NSAttributedString(string: t, attributes: [.font: Style.font(s, .black), .foregroundColor: c, .strokeColor: UIColor.white, .strokeWidth: -4])
+        l.layer.shadowColor = UIColor(red: 0.18, green: 0.04, blue: 0.36, alpha: 1).cgColor; l.layer.shadowOpacity = 1; l.layer.shadowRadius = 2; l.layer.shadowOffset = CGSize(width: 0, height: s * 0.07); art.addSubview(l)
+    }
+    /// t = segundos desde o começo.
+    func show(_ t: Float) {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        for (i, l) in (big + small).enumerated() {
+            let u = CGFloat(t - DanceGame.words[i])
+            // salta, passa um pouco do tamanho e assenta
+            let k = u <= 0 ? 0.01 : 1 + 0.55 * exp(-u * 9) * cos(u * 22) - exp(-u * 26)
+            l.alpha = u <= 0 ? 0 : 1; l.transform = CGAffineTransform(rotationAngle: (i % 2 == 0 ? -0.05 : 0.04)).scaledBy(x: max(0.01, k), y: max(0.01, k))
+        }
+        ring.transform = CATransform3DMakeRotation(CGFloat(t) * 2.2, 0, 0, 1); let end = CGFloat(DanceGame.opening - t); art.alpha = min(1, max(0, end / 0.35)); ring.opacity = Float(min(1, CGFloat(t) * 5))
+        CATransaction.commit()
+    }
+}
