@@ -231,7 +231,7 @@ final class LogoPanel: Panel {
     override var isChromeless: Bool { true }
     private static let count = 18, paper = UIColor(red: 0.95, green: 0.95, blue: 0.99, alpha: 1)
     private var strips: [CAShapeLayer] = [], holes: [CAShapeLayer] = []
-    private let white = UIView(), color = UIView(), tag = UIView(), ring = CAShapeLayer(), turn = CAShapeLayer()
+    private let white = UIView(), color = UIView(), credit = UIView(), ring = CAShapeLayer(), turn = CAShapeLayer()
     /// Faixas na diagonal tomam a vista, com o nome aparecendo dentro delas; a tela clareia, a logo fica, e as faixas saem mostrando o palco.
     init(song: Song? = nil) {
         super.init(appID: "danca-logo", title: "", size: CGSize(width: 1600, height: 1000), width: 7)
@@ -257,10 +257,10 @@ final class LogoPanel: Panel {
             art.transform = CGAffineTransform(rotationAngle: -0.07)
         }
         white.layer.mask = mask
-        tag.frame = CGRect(x: 560, y: 640, width: 520, height: 70); content.addSubview(tag)
+        credit.frame = CGRect(x: 560, y: 640, width: 520, height: 70); content.addSubview(credit)
         if let song {
-            let bar = UIView(frame: CGRect(x: 0, y: 4, width: 6, height: 58)); bar.backgroundColor = ink[1]; bar.layer.cornerRadius = 3; tag.addSubview(bar)
-            for (t, y, s, w) in [(song.name, CGFloat(0), CGFloat(30), UIFont.Weight.heavy), (song.by, 38, 21, .medium)] { let l = UILabel(frame: CGRect(x: 20, y: y, width: 500, height: s * 1.25)); l.text = t; l.font = Style.font(s, w); l.textColor = UIColor(red: 0.10, green: 0.07, blue: 0.24, alpha: 1); l.adjustsFontSizeToFitWidth = true; l.minimumScaleFactor = 0.6; tag.addSubview(l) }
+            let bar = UIView(frame: CGRect(x: 0, y: 4, width: 6, height: 58)); bar.backgroundColor = ink[1]; bar.layer.cornerRadius = 3; credit.addSubview(bar)
+            for (t, y, s, w) in [(song.name, CGFloat(0), CGFloat(30), UIFont.Weight.heavy), (song.by, 38, 21, .medium)] { let l = UILabel(frame: CGRect(x: 20, y: y, width: 500, height: s * 1.25)); l.text = t; l.font = Style.font(s, w); l.textColor = UIColor(red: 0.10, green: 0.07, blue: 0.24, alpha: 1); l.adjustsFontSizeToFitWidth = true; l.minimumScaleFactor = 0.6; credit.addSubview(l) }
         }
         show(0)
     }
@@ -276,7 +276,7 @@ final class LogoPanel: Panel {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         for i in 0..<Self.count { let c = Self.cover(i, t); strips[i].opacity = c; holes[i].opacity = c > 0.02 ? 1 : 0 }
         let out = 1 - Self.ramp(t, 2.95, 3.22), k = CGFloat(1 + 0.10 * exp(-max(0, t - 0.45) * 5)) + CGFloat(max(0, t - 1)) * 0.012
-        white.alpha = CGFloat(Self.ramp(t, 0.42, 0.55) * (1 - Self.ramp(t, 1.1, 1.35))); color.alpha = CGFloat(Self.ramp(t, 0.95, 1.25) * out); tag.alpha = CGFloat(Self.ramp(t, 0.9, 1.2) * out)
+        white.alpha = CGFloat(Self.ramp(t, 0.42, 0.55) * (1 - Self.ramp(t, 1.1, 1.35))); color.alpha = CGFloat(Self.ramp(t, 0.95, 1.25) * out); credit.alpha = CGFloat(Self.ramp(t, 0.9, 1.2) * out)
         for v in [white, color] { v.subviews.first?.transform = CGAffineTransform(rotationAngle: -0.07).scaledBy(x: k, y: k) }
         for r in [ring, turn] { r.transform = CATransform3DMakeRotation(CGFloat(t) * 1.6, 0, 0, 1) }
         CATransaction.commit()
