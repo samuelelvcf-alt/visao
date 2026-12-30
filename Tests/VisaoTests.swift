@@ -945,6 +945,50 @@ final class VisaoTests: XCTestCase {
             XCTAssertGreaterThan(simd_dot(w.w[1].drawDir, simd_normalize(want)), 0.93)
         }
     }
+    func testElencoDaDanca() {
+        let c = Cast.shared!; XCTAssertEqual(c.avatars.count, 5); XCTAssertEqual(c.clips.count, 13); XCTAssertEqual(MemoryLayout<Cast.Vertex>.stride, 48)
+        for k in 0..<c.clips.count { for f in [false, true] { for i in stride(from: 0, to: c.clips[k].frames - 1, by: 37) {
+            let j = c.joints(c.body(k, Float(i) + 0.5, flip: f), k % 5); XCTAssertTrue(j.allSatisfy { $0.x.isFinite && abs($0.x) < 1.3 && $0.y > -0.1 && $0.y < 2.6 && abs($0.z) < 1.3 }, "corpo inteiro no lugar")
+            XCTAssertLessThan(min(j[Cast.toeL].y, j[Cast.toeR].y), 0.30); XCTAssertGreaterThan(j[Cast.head].y, 1.0)
+        } } }
+        // o espelho troca as mãos de lado
+        let b = c.body(0, 300, flip: false), m = c.body(0, 300, flip: true), p = c.pose(b), q = c.pose(m); XCTAssertEqual(p.hand[0].x, -q.hand[1].x, accuracy: 0.02); XCTAssertEqual(p.hand[0].y, q.hand[1].y, accuracy: 0.02)
+    }
+    func testDancaPontuaQuemImita() {
+        func play(_ mode: Int) -> Float {
+            let g = DanceGame(song: Song(name: "Teste", by: "x", bpm: 116, kind: .tune(1))); g.start(); var t = 0.0
+            while g.stage != .done, t < 60 {
+                t += 1.0 / 60; let p = g.stage == .dance ? g.choreo!.pose(max(0, g.beat - 0.1)) : DancePose(); var hs: [GameHand] = []
+                let eye: P3 = mode == 0 ? P3(p.head.x, p.head.y, 0) : P3(0, 0, 0)
+                for h in 0..<2 { let q = mode == 0 ? DanceJudge.fromEye(p.hand[h]) : P3(h == 0 ? -0.15 : 0.15, -0.15, -0.4); if DanceJudge.visible(q) { var m = GameHand(position: q + eye, time: t, open: false); m.side = h; hs.append(m) } }
+                g.update(dt: 1 / 60, eye: eye, hands: hs); g.events = []; g.buzz = []
+            }
+            return g.share
+        }
+        let good = play(0), still = play(1); print("ERRO? danca imitando \(good) parado \(still)"); XCTAssertGreaterThan(good, 0.5); XCTAssertLessThan(still, 0.2)
+    }
+    func testBatidaAcompanhaMudanca() {
+        let a = Tune.all[0], z = Tune.all[3], r = 22050, w = Array(Tune.render(a.compose(level: 1).sounds, length: a.length)[(8 * r)..<(34 * r)]) + Array(Tune.render(z.compose(level: 1).sounds, length: z.length)[(8 * r)..<(44 * r)])
+        var e = BeatEar(), h = BeatHunt(), k = BeatClock(bpm: 0), i = 0, next = 6.0, first = 0.0
+        while i + 512 < w.count { let at = Double(i) / Double(r); Array(w[i..<(i + 512)]).withUnsafeBufferPointer { e.push($0, rate: Double(r), at: at) }; i += 512; if at > next { next = at + 2; if let s = h.solve(e, near: k.locked ? k.bpm : nil) { k.hear(bpm: s.bpm, at: s.at, sure: s.sure) }; if k.locked, first == 0 { first = k.bpm } } }
+        XCTAssertEqual(first, 100, accuracy: 1); XCTAssertEqual(k.bpm, 136, accuracy: 1, "mudou de velocidade no meio, como no Faroeste Caboclo")
+    }
+    func testCatalogoGrande() {
+        let all = SongShelf.web.flatMap(\.songs); XCTAssertGreaterThan(all.count, 450); XCTAssertTrue(all.contains { $0.name == "Faroeste Caboclo" }); XCTAssertTrue(all.contains { $0.name == "Best Day of My Life" && $0.bpm == 100 })
+        XCTAssertTrue(all.allSatisfy { !$0.name.isEmpty && !$0.by.isEmpty && (0..<Stage.names.count).contains($0.scene) && ($0.bpm == 0 || (60...200).contains($0.bpm)) })
+        XCTAssertTrue(WebDeck.search(all.first { $0.name == "Faroeste Caboclo" }!).absoluteString.contains("Faroeste%20Caboclo"))
+        let p = SongsPanel(files: []) { _ in }; XCTAssertGreaterThan(p.content.subviews.count, 20)
+        // nove minutos de dança, sem repetir igual o tempo todo
+        let c = Choreo(Cast.shared!, seed: 7, beats: 9 * 110, bpm: 110, level: 1); XCTAssertGreaterThan(c.steps.count, 110); XCTAssertGreaterThan(Set(c.steps.map { "\($0.clip) \($0.from)" }).count, 20)
+        for s in 0..<5 { XCTAssertGreaterThan(Stage.build(s).v.count, 5000); XCTAssertTrue(Stage.build(s).v.allSatisfy { $0.p.x.isFinite && $0.n.y.isFinite }) }
+    }
+    func testVideoSegueORelogio() {
+        // decide pelo que o site conta: anúncio espera, vídeo trocado acaba
+        let d = WebDeck(Song(name: "a", by: "b", bpm: 120)) { _ in fatalError() }; let t = CACurrentMediaTime()
+        d.take(.init(id: "x", t: 3, d: 200, p: false, ad: true), at: t); XCTAssertNil(d.now); XCTAssertTrue(d.note.contains("anúncio"))
+        d.take(.init(id: "x", t: 1, d: 200, p: false), at: t); XCTAssertEqual(d.now ?? 0, 1, accuracy: 0.2)
+        d.take(.init(id: "y", t: 0, d: 200, p: false), at: t); XCTAssertTrue(d.over)
+    }
     func testSensoresSoLigamQuandoServem() {
         var w = Senses.Why(room: true, hand: false, skeleton: true, saver: 0, warm: false, lidar: true, game: nil, reads: false)
         XCTAssertEqual(Senses.now(w), Senses(), "janelas sem mão: tudo desligado")

@@ -25,7 +25,7 @@ final class StartController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = AppInfo.c(0x14161C)
         let title = UILabel()
-        title.text = "Visão"
+        title.text = "Vision"
         title.font = Style.font(54, .bold)
         title.textColor = .white
         let help = UILabel()

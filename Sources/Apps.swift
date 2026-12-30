@@ -15,7 +15,7 @@ struct AppInfo {
         UIColor(red: CGFloat(h >> 16 & 255) / 255, green: CGFloat(h >> 8 & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: 1)
     }
     /// Aplicativos que abrem direto numa experiência.
-    static let direct = ["cidade": 30, "trilhos": 31, "foguete": 32, "blocos": 33, "fantasmas": 34, "banda": 35, "lava": 36, "pordentro": 37, "faxina": 39, "foto3d": 41, "lanternas": 42, "sucos": 43, "arco": 44, "tinta": 45, "remoto": 46]
+    static let direct = ["cidade": 30, "trilhos": 31, "foguete": 32, "blocos": 33, "fantasmas": 34, "banda": 35, "lava": 36, "pordentro": 37, "faxina": 39, "foto3d": 41, "lanternas": 42, "sucos": 43, "arco": 44, "tinta": 45, "remoto": 46, "danca": 47]
     static func named(_ id: String) -> AppInfo { all.first { $0.id == id } ?? all[0] }
     static let all: [AppInfo] = [
         AppInfo(id: "youtube", name: "YouTube", symbol: "play.rectangle.fill", color: c(0xE62117), url: "https://m.youtube.com"),
@@ -34,6 +34,7 @@ struct AppInfo {
         AppInfo(id: "foto3d", name: "Pegar foto", symbol: "photo.on.rectangle.angled", color: c(0x6B4DE0)),
         AppInfo(id: "fantasmas", name: "Caça-fantasmas", symbol: "flashlight.on.fill", color: c(0x1F6F6B)),
         AppInfo(id: "lanternas", name: "Lanternas no Ritmo", symbol: "music.note", color: c(0xE8801F)),
+        AppInfo(id: "danca", name: "Vision Dance", symbol: "figure.dance", color: c(0xD6247F)),
         AppInfo(id: "sucos", name: "Casa de Sucos", symbol: "takeoutbag.and.cup.and.straw.fill", color: c(0x3E8E2A)),
         AppInfo(id: "arco", name: "Arco das Estrelas", symbol: "star.fill", color: c(0x3558C8)),
         AppInfo(id: "tinta", name: "Tinta na Sala", symbol: "paintbrush.fill", color: c(0xD0307F)),
@@ -69,15 +70,15 @@ struct Folder {
     var name: String
     var apps: [String]
     static let all = [
-        Folder(name: "Mundo em Miniatura", apps: ["cidade", "trilhos", "foguete", "blocos"]),
+        Folder(name: "Mundo em Miniatura", apps: ["pordentro", "cidade", "trilhos", "foguete", "blocos"]),
         Folder(name: "Realidade Maluca", apps: ["lava", "quarto", "maos", "feras", "fantasmas", "russa", "faxina", "clima"]),
         Folder(name: "Jogos e Música", apps: ["pingpong", "luta", "banda", "spotify", "jogos"]),
         Folder(name: "Redes", apps: ["whatsapp", "instagram", "tiktok", "email"]),
         Folder(name: "Ferramentas", apps: ["web", "notas", "mapa", "agenda", "bolsa", "relogio", "respirar"]),
-        Folder(name: "Jogos com Controle", apps: ["lanternas", "sucos", "arco", "tinta", "remoto"])
+        Folder(name: "Jogos com Controle", apps: ["danca", "lanternas", "sucos", "arco", "tinta", "remoto"])
     ]
     /// Tela inicial: aplicativo solto ou pasta (número).
-    static let home: [(app: String?, folder: Int)] = [("youtube", 0), ("cinema", 0), ("multiverso", 0), ("futebol", 0), ("pordentro", 0), (nil, 0), (nil, 1), (nil, 2), (nil, 3), ("fotos", 0), ("foto3d", 0), ("sono", 0), (nil, 5), ("gravar", 0), (nil, 4), ("ajustes", 0)]
+    static let home: [(app: String?, folder: Int)] = [("youtube", 0), ("cinema", 0), ("multiverso", 0), ("futebol", 0), ("danca", 0), (nil, 0), (nil, 1), (nil, 2), (nil, 3), ("fotos", 0), ("foto3d", 0), ("sono", 0), (nil, 5), ("gravar", 0), (nil, 4), ("ajustes", 0)]
 }
 
 enum Clock {
@@ -159,7 +160,7 @@ final class PhotosPanel: Panel {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 guard s == .authorized || s == .limited else {
-                    self.info.text = "Libere as fotos em Ajustes do iPhone › Visão › Fotos."
+                    self.info.text = "Libere as fotos em Ajustes do iPhone › Vision › Fotos."
                     return
                 }
                 let o = PHFetchOptions()

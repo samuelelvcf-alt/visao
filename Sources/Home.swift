@@ -4,7 +4,7 @@ import Contacts
 import UIKit
 import simd
 
-/// Bateria: quanto tem e quanto o Visão gastou desde que abriu.
+/// Bateria: quanto tem e quanto o Vision gastou desde que abriu.
 final class Energy {
     static let shared = Energy()
     private var start: (level: Float, at: Double)?
@@ -301,7 +301,7 @@ final class HomePanel: Panel {
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                if ok { self.people = out } else { self.note = "Para ligar daqui, libere em\nAjustes do iPhone › Visão › Contatos" }
+                if ok { self.people = out } else { self.note = "Para ligar daqui, libere em\nAjustes do iPhone › Vision › Contatos" }
                 if self.tab == .people { self.show(.people) }
             }
         }
@@ -428,7 +428,7 @@ final class LinkPanel: Panel {
         button("1. Entrar com número de telefone", "number", 4, byNumber)
         text("Digite o seu número na janela do WhatsApp e avance. Vai aparecer um código de 8 letras.", 80, 80)
         button("2. Copiar o código e abrir o WhatsApp", "doc.on.doc.fill", 168, copyAndOpen)
-        text("No WhatsApp do iPhone:\nConfigurações › Dispositivos conectados › Conectar dispositivo › Conectar com número de telefone. Digite o código e volte para o Visão.\n\nÉ só uma vez: depois ele fica conectado.", 246, 220)
+        text("No WhatsApp do iPhone:\nConfigurações › Dispositivos conectados › Conectar dispositivo › Conectar com número de telefone. Digite o código e volte para o Vision.\n\nÉ só uma vez: depois ele fica conectado.", 246, 220)
     }
     required init?(coder: NSCoder) { fatalError() }
 }

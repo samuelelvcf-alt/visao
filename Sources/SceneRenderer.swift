@@ -13,6 +13,7 @@ struct SceneFrame {
     typealias Piece = (buffer: MTLBuffer, count: Int, instance: Int, shadow: Bool, soft: Bool, hide: Bool)
     var groups: [Group] = []
     var solids: [Piece] = []
+    var people: [Person] = []
     var look: SceneLook
     /// Do lugar da cena para o mundo, e o contrário.
     var place: simd_float4x4
@@ -24,7 +25,10 @@ struct SceneFrame {
 /// Desenha objetos 3D com luz, sombra e profundidade.
 final class SceneRenderer {
     private let device: MTLDevice, source: String
-    private var mesh: MTLRenderPipelineState?, soft: MTLRenderPipelineState?, back: MTLRenderPipelineState?, veil: MTLRenderPipelineState?, hide: MTLRenderPipelineState?, shadow: MTLRenderPipelineState?, room: MTLRenderPipelineState?
+    private var mesh: MTLRenderPipelineState?, soft: MTLRenderPipelineState?, back: MTLRenderPipelineState?, veil: MTLRenderPipelineState?, hide: MTLRenderPipelineState?, shadow: MTLRenderPipelineState?, room: MTLRenderPipelineState?, skin: MTLRenderPipelineState?, skinShadow: MTLRenderPipelineState?
+    private var folk: [(v: MTLBuffer, i: MTLBuffer, count: Int)] = [], faces: MTLTexture?, dressing = false
+    /// O elenco da dança já está na placa de vídeo?
+    var dressed: Bool { faces != nil && !folk.isEmpty }
     private var write: MTLDepthStencilState?, read: MTLDepthStencilState?, none: MTLDepthStencilState?
     private var models: MTLBuffer?, textures: MTLTexture?, shadowMap: MTLTexture?
     private var color: MTLTexture?, depth: MTLTexture?
@@ -107,6 +111,22 @@ final class SceneRenderer {
         float d = hi - lo < 0.12 * lo ? mix(mix(A, B, f.x), mix(C, E, f.x), f.y) : (f.y < 0.5 ? (f.x < 0.5 ? A : B) : (f.x < 0.5 ? C : E));
         o.z = 1.0 - 0.04 / (d * 1.02 + 0.05); return o;
     }
+    // gente: cada ponto segue até quatro ossos
+    struct GV { packed_float3 p; packed_float3 n; float2 u; float l; float g; uchar4 b; uchar4 w; };
+    struct GO { float4 pos [[position]]; float3 wp; float3 wn; float2 uv; float l [[flat]]; float g [[flat]]; };
+    static float3 bone(GV v, constant float4* B, float4 q) { float3 o = float3(0); float4 w = float4(v.w) / 255.0; for (int i = 0; i < 4; i++) { if (w[i] < 0.001) continue; uint k = uint(v.b[i]) * 3; o += float3(dot(B[k], q), dot(B[k + 1], q), dot(B[k + 2], q)) * w[i]; } return o; }
+    vertex GO skinVert(uint k [[vertex_id]], device const GV* v [[buffer(0)]], constant float4* B [[buffer(1)]], constant SU& u [[buffer(2)]]) {
+        GV a = v[k]; GO o; o.wp = bone(a, B, float4(float3(a.p), 1)); o.wn = bone(a, B, float4(float3(a.n), 0)); o.uv = a.u; o.l = a.l; o.g = a.g;
+        float3 q = (u.m * float4(o.wp, 1)).xyz; float w = -q.z; float2 uv = float2(u.lens.x * q.x + u.lens.z * w, -u.lens.y * q.y + u.lens.w * w); float2 p = (uv - u.view.xy * w) / u.view.zw;
+        o.pos = float4(p.x * 2 - w, w - p.y * 2, w - 0.04, w); return o;
+    }
+    vertex float4 skinShadowVert(uint k [[vertex_id]], device const GV* v [[buffer(0)]], constant float4* B [[buffer(1)]], constant float4* S [[buffer(3)]]) {
+        GV a = v[k]; float4 w = float4(bone(a, B, float4(float3(a.p), 1)), 1); return float4(dot(S[6], w) * 2 - 1, 1 - dot(S[7], w) * 2, dot(S[8], w), 1);
+    }
+    fragment float4 skinFrag(GO in [[stage_in]], constant float4* S [[buffer(0)]], constant float4& gh [[buffer(4)]], texture2d_array<float> tA [[texture(0)]], depth2d<float> tS [[texture(1)]], texture2d_array<float> tG [[texture(6)]]) {
+        constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge); float4 c = tG.sample(s, in.uv, uint(in.l + 0.5)); if (c.a < 0.45) discard_fragment();
+        return dancerPixel(in.wp, normalize(in.wn), c.rgb / c.a, floor(in.g + 0.5), gh, S, tA, tS);
+    }
     fragment float4 veilFrag(BO in [[stage_in]], constant float4* S [[buffer(0)]], constant SU& u [[buffer(2)]], texture2d<float> y [[texture(2)]], texture2d<float> c [[texture(3)]]) {
         float3 d = rayDir(in.uv, u); float a = veil(d, d, u.veil);
         return outside(in.uv) ? float4(0) : float4(rgb(y, c, in.uv) * a, a);
@@ -146,6 +166,7 @@ final class SceneRenderer {
             hide = try make("sceneVert", "sceneFrag", blend: false, hide: true)
             room = try make("backVert", "roomFrag", blend: false, hide: true)
             shadow = try make("shadowVert", nil, blend: false, shadow: true)
+            skin = try make("skinVert", "skinFrag", blend: false); skinShadow = try make("skinShadowVert", nil, blend: false, shadow: true)
         } catch { print("ERRO NA CENA: \(error)"); return false }
         func state(_ c: MTLCompareFunction, _ w: Bool) -> MTLDepthStencilState? { let d = MTLDepthStencilDescriptor(); d.depthCompareFunction = c; d.isDepthWriteEnabled = w; return device.makeDepthStencilState(descriptor: d) }
         write = state(.less, true); read = state(.less, false); none = state(.always, false)
@@ -171,6 +192,31 @@ final class SceneRenderer {
         b.generateMipmaps(for: t); b.endEncoding(); c.commit(); c.waitUntilCompleted()
         return t
     }
+
+    /// Leva os dançarinos para a placa de vídeo, sem travar a tela.
+    func dress(now: Bool = false) {
+        guard !dressed, !dressing, let c = Cast.shared else { return }
+        dressing = true
+        func work() {
+            let n = 1024, count = c.avatars.count * 3, d = MTLTextureDescriptor()
+            d.textureType = .type2DArray; d.pixelFormat = .rgba8Unorm; d.width = n; d.height = n; d.arrayLength = count; d.mipmapLevelCount = 11; d.usage = .shaderRead
+            var out: [(v: MTLBuffer, i: MTLBuffer, count: Int)] = []
+            for a in c.avatars { let v = a.vertices.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }, i = a.index.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }; if let v, let i { out.append((v, i, a.triangles * 3)) } }
+            guard out.count == c.avatars.count, let t = device.makeTexture(descriptor: d), let q = device.makeCommandQueue(), let m = q.makeCommandBuffer(), let b = m.makeBlitCommandEncoder(),
+                  let g = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { DispatchQueue.main.async { self.dressing = false }; return }
+            g.interpolationQuality = .high
+            for k in 0..<count {
+                guard let u = Bundle(for: SceneRenderer.self).url(forResource: "gente\(k)", withExtension: k % 3 == 2 ? "png" : "jpg"), let s = CGImageSourceCreateWithURL(u as CFURL, nil), let im = CGImageSourceCreateImageAtIndex(s, 0, nil) else { print("ERRO: falta a roupa \(k)"); continue }
+                let r = CGRect(x: 0, y: 0, width: n, height: n); g.clear(r); g.draw(im, in: r)
+                t.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, slice: k, withBytes: g.data!, bytesPerRow: n * 4, bytesPerImage: n * n * 4)
+            }
+            b.generateMipmaps(for: t); b.endEncoding(); m.commit(); m.waitUntilCompleted()
+            if now { folk = out; faces = t; dressing = false } else { DispatchQueue.main.async { self.folk = out; self.faces = t; self.dressing = false } }
+        }
+        if now { work() } else { DispatchQueue.global(qos: .userInitiated).async { work() } }
+    }
+    /// Tira da placa de vídeo quando a dança fecha.
+    func undress() { folk = []; faces = nil }
 
     /// Junta as coisas do quadro. eye = olho no lugar da cena.
     func frame(_ g: SceneArena, eye: P3, place: simd_float4x4) -> SceneFrame? {
@@ -198,7 +244,7 @@ final class SceneRenderer {
         }
         if list.isEmpty { list.append(Inst(Item(shape: .box, p: P3(0, -99, 0)), Root())) }
         guard let b = device.makeBuffer(bytes: list, length: list.count * MemoryLayout<Inst>.stride) else { return nil }
-        return SceneFrame(arena: g, instances: b, groups: groups, solids: solids, look: g.look, place: place)
+        return SceneFrame(arena: g, instances: b, groups: groups, solids: solids, people: dressed ? g.people : [], look: g.look, place: place)
     }
 
     private func draw(_ e: MTLRenderCommandEncoder, _ f: SceneFrame, soft s: Bool, shadow: Bool) {
@@ -207,6 +253,16 @@ final class SceneRenderer {
         for x in f.solids where x.soft == s && !x.hide && (!shadow || x.shadow) { e.setVertexBuffer(x.buffer, offset: 0, index: 0); e.setVertexBufferOffset(x.instance * size, index: 1); e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: x.count) }
         e.setVertexBuffer(models, offset: 0, index: 0)
         for g in f.groups where g.soft == s && (!shadow || g.shadow) && !g.model.isEmpty { e.setVertexBufferOffset(g.first * size, index: 1); e.drawPrimitives(type: .triangle, vertexStart: g.model.lowerBound, vertexCount: g.model.count, instanceCount: g.count) }
+    }
+    private func drawPeople(_ e: MTLRenderCommandEncoder, _ f: SceneFrame, shadow: Bool) {
+        guard !f.people.isEmpty, let p = shadow ? skinShadow : skin, let faces else { return }
+        e.setRenderPipelineState(p); e.setDepthStencilState(write); if !shadow { e.setFragmentTexture(faces, index: 6) }
+        for q in f.people where q.avatar < folk.count && (!shadow || q.ghost.w == 0) {
+            let m = folk[q.avatar]; var gh = q.ghost
+            e.setVertexBuffer(m.v, offset: 0, index: 0); e.setVertexBytes(q.bones, length: MemoryLayout<SIMD4<Float>>.stride * q.bones.count, index: 1)
+            if !shadow { e.setFragmentBytes(&gh, length: 16, index: 4) }
+            e.drawIndexedPrimitives(type: .triangle, indexCount: m.count, indexType: .uint16, indexBuffer: m.i, indexBufferOffset: 0)
+        }
     }
     /// Sombra: uma vez por quadro, serve para os dois olhos.
     func shadows(_ cmd: MTLCommandBuffer, _ f: SceneFrame) {
@@ -217,7 +273,7 @@ final class SceneRenderer {
         let S = f.look.pack(eye: P3(0, 0, 0), time: f.arena.time, forward: P3(0, 0, -1))
         e.setRenderPipelineState(shadow); e.setDepthStencilState(write); e.setDepthClipMode(.clamp)
         e.setVertexBytes(S, length: MemoryLayout<SIMD4<Float>>.stride * S.count, index: 3)
-        draw(e, f, soft: false, shadow: true)
+        draw(e, f, soft: false, shadow: true); drawPeople(e, f, shadow: true)
         e.endEncoding()
     }
     /// camera = eixos e lugar deste olho no mundo; data = retângulo da vista e lente.
@@ -259,7 +315,7 @@ final class SceneRenderer {
             e.setRenderPipelineState(hide); e.setDepthStencilState(write); e.setVertexBuffer(f.instances, offset: 0, index: 1)
             for x in f.solids where x.hide { e.setVertexBuffer(x.buffer, offset: 0, index: 0); e.setVertexBufferOffset(x.instance * MemoryLayout<Inst>.stride, index: 1); e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: x.count) }
         }
-        e.setRenderPipelineState(mesh); e.setDepthStencilState(write); draw(e, f, soft: false, shadow: false)
+        e.setRenderPipelineState(mesh); e.setDepthStencilState(write); draw(e, f, soft: false, shadow: false); drawPeople(e, f, shadow: false)
         e.setRenderPipelineState(soft); e.setDepthStencilState(read); draw(e, f, soft: true, shadow: false)
         if f.look.kind > 1.5, f.veil.x < 0.999 || f.veil.y > 0.001 || f.veil.z > 1.1 {
             e.setRenderPipelineState(veil); e.setDepthStencilState(none)

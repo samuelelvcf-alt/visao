@@ -70,7 +70,7 @@ final class PCServer {
     }
     private func answer(_ c: NWConnection, _ r: Request) {
         DispatchQueue.main.async {
-            var code = 404, type = "text/plain; charset=utf-8", data = Data("Confira o número no fim do endereço que aparece no Visão.".utf8)
+            var code = 404, type = "text/plain; charset=utf-8", data = Data("Confira o número no fim do endereço que aparece no Vision.".utf8)
             let base = "/" + self.pin
             if r.path == base || r.path.hasPrefix(base + "/"), let h = self.handle { (code, type, data) = h(String(r.path.dropFirst(base.count)), r.query, r.body) }
             var out = Data("HTTP/1.1 \(code) \(code == 200 ? "OK" : "Erro")\r\nContent-Type: \(type)\r\nContent-Length: \(data.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".utf8); out.append(data)
@@ -112,7 +112,7 @@ enum PCSite {
                 var f = [Float](); f.reserveCapacity(p.mesh.count * 9); for v in p.mesh { f += [v.p.x, v.p.y, v.p.z, v.n.x, v.n.y, v.n.z, v.c.x, v.c.y, v.c.z] }
                 return ["nome": p.name, "info": p.info, "vidro": p.glass, "terra": p.mesh.first?.u.z == 21, "lugar": [p.home.x, p.home.y, p.home.z], "sai": [p.out.x, p.out.y, p.out.z], "giro": [p.q.vector.x, p.q.vector.y, p.q.vector.z, p.q.vector.w], "m": f.withUnsafeBytes { Data($0) }.base64EncodedString()]
             }])
-        case "/mostrar": guard all.indices.contains(i), let g = game() else { return (409, "text/plain; charset=utf-8", Data("Abra o Por Dentro no Visão.".utf8)) }; g.show(all[i]); return json(["ok": true])
+        case "/mostrar": guard all.indices.contains(i), let g = game() else { return (409, "text/plain; charset=utf-8", Data("Abra o Por Dentro no Vision.".utf8)) }; g.show(all[i]); return json(["ok": true])
         case "/abrir": guard let g = game() else { return (409, "text/plain", Data()) }; if (g.goal > 0.5) != (q["v"] == "1") { g.toggle() }; return json(["ok": true])
         case "/apagar": remove(i); return json(["ok": true])
         case "/objeto":

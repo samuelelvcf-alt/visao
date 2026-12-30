@@ -39,7 +39,7 @@ final class OpenUpGame: SceneArena, Buttoned {
     }
     var panelRows: Int { 2 }
     var detail: String? {
-        if showPC { return Self.address.map { "No computador, no mesmo Wi-Fi, abra o navegador e digite:\n\($0)\nLá você escreve o nome ou manda a foto do que quer ver por dentro." } ?? "Conecte o iPhone no Wi-Fi e deixe o Visão usar a rede local (Ajustes › Visão › Rede Local)." }
+        if showPC { return Self.address.map { "No computador, no mesmo Wi-Fi, abra o navegador e digite:\n\($0)\nLá você escreve o nome ou manda a foto do que quer ver por dentro." } ?? "Conecte o iPhone no Wi-Fi e deixe o Vision usar a rede local (Ajustes › Vision › Rede Local)." }
         if let i = held?.piece ?? focus { let p = thing.pieces[i]; return p.name + "\n" + p.info }
         return thing.about
     }

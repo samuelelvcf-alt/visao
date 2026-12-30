@@ -12,8 +12,8 @@ enum PadRole: String, CaseIterable {
     /// Como pedir esse botão na tela de aprender.
     var ask: (title: String, what: String, symbol: String) {
         switch self {
-        case .gatilho: return ("Aperte um botão de trás", "Clica também. Se sair do Visão, é só voltar: ele pula sozinho", "hand.point.up.left.fill")
-        case .agarrar: return ("Aperte o outro botão de trás", "Agarra a janela. Se sair do Visão, é só voltar", "hand.raised.fill")
+        case .gatilho: return ("Aperte um botão de trás", "Clica também. Se sair do Vision, é só voltar: ele pula sozinho", "hand.point.up.left.fill")
+        case .agarrar: return ("Aperte o outro botão de trás", "Agarra a janela. Se sair do Vision, é só voltar", "hand.raised.fill")
         case .cima: return ("Empurre a alavanca para CIMA", "A alavanca move a bolinha e rola as páginas", "arrow.up")
         case .baixo: return ("Empurre a alavanca para BAIXO", "A alavanca move a bolinha e rola as páginas", "arrow.down")
         case .esquerda: return ("Empurre a alavanca para a ESQUERDA", "A alavanca move a bolinha e rola as páginas", "arrow.left")
@@ -229,7 +229,7 @@ final class Pad: NSObject {
     func hook(_ c: GCController, as given: Kind? = nil) {
         let p = c.physicalInputProfile, k = given ?? Self.kind(of: [c.productCategory]), leftHalf = k == .half && c.productCategory.contains("(L)")
         for (name, b) in p.buttons where !name.contains("Direction Pad") && !(name.contains("Thumbstick") && !name.contains("Button")) {
-            // o botão é do Visão, não atalho do iPhone (foto da tela, jogos)
+            // o botão é do Vision, não atalho do iPhone (foto da tela, jogos)
             b.preferredSystemGestureState = .disabled
             let n = k == .pair && (name.contains("Left") || name.contains("Options")) ? 0 : 1
             // vale a letra escrita no botão: a Nintendo troca A com B e X com Y
@@ -300,7 +300,7 @@ final class Pad: NSObject {
     private func playHush() {
         guard let h = hush else { return }
         h.play()
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "Visão", MPNowPlayingInfoPropertyPlaybackRate: 1.0]
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "Vision", MPNowPlayingInfoPropertyPlaybackRate: 1.0]
         MPNowPlayingInfoCenter.default().playbackState = .playing
     }
     /// Dois segundos de som nenhum, em WAV.

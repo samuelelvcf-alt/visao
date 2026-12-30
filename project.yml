@@ -5,7 +5,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "9.1"
+    MARKETING_VERSION: "10.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     GENERATE_INFOPLIST_FILE: "NO"
@@ -19,7 +19,7 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: Visão
+        CFBundleDisplayName: Vision
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -32,9 +32,11 @@ targets:
         NSPhotoLibraryUsageDescription: Para mostrar as suas fotos e vídeos nas janelas.
         NSContactsUsageDescription: Para você ligar para os seus contatos pela tela inicial.
         NSLocationWhenInUseUsageDescription: No modo viagem, o GPS avisa quando o carro faz uma curva, para as janelas virarem junto. Nada sai do iPhone.
-        NSLocalNetworkUsageDescription: Para o seu computador mandar objetos e outro celular mandar fotos para o Visão.
+        NSLocalNetworkUsageDescription: Para o seu computador mandar objetos e outro celular mandar fotos para o Vision.
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
-        NSMicrophoneUsageDescription: Para gravar a sua voz junto com o vídeo da tela, e para sites que usam o microfone.
+        NSMicrophoneUsageDescription: Para gravar a sua voz junto com o vídeo da tela, achar a batida da música na dança (nada é guardado) e para sites que usam o microfone.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         NSPhotoLibraryAddUsageDescription: Para guardar os vídeos gravados no app Fotos.
   VisaoTests:
     type: bundle.unit-test

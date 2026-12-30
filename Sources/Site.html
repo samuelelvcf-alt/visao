@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Visão · Por Dentro</title>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vision · Por Dentro</title>
 <style>
 :root{--bg:#0c1014;--ink:#eef3f5;--mut:#93a1a9;--line:#24303a;--pane:#131a20;--go:#ffb224;--cy:#54d3e6}
 *{box-sizing:border-box}html,body{margin:0;height:100%}body{background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif;display:grid;grid-template-columns:390px 1fr;height:100vh;overflow:hidden}
@@ -17,7 +17,7 @@ button{font:inherit;border:0;border-radius:9px;padding:12px 14px;cursor:pointer;
 a{color:var(--cy)}@media(max-width:860px){body{grid-template-columns:1fr;height:auto;overflow:auto}main{height:70vh}}
 </style></head><body>
 <aside>
-<div><h1>Por Dentro</h1><p>Escolha um objeto aqui e ele aparece no Visão, pronto para abrir com a mão.</p></div>
+<div><h1>Por Dentro</h1><p>Escolha um objeto aqui e ele aparece no Vision, pronto para abrir com a mão.</p></div>
 <div><h2>O que você quer ver por dentro?</h2><input id="q" type="text" placeholder="Ex.: ventilador, coração, relógio" autocomplete="off">
 <div id="drop" tabindex="0" role="button" aria-label="Escolher foto">Arraste uma foto, cole com Ctrl+V<br>ou clique para escolher</div><input id="f" type="file" accept="image/*" hidden>
 <button id="go">Montar e mandar</button><div id="msg" role="status"></div></div>
@@ -30,7 +30,7 @@ const $=i=>document.getElementById(i),B=location.pathname.replace(/\/$/,'');let 
 const say=(t,c)=>{$('msg').textContent=t;$('msg').style.color=c||''};
 try{$('k').value=localStorage.getItem('gemini')||''}catch{}
 $('k').onchange=()=>{try{localStorage.setItem('gemini',$('k').value.trim())}catch{}};
-const api=async(p,body)=>{const r=await fetch(B+p,body?{method:'POST',body}:{});if(!r.ok)throw Error(await r.text()||'O Visão não respondeu');return r.json()};
+const api=async(p,body)=>{const r=await fetch(B+p,body?{method:'POST',body}:{});if(!r.ok)throw Error(await r.text()||'O Vision não respondeu');return r.json()};
 function pick(f){if(!f||!f.type.startsWith('image/'))return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const s=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);photo=c.toDataURL('image/jpeg',.85);const v=new Image();v.src=photo;v.alt='Foto escolhida';$('drop').replaceChildren(v);URL.revokeObjectURL(u)};im.src=u}
 $('drop').onclick=()=>$('f').click();$('drop').onkeydown=e=>{if(e.key=='Enter'||e.key==' ')$('f').click()};$('f').onchange=e=>pick(e.target.files[0]);
 addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('on')});addEventListener('dragleave',()=>$('drop').classList.remove('on'));addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('on');pick(e.dataTransfer.files[0])});addEventListener('paste',e=>{for(const i of e.clipboardData.items)if(i.type.startsWith('image/'))pick(i.getAsFile())});
@@ -54,7 +54,7 @@ async function make(){const key=$('k').value.trim(),q=$('q').value.trim();if(!q&
    let s=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');s=s.slice(s.indexOf('{'),s.lastIndexOf('}')+1);let o;try{o=JSON.parse(s)}catch{err='A IA se atrapalhou. Tente de novo.';continue}
    if(!Array.isArray(o.parts)||!o.parts.length){err='A IA não achou o objeto. Tente outra foto ou escreva o nome.';continue}
    o.parts=o.parts.map(p=>({...p,name:String(p.name||'Peça'),shape:String(p.shape||'box'),pos:p.pos||[0,0,0],size:p.size||[.3,.3,.3],gloss:p.gloss==null?.4:+p.gloss,glass:!!p.glass}));o.name=String(o.name||q||'Objeto');
-   await api('/objeto',JSON.stringify(o));clearInterval(tick);say('Pronto! '+o.parts.length+' ' + (o.parts.length==1?' peça':' peças') + '. Já está no Visão.','#7ee787');await list(0);return}
+   await api('/objeto',JSON.stringify(o));clearInterval(tick);say('Pronto! '+o.parts.length+' ' + (o.parts.length==1?' peça':' peças') + '. Já está no Vision.','#7ee787');await list(0);return}
   throw Error(err||'Não deu certo. Tente de novo.')}catch(e){clearInterval(tick);say(e.message)}finally{clearInterval(tick);$('go').disabled=false}}
 $('go').onclick=make;$('q').onkeydown=e=>{if(e.key=='Enter')make()};
 

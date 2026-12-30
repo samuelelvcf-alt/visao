@@ -228,7 +228,7 @@ final class Recorder: NSObject, RPScreenRecorderDelegate {
     private func save(_ u: URL) {
         pending = u
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { [weak self] s in
-            guard s == .authorized || s == .limited else { DispatchQueue.main.async { self?.fail("Permita as Fotos nos Ajustes do iPhone > Visão. Depois abra o Gravar e toque em Guardar de novo") }; return }
+            guard s == .authorized || s == .limited else { DispatchQueue.main.async { self?.fail("Permita as Fotos nos Ajustes do iPhone > Vision. Depois abra o Gravar e toque em Guardar de novo") }; return }
             PHPhotoLibrary.shared().performChanges({ PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: u, options: nil) }) { ok, _ in
                 DispatchQueue.main.async {
                     guard ok else { self?.fail("Não consegui guardar. Abra o Gravar e toque em Guardar de novo"); return }

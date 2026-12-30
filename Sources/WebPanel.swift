@@ -216,7 +216,7 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { target?.userContentController(c, didReceive: m) }
 }
 
-/// Troca o teclado do iPhone por um vazio, só dentro das janelas do Visão.
+/// Troca o teclado do iPhone por um vazio, só dentro das janelas do Vision.
 enum SystemKeyboard {
     private static let empty = UIView(frame: .zero)
 

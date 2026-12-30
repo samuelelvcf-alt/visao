@@ -1,0 +1,517 @@
+#Pop|0
+Best Day of My Life|American Authors|100
+Can't Stop the Feeling!|Justin Timberlake|113
+Happy|Pharrell Williams|160
+Uptown Funk|Mark Ronson e Bruno Mars|115
+Despacito|Luis Fonsi e Daddy Yankee|89
+Levitating|Dua Lipa|103
+Don't Start Now|Dua Lipa|124
+Dance the Night|Dua Lipa|110
+New Rules|Dua Lipa|116
+Houdini|Dua Lipa|117
+Blinding Lights|The Weeknd|171|1
+Save Your Tears|The Weeknd|118|1
+Starboy|The Weeknd|0|1
+Shake It Off|Taylor Swift|160
+Blank Space|Taylor Swift|96
+Style|Taylor Swift|95|1
+Cruel Summer|Taylor Swift|170
+Anti-Hero|Taylor Swift|97
+We Are Never Ever Getting Back Together|Taylor Swift|0
+Sugar|Maroon 5|120
+Moves Like Jagger|Maroon 5|128
+Girls Like You|Maroon 5|125
+Animals|Maroon 5|95
+Shape of You|Ed Sheeran|96
+Bad Habits|Ed Sheeran|126|1
+Shivers|Ed Sheeran|141
+Bad Romance|Lady Gaga|119|1
+Poker Face|Lady Gaga|119|1
+Just Dance|Lady Gaga|119|1
+Born This Way|Lady Gaga|124
+Rain on Me|Lady Gaga e Ariana Grande|123|1
+Abracadabra|Lady Gaga|0|1
+Applause|Lady Gaga|140
+Call Me Maybe|Carly Rae Jepsen|120|3
+Treasure|Bruno Mars|116
+24K Magic|Bruno Mars|107|1
+Marry You|Bruno Mars|145
+Locked Out of Heaven|Bruno Mars|144
+APT.|ROSÉ e Bruno Mars|149|3
+That's What I Like|Bruno Mars|134
+As It Was|Harry Styles|174
+Watermelon Sugar|Harry Styles|95
+Flowers|Miley Cyrus|118
+Party in the U.S.A.|Miley Cyrus|96
+Wrecking Ball|Miley Cyrus|0
+Havana|Camila Cabello|105
+Señorita|Shawn Mendes e Camila Cabello|117
+Espresso|Sabrina Carpenter|104
+Please Please Please|Sabrina Carpenter|107
+Good 4 U|Olivia Rodrigo|167
+Bad Guy|Billie Eilish|135|1
+Birds of a Feather|Billie Eilish|105|3
+Thank U, Next|Ariana Grande|107
+7 Rings|Ariana Grande|140
+Break Free|Ariana Grande|130|1
+Problem|Ariana Grande|103
+Industry Baby|Lil Nas X|150
+Old Town Road|Lil Nas X|136|2
+Montero|Lil Nas X|0
+About Damn Time|Lizzo|109
+Good as Hell|Lizzo|96
+Butter|BTS|110
+Dynamite|BTS|114
+Boy with Luv|BTS|120|3
+How You Like That|BLACKPINK|130|1
+DDU-DU DDU-DU|BLACKPINK|140|1
+Pink Venom|BLACKPINK|90|1
+Gangnam Style|PSY|132
+Gentleman|PSY|126
+Cheap Thrills|Sia|90
+Chandelier|Sia|117
+Unstoppable|Sia|0
+Counting Stars|OneRepublic|122
+I Ain't Worried|OneRepublic|140
+Stronger|Kelly Clarkson|116
+Single Ladies|Beyoncé|97
+Crazy in Love|Beyoncé|99
+Halo|Beyoncé|0
+Break My Soul|Beyoncé|115|1
+Texas Hold 'Em|Beyoncé|110|2
+Umbrella|Rihanna|87
+Don't Stop the Music|Rihanna|123|1
+We Found Love|Rihanna|128|1
+Only Girl|Rihanna|126
+S&M|Rihanna|128
+Diamonds|Rihanna|92
+Toxic|Britney Spears|143|1
+Baby One More Time|Britney Spears|93
+Oops! I Did It Again|Britney Spears|95
+Womanizer|Britney Spears|139
+Trem-Bala|Ana Vilela|0
+What Makes You Beautiful|One Direction|125
+Story of My Life|One Direction|121
+Sorry|Justin Bieber|100
+Baby|Justin Bieber|65
+Peaches|Justin Bieber|90
+Stay|The Kid LAROI e Justin Bieber|170|1
+Sunflower|Post Malone e Swae Lee|90
+Circles|Post Malone|120
+Say So|Doja Cat|111
+Kiss Me More|Doja Cat e SZA|111
+Dance Monkey|Tones and I|98
+Royals|Lorde|85
+Barbie Girl|Aqua|130|3
+Beautiful Things|Benson Boone|0
+A Bar Song|Shaboozey|81|2
+Lose Control|Teddy Swims|0
+Pompeii|Bastille|127
+Viva la Vida|Coldplay|138|4
+A Sky Full of Stars|Coldplay|125
+Something Just Like This|The Chainsmokers e Coldplay|103
+#Katy Perry|3
+Firework|Katy Perry|124
+Roar|Katy Perry|90|0
+California Gurls|Katy Perry|125
+Last Friday Night|Katy Perry|126
+Teenage Dream|Katy Perry|120
+Hot N Cold|Katy Perry|132
+Dark Horse|Katy Perry|132|1
+Part of Me|Katy Perry|130
+Swish Swish|Katy Perry|120|1
+I Kissed a Girl|Katy Perry|130
+E.T.|Katy Perry|0|1
+Wide Awake|Katy Perry|0
+Chained to the Rhythm|Katy Perry|95
+Bon Appétit|Katy Perry|0
+Never Really Over|Katy Perry|100
+Harleys in Hawaii|Katy Perry|140|0
+Smile|Katy Perry|0
+Birthday|Katy Perry|126
+This Is How We Do|Katy Perry|96|0
+Waking Up in Vegas|Katy Perry|131|1
+Thinking of You|Katy Perry|0
+The One That Got Away|Katy Perry|134
+Unconditionally|Katy Perry|129|4
+Daisies|Katy Perry|0
+Lifetimes|Katy Perry|0|1
+#Rock e bandas brasileiras|2
+Faroeste Caboclo|Legião Urbana|0
+Eduardo e Mônica|Legião Urbana|0
+Tempo Perdido|Legião Urbana|0
+Pais e Filhos|Legião Urbana|0
+Que País É Este|Legião Urbana|0
+Será|Legião Urbana|0
+Índios|Legião Urbana|0
+Quase Sem Querer|Legião Urbana|0
+Há Tempos|Legião Urbana|0
+Monte Castelo|Legião Urbana|0|4
+Geração Coca-Cola|Legião Urbana|0
+Pro Dia Nascer Feliz|Barão Vermelho|0
+Bete Balanço|Barão Vermelho|0
+Exagerado|Cazuza|0
+O Tempo Não Para|Cazuza|0
+Primeiros Erros|Capital Inicial|0
+À Sua Maneira|Capital Inicial|0
+Natasha|Capital Inicial|0
+Óculos|Os Paralamas do Sucesso|0
+Meu Erro|Os Paralamas do Sucesso|0
+Vital e Sua Moto|Os Paralamas do Sucesso|0
+Alagados|Os Paralamas do Sucesso|0|0
+Lanterna dos Afogados|Os Paralamas do Sucesso|0
+Epitáfio|Titãs|0
+Sonífera Ilha|Titãs|0|0
+Marvin|Titãs|0
+Anna Júlia|Los Hermanos|0
+Mulher de Fases|Raimundos|0
+Proibida pra Mim|Charlie Brown Jr.|0
+Zóio de Lula|Charlie Brown Jr.|0
+Só os Loucos Sabem|Charlie Brown Jr.|0
+Céu Azul|Charlie Brown Jr.|0|0
+Vou Deixar|Skank|0
+Garota Nacional|Skank|0
+Vamos Fugir|Skank|0|0
+É Uma Partida de Futebol|Skank|0
+Pelados em Santos|Mamonas Assassinas|0
+Vira-Vira|Mamonas Assassinas|0
+Robocop Gay|Mamonas Assassinas|0
+Whisky a Go Go|Roupa Nova|0|1
+Dona|Roupa Nova|0
+Admirável Chip Novo|Pitty|0|1
+Máscara|Pitty|0|1
+Razões e Emoções|NX Zero|0
+Cedo ou Tarde|NX Zero|0
+Metamorfose Ambulante|Raul Seixas|0
+Maluco Beleza|Raul Seixas|0
+Gita|Raul Seixas|0
+Tente Outra Vez|Raul Seixas|0
+Cowboy Fora da Lei|Raul Seixas|0
+Lança Perfume|Rita Lee|0|1
+Ovelha Negra|Rita Lee|0
+Erva Venenosa|Rita Lee|0
+#Festa brasileira|0
+Ai Se Eu Te Pego|Michel Teló|95
+Festa|Ivete Sangalo|0
+Sorte Grande|Ivete Sangalo|0
+Arerê|Ivete Sangalo|0
+Eva|Banda Eva|0
+Tempo de Alegria|Ivete Sangalo|0
+Praieiro|Jammil e Uma Noites|0
+Baianidade Nagô|Banda Mel|0
+Faraó|Margareth Menezes|0
+O Canto da Cidade|Daniela Mercury|0
+Milla|Netinho|0
+Dança da Manivela|Asa de Águia|0
+Rebolation|Parangolé|0
+Lepo Lepo|Psirico|0
+Dança do Bumbum|É o Tchan|0
+Segura o Tchan|É o Tchan|0
+A Nova Loira do Tchan|É o Tchan|0
+Balada Boa|Gusttavo Lima|0
+Show das Poderosas|Anitta|130|1
+Envolver|Anitta|92|1
+Bang|Anitta|0|1
+Vai Malandra|Anitta|0
+Sua Cara|Major Lazer, Anitta e Pabllo Vittar|0
+K.O.|Pabllo Vittar|0|1
+Amor de Que|Pabllo Vittar|0
+Ela É Demais|Rick e Renner|0|2
+Evidências|Chitãozinho e Xororó|0|2
+Fio de Cabelo|Chitãozinho e Xororó|0|2
+É o Amor|Zezé Di Camargo e Luciano|0|2
+Pense em Mim|Leandro e Leonardo|0|2
+Boate Azul|Bruno e Marrone|0|2
+Dormi na Praça|Bruno e Marrone|0|2
+Fui Fiel|Pablo|0
+Infiel|Marília Mendonça|0|2
+Supera|Marília Mendonça|0|2
+Medo Bobo|Maiara e Maraisa|0|2
+Largado às Traças|Zé Neto e Cristiano|0|2
+Leão|Marília Mendonça|0|2
+Erro Gostoso|Simone Mendes|0|2
+Nosso Quadro|Ana Castela|0|2
+Pipoco|Ana Castela|0|2
+Mal Feito|Hugo e Guilherme|0|2
+Asa Branca|Luiz Gonzaga|0|2
+O Xote das Meninas|Luiz Gonzaga|0|2
+Eu Só Quero um Xodó|Dominguinhos|0|2
+Esperando na Janela|Gilberto Gil|0|2
+Anunciação|Alceu Valença|0|2
+Morena Tropicana|Alceu Valença|0|2
+La Belle de Jour|Alceu Valença|0|2
+Frevo Mulher|Zé Ramalho|0|2
+Avôhai|Zé Ramalho|0|2
+Magalenha|Sérgio Mendes|0
+Mas Que Nada|Sérgio Mendes|0
+País Tropical|Jorge Ben Jor|0
+Taj Mahal|Jorge Ben Jor|0
+Descobridor dos Sete Mares|Tim Maia|0
+Não Quero Dinheiro|Tim Maia|0
+Gostava Tanto de Você|Tim Maia|0
+Sossego|Tim Maia|0|1
+Aquarela|Toquinho|0|3
+Deixa a Vida Me Levar|Zeca Pagodinho|0
+Trem das Onze|Demônios da Garoa|0
+Não Deixe o Samba Morrer|Alcione|0
+Cheia de Manias|Raça Negra|0
+Cheia de Charme|Guilherme Arantes|0
+Já Sei Namorar|Tribalistas|0
+Velha Infância|Tribalistas|0
+Ragatanga|Rouge|0
+Ilariê|Xuxa|0|3
+Lua de Cristal|Xuxa|0|3
+#Anos 70 e 80|1
+Billie Jean|Michael Jackson|117
+Beat It|Michael Jackson|139
+Thriller|Michael Jackson|118
+Smooth Criminal|Michael Jackson|118
+Bad|Michael Jackson|114
+Don't Stop 'Til You Get Enough|Michael Jackson|119
+Rock with You|Michael Jackson|114
+The Way You Make Me Feel|Michael Jackson|114
+Black or White|Michael Jackson|115
+They Don't Care About Us|Michael Jackson|0|0
+Stayin' Alive|Bee Gees|104
+Night Fever|Bee Gees|109
+You Should Be Dancing|Bee Gees|123
+Dancing Queen|ABBA|101|4
+Gimme! Gimme! Gimme!|ABBA|120
+Mamma Mia|ABBA|137|0
+Voulez-Vous|ABBA|126
+September|Earth, Wind & Fire|126|0
+Boogie Wonderland|Earth, Wind & Fire|132
+Y.M.C.A.|Village People|127|0
+Macho Man|Village People|0
+Take On Me|a-ha|169|3
+Girls Just Want to Have Fun|Cyndi Lauper|120|3
+Material Girl|Madonna|137
+Like a Prayer|Madonna|112|4
+Vogue|Madonna|116|4
+Hung Up|Madonna|125
+Into the Groove|Madonna|117
+I Wanna Dance with Somebody|Whitney Houston|119
+Another One Bites the Dust|Queen|110
+Don't Stop Me Now|Queen|156
+We Will Rock You|Queen|81
+Bohemian Rhapsody|Queen|0|4
+Radio Ga Ga|Queen|112
+Crazy Little Thing Called Love|Queen|154
+Sweet Dreams|Eurythmics|126
+Never Gonna Give You Up|Rick Astley|113
+Footloose|Kenny Loggins|174|2
+Danger Zone|Kenny Loggins|157
+Eye of the Tiger|Survivor|109
+Livin' on a Prayer|Bon Jovi|123
+The Final Countdown|Europe|118
+Jump|Van Halen|130
+What a Feeling|Irene Cara|122
+Maniac|Michael Sembello|160
+Funkytown|Lipps Inc.|123
+I Will Survive|Gloria Gaynor|117
+Le Freak|Chic|120
+Good Times|Chic|111
+Hot Stuff|Donna Summer|121
+I Feel Love|Donna Summer|125
+Last Dance|Donna Summer|0
+Celebration|Kool & The Gang|121|0
+Ladies Night|Kool & The Gang|110
+Super Freak|Rick James|132
+Kiss|Prince|111
+1999|Prince|119
+Wake Me Up Before You Go-Go|Wham!|162|3
+Careless Whisper|George Michael|153|4
+Tainted Love|Soft Cell|144
+Blue Monday|New Order|130
+Relax|Frankie Goes to Hollywood|114
+You Spin Me Round|Dead or Alive|128
+Conga|Miami Sound Machine|122|0
+La Isla Bonita|Madonna|100|0
+Africa|Toto|93|2
+Hotel California|Eagles|147|2
+Stairway to Heaven|Led Zeppelin|0|4
+Another Brick in the Wall|Pink Floyd|104
+Greased Lightnin'|John Travolta|0
+You're the One That I Want|John Travolta e Olivia Newton-John|107
+Time Warp|The Rocky Horror Show|0
+#Anos 90 e 2000|1
+Macarena|Los del Río|103|0
+Wannabe|Spice Girls|110|3
+Spice Up Your Life|Spice Girls|125|0
+Everybody|Backstreet Boys|108
+I Want It That Way|Backstreet Boys|99
+Bye Bye Bye|*NSYNC|173
+Livin' la Vida Loca|Ricky Martin|178|0
+Whenever, Wherever|Shakira|108|2
+Hips Don't Lie|Shakira|100|0
+Waka Waka|Shakira|127|0
+She Wolf|Shakira|122
+Bzrp Music Sessions 53|Bizarrap e Shakira|122
+Mambo No. 5|Lou Bega|174|0
+Blue|Eiffel 65|128
+Rhythm Is a Dancer|Snap!|124
+The Rhythm of the Night|Corona|128
+What Is Love|Haddaway|124
+Mr. Vain|Culture Beat|133
+Pump Up the Jam|Technotronic|125
+Gonna Make You Sweat|C+C Music Factory|114
+U Can't Touch This|MC Hammer|133
+Ice Ice Baby|Vanilla Ice|116
+Jump Around|House of Pain|107
+Believe|Cher|133
+Murder on the Dancefloor|Sophie Ellis-Bextor|117|4
+Can't Get You Out of My Head|Kylie Minogue|126
+Get Lucky|Daft Punk|116
+One More Time|Daft Punk|123
+Around the World|Daft Punk|121
+Harder, Better, Faster, Stronger|Daft Punk|123
+Hey Ya!|OutKast|159
+Yeah!|Usher|105
+In da Club|50 Cent|90
+Lose Yourself|Eminem|171
+Without Me|Eminem|112
+Hot in Herre|Nelly|107
+Low|Flo Rida|128
+I Gotta Feeling|The Black Eyed Peas|128
+Boom Boom Pow|The Black Eyed Peas|130
+Pump It|The Black Eyed Peas|154
+Don't Cha|The Pussycat Dolls|120
+Buttons|The Pussycat Dolls|103
+Let's Get Loud|Jennifer Lopez|0|0
+On the Floor|Jennifer Lopez|130
+Danza Kuduro|Don Omar|130|0
+Gasolina|Daddy Yankee|96|0
+Party Rock Anthem|LMFAO|130
+Sexy and I Know It|LMFAO|130
+TiK ToK|Ke$ha|120
+Mr. Brightside|The Killers|148
+Somebody Told Me|The Killers|138
+Smells Like Teen Spirit|Nirvana|117
+Seven Nation Army|The White Stripes|124
+Song 2|Blur|130
+All Star|Smash Mouth|104|0
+#Eletrônica e festa|1
+Titanium|David Guetta e Sia|126
+Sexy Bitch|David Guetta|130
+I'm Good|David Guetta e Bebe Rexha|128
+Wake Me Up|Avicii|124|2
+Levels|Avicii|126
+Hey Brother|Avicii|125|2
+The Nights|Avicii|126
+Waiting for Love|Avicii|128
+Animals|Martin Garrix|128
+In the Name of Love|Martin Garrix|134
+Lean On|Major Lazer e DJ Snake|98|2
+Turn Down for What|DJ Snake|100
+Taki Taki|DJ Snake|96|0
+Don't You Worry Child|Swedish House Mafia|129
+Clarity|Zedd|128
+The Middle|Zedd e Maren Morris|107|3
+Faded|Alan Walker|90
+Alone|Alan Walker|97
+Closer|The Chainsmokers|95
+Rather Be|Clean Bandit|121|0
+Symphony|Clean Bandit|123|4
+Hear Me Now|Alok|122|0
+Bella Ciao|Hugel|0
+Summer|Calvin Harris|128|0
+This Is What You Came For|Calvin Harris e Rihanna|124
+Feel So Close|Calvin Harris|128
+One Kiss|Calvin Harris e Dua Lipa|124
+Sandstorm|Darude|136
+Satisfaction|Benny Benassi|130
+Call on Me|Eric Prydz|126
+Freed from Desire|Gala|129
+Better Off Alone|Alice Deejay|137
+Everytime We Touch|Cascada|142
+Moonlight|Kali Uchis|0
+Believer|Imagine Dragons|125|2
+Thunder|Imagine Dragons|168
+On Top of the World|Imagine Dragons|100|0
+Radioactive|Imagine Dragons|136
+Bones|Imagine Dragons|114
+Enemy|Imagine Dragons|77
+#Filmes e crianças|3
+Baby Shark|Pinkfong|115
+We Don't Talk About Bruno|Encanto|103|2
+Let It Go|Frozen|137|4
+Into the Unknown|Frozen 2|0|4
+Try Everything|Shakira|116
+Eye of the Tiger|Rocky|109|1
+Ghostbusters|Ray Parker Jr.|115|1
+Everything Is Awesome|Tegan and Sara|148
+I Like to Move It|Reel 2 Real|123|0
+Under the Sea|A Pequena Sereia|0|0
+Hakuna Matata|O Rei Leão|0|2
+Circle of Life|O Rei Leão|0|2
+You've Got a Friend in Me|Toy Story|0|2
+Golden|KPop Demon Hunters|123|1
+Soda Pop|KPop Demon Hunters|125
+Your Idol|KPop Demon Hunters|0|1
+How It's Done|KPop Demon Hunters|0|1
+High School Musical: We're All in This Together|High School Musical|0
+Breaking Free|High School Musical|0
+Super Mario Theme|Koji Kondo|0
+Megalovania|Toby Fox|120|1
+Gurenge|LiSA|135|1
+Unravel|TK|135|1
+Blue Bird|Ikimono-gakari|153
+Guren no Yumiya|Linked Horizon|180|2
+Pokémon Theme|Jason Paige|0
+Cha-La Head-Cha-La|Hironobu Kageyama|0
+Atirei o Pau no Gato|Galinha Pintadinha|0
+Pintinho Amarelinho|Galinha Pintadinha|0
+O Sapo Não Lava o Pé|Galinha Pintadinha|0
+#Orquestra e valsa|4
+Danúbio Azul|Johann Strauss II|0
+Lago dos Cisnes|Tchaikovsky|0
+Valsa das Flores|Tchaikovsky|0|3
+Dança da Fada Açucarada|Tchaikovsky|0|3
+Marcha do Quebra-Nozes|Tchaikovsky|0
+Bolero|Ravel|0
+Quinta Sinfonia|Beethoven|0
+Für Elise|Beethoven|0
+Eine kleine Nachtmusik|Mozart|0
+Marcha Turca|Mozart|0
+Primavera, As Quatro Estações|Vivaldi|0|0
+Inverno, As Quatro Estações|Vivaldi|0
+Cânone em Ré|Pachelbel|0
+Habanera da Carmen|Bizet|0
+Marcha dos Toreadores|Bizet|0|2
+Cavalgada das Valquírias|Wagner|0
+Abertura de Guilherme Tell|Rossini|0|2
+No Salão do Rei da Montanha|Grieg|0
+Dança Húngara nº 5|Brahms|0
+Can-Can|Offenbach|0
+Voo do Besouro|Rimsky-Korsakov|0
+Valsa nº 2|Shostakovich|0
+Tico-Tico no Fubá|Zequinha de Abreu|0|0
+Por una Cabeza|Carlos Gardel|0
+El Choclo|Ángel Villoldo|0
+#Longas|2
+Faroeste Caboclo|Legião Urbana|0
+Bohemian Rhapsody|Queen|0|4
+Stairway to Heaven|Led Zeppelin|0|4
+Hotel California|Eagles|147|2
+November Rain|Guns N' Roses|0|4
+Shine On You Crazy Diamond|Pink Floyd|0|1
+Echoes|Pink Floyd|0|1
+Free Bird|Lynyrd Skynyrd|0
+Child in Time|Deep Purple|0
+One|Metallica|0|1
+Master of Puppets|Metallica|0|1
+Fade to Black|Metallica|0|1
+Thriller (clipe completo)|Michael Jackson|118|1
+I Feel Love (versão longa)|Donna Summer|125|1
+Love to Love You Baby|Donna Summer|0|1
+Rapper's Delight|The Sugarhill Gang|111|1
+Good Times (versão longa)|Chic|111|1
+Blue Monday (versão longa)|New Order|130|1
+Giorgio by Moroder|Daft Punk|113|1
+All Too Well (10 minutos)|Taylor Swift|93|3
+Mirrors|Justin Timberlake|77|1
+Paradise City|Guns N' Roses|0
+Metal contra as Nuvens|Legião Urbana|0|4
+Domingo no Parque|Gilberto Gil|0|0
+Construção|Chico Buarque|0|1
+Bolero (inteiro)|Ravel|0|4

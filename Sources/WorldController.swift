@@ -413,7 +413,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         panels.removeAll { $0 === p }
         if p === score { score = nil; game = nil }
         if p === arenaPanel {
-            (game as? PadArena)?.leave()
+            (game as? PadArena)?.leave(); if game is DanceGame { stopDance() }
             arenaPanel = nil; game = nil; experience = nil; trackBuffer = nil
             wantsPlanes = false
             Music.shared.stop(); PCServer.shared.stop(); OpenUpGame.address = nil
@@ -494,6 +494,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             case "clima": showOrbs(); return
             case "gravar": p = RecPanel { [weak self] in DispatchQueue.main.async { guard let self else { return }; self.panels.filter { $0.appID == "gravar" }.forEach { self.close($0) }; Recorder.shared.toggle() } }
             case "futebol": p = FootballPanel { [weak self] m in DispatchQueue.main.async { FootballGame.chosen = m; self?.startExperience(38) } }
+            case "danca": p = SongsPanel { [weak self] s in DispatchQueue.main.async { DanceGame.chosen = s; self?.startExperience(47) } }
             case "cinema": p = CinemaPanel { [weak self] a in DispatchQueue.main.async { self?.startCinema(a) } }
             case "sono": openedSleep(); p = sleepPanel()
             case "respirar": p = BreathPanel()
@@ -734,7 +735,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             // avisa cedo se o iPhone não liberar filme protegido aqui
             if a.id != "f-youtube" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self, weak w] in
-                    w?.protectedOK { ok in if !ok, self?.cinema?.panel === w { self?.hint("Este iPhone não libera filme protegido dentro do Visão. Se não tocar, use o YouTube ou Meus vídeos", 8) } }
+                    w?.protectedOK { ok in if !ok, self?.cinema?.panel === w { self?.hint("Este iPhone não libera filme protegido dentro do Vision. Se não tocar, use o YouTube ou Meus vídeos", 8) } }
                 }
             }
         }
@@ -841,7 +842,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             w?.linkCode { code in
                 guard let code else { self?.hint("O código ainda não apareceu. Digite o seu número primeiro", 4); return }
                 UIPasteboard.general.string = code
-                // segura o Visão acordado um pouco para o WhatsApp confirmar
+                // segura o Vision acordado um pouco para o WhatsApp confirmar
                 var task = UIBackgroundTaskIdentifier.invalid
                 task = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(task) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 25) { UIApplication.shared.endBackgroundTask(task) }
@@ -1052,6 +1053,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             if demo == nil { session.run(configuration()) } // passa a achar as paredes
             k.wallRay = { [weak self] o, d in self?.roomHit(o, d) }
             (g as? LanternGame)?.tape = demo == nil ? TunePlayer() : nil
+            if let d = g as? DanceGame { startDance(d) }
         }
         if g is RoomReader { if g is LavaRunGame { scanner.prepare() }; planesAt = 0; pin = nil }
         if let f = g as? PhotoSpace { startPhoto(f) }
@@ -1105,10 +1107,53 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         return nil
     }
+    // MARK: dança
+
+    private func startDance(_ d: DanceGame) {
+        renderer?.scene.dress(now: demo != nil)
+        guard demo == nil else { return }
+        d.onPick = { [weak self] in DispatchQueue.main.async { guard let self else { return }; if let a = self.arenaPanel { self.close(a) }; self.open(AppInfo.named("danca")) } }
+        switch d.song.kind {
+        case .web, .search: d.deck = WebDeck(d.song) { [weak self] u in self?.danceScreen(u) ?? WebPanel(app: AppInfo.named("youtube"), url: u, wide: true) }
+        default: d.deck = FileDeck(d.song)
+        }
+    }
+    /// O telão do YouTube, atrás e acima dos dançarinos.
+    private func danceScreen(_ u: URL) -> WebPanel {
+        var a = AppInfo.named("youtube"); a.id = "danca-tv"
+        let w = WebPanel(app: a, url: u, wide: true)
+        w.onNeedsKeyboard = { [weak self] in self?.showKeyboard($0) }
+        w.setBare(true); add(w)
+        let search = (game as? DanceGame)?.song.kind == .search
+        // para procurar, a janela vem para perto; depois ela vai para o telão
+        w.pose = .facing(eye, at: gameFrame.world(search ? SIMD3(0, 0.02, -1.15) : SIMD3(0, 2.0, -5.6))); w.metersPerPoint = (search ? 0.80 : 1.8) / 1308; danceFar = !search
+        return w
+    }
+    /// Batida ouvida, telão e avisos da dança.
+    private func stepDance(_ d: DanceGame) {
+        guard demo == nil else { return }
+        let deck = d.deck, live = deck?.now != nil
+        if d.playing, let w = deck as? WebDeck {
+            if live, !danceFar, let p = w.panel { danceFar = true; panels.filter { $0.appID == "teclado" }.forEach(close); p.pose = .facing(eye, at: gameFrame.world(SIMD3(0, 2.0, -5.6))); p.metersPerPoint = 1.8 / 1308 }
+            if live != danceLive { danceLive = live; if live { Ear.shared.start(near: d.song.bpm > 0 ? d.song.bpm : nil) } }
+            Ear.shared.near = d.clock.locked ? d.clock.bpm : d.song.bpm > 0 ? d.song.bpm : nil
+            Ear.shared.onBeat = { [weak d] bpm, at, sure in guard let d, d.playing, let t = d.deck?.now else { return }; d.heard(bpm: bpm, at: t - (CACurrentMediaTime() - at), sure: sure) }
+        } else if let f = deck as? FileDeck, let t = f.now { for h in f.due(t) { d.heard(bpm: h.bpm, at: h.at, sure: h.sure) } }
+        if !d.playing, danceLive { danceLive = false; Ear.shared.stop() }
+    }
+    private func stopDance() {
+        danceLive = false; Ear.shared.stop(); Ear.shared.onBeat = nil
+        panels.filter { $0.appID == "danca-tv" || $0.appID == "teclado" }.forEach(close)
+        renderer?.scene.undress()
+    }
+    private var danceLive = false, danceFar = false
+
     /// Jogando, a janela sobe e sai da frente; parado, ela volta para dar para apertar.
     private func padPanel(_ g: PadArena) {
         guard padPlaying != g.playing, let p = arenaPanel else { return }
         padPlaying = g.playing
+        // na dança ela fica do lado, para não tampar ninguém
+        if g is DanceGame { p.pose = .facing(eye, at: eye + (gameFrame.world(g.playing ? SIMD3(1.35, -0.10, -1.30) : SIMD3(0.62, -0.28, -0.95)) - gameFrame.origin)); return }
         if g.playing { place(p, 2.1, pitch: vr ? 0.31 : 0.235) } else { place(p, 1.0, pitch: 0.02) }
     }
 
@@ -1152,6 +1197,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
 
     private func isReady(_ g: Game) -> Bool {
         guard let r = renderer else { return true }
+        if g is DanceGame { return r.scene.ready && r.scene.dressed }
         if g is SceneArena { return r.scene.ready }
         return r.has(Int(g.id)) && ((g as? RideGame)?.kind != 5 || r.scene.ready)
     }
@@ -1297,6 +1343,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func showTag() {
         // no estádio, a janela vira o telão lá em cima
         if let g = game as? FootballGame, g.stadium != wasInside { wasInside = g.stadium; if let a = arenaPanel { if wasInside { place(a, 1.5, pitch: 0.34) } else { place(a, 1.1, pitch: 0.16) } } }
+        if let d = game as? DanceGame, let s = d.sign {
+            let n = nameTag ?? TagPanel(); if nameTag == nil { nameTag = n; add(n) }
+            n.show(s.text); n.metersPerPoint = 0.0021; n.pose = .facing(eye, at: gameFrame.world(s.at)); return
+        }
         guard let t = (game as? FootballGame)?.tag else { if let n = nameTag { nameTag = nil; close(n) }; return }
         let n = nameTag ?? TagPanel()
         if nameTag == nil { nameTag = n; add(n) }
@@ -1506,6 +1556,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         g.events = []
         game = g
+        if let d = g as? DanceGame { stepDance(d) }
         showTag()
         score?.show(g.score)
         if g is Arena { arenaPanel?.show(g.score) }
@@ -1621,7 +1672,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
     }
     func session(_ session: ARSession, didFailWithError error: Error) {
-        say((error as? ARError)?.code == .cameraUnauthorized ? "Libere a câmera em Ajustes › Visão" : "Erro no ARKit: \(error.localizedDescription)", 10)
+        say((error as? ARError)?.code == .cameraUnauthorized ? "Libere a câmera em Ajustes › Vision" : "Erro no ARKit: \(error.localizedDescription)", 10)
     }
 
     private func shiftWorld(_ d: SIMD3<Float>) {
@@ -2370,6 +2421,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if game is TrackGame { let l = TrackLine.shared; l.clear(); for i in 0...330 { let a = Float(i) / 330 * 6.2; let p = SIMD3<Float>(0.45 * cos(a), -0.30 + 0.14 * sin(a * 2), -1.0 + 0.30 * sin(a)); if i == 0 { l.begin(at: p) } else { l.extend(to: p) } }; l.finish(); (game as? TrackGame)?.start() }
         if let k = game as? PadArena, var g = game {
             func two(_ q: Float) -> [GameHand] { (0..<2).map { s in var h = GameHand(position: SIMD3((s == 0 ? -0.17 : 0.17) + 0.05 * sin(q * 9), -0.16 + 0.05 * cos(q * 7), -0.45), time: Double(q), open: false); h.side = s; h.lean = simd_normalize(SIMD3(s == 0 ? -0.2 : 0.2, 1, 0)); return h } }
+            if let d = g as? DanceGame { let k = Int(t) / 100; for _ in 0..<k { d.buttons.last?.act() }; d.skip(to: t.truncatingRemainder(dividingBy: 100)); d.update(dt: 1 / 60, eye: .zero, hands: two(9)); d.events = []; gameHands = two(99); return }
             if t > 3 { (g as? LanternGame)?.start(); (g as? LanternGame)?.skip(to: Double(t)) }
             if t > 9 { (g as? RemoteGame)?.change() }
             if g is PaintGame || g is BowGame { k.pad.fire = [g is PaintGame, true] }
