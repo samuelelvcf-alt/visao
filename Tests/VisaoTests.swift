@@ -956,10 +956,10 @@ final class VisaoTests: XCTestCase {
     }
     func testAberturaVemAntesDaMusica() {
         let g = DanceGame(song: Song(name: "Teste", by: "x", bpm: 116, kind: .tune(1))); g.start(); XCTAssertEqual(g.stage, .intro); XCTAssertEqual(g.events, ["abertura"]); XCTAssertNil(g.sign)
-        for _ in 0..<200 { g.update(dt: 1 / 60, eye: P3(0, 0, 0), hands: []) }; XCTAssertEqual(g.stage, .intro)
+        for _ in 0..<150 { g.update(dt: 1 / 60, eye: P3(0, 0, 0), hands: []) }; XCTAssertEqual(g.stage, .intro)
         for _ in 0..<40 { g.update(dt: 1 / 60, eye: P3(0, 0, 0), hands: []) }; XCTAssertNotEqual(g.stage, .intro)
-        let u = Bundle(for: Sound.self).url(forResource: "abertura", withExtension: "m4a"); XCTAssertNotNil(u); XCTAssertEqual((try? AVAudioPlayer(contentsOf: u!))?.duration ?? 0, 4.16, accuracy: 0.3)
-        let l = LogoPanel(); l.show(3); XCTAssertEqual(l.content.subviews.first?.alpha, 1)
+        let u = Bundle(for: Sound.self).url(forResource: "abertura", withExtension: "m4a"); XCTAssertNotNil(u); XCTAssertEqual((try? AVAudioPlayer(contentsOf: u!))?.duration ?? 0, 3.0, accuracy: 0.3)
+        let l = LogoPanel(); l.show(2); XCTAssertEqual(l.content.subviews.first?.alpha, 1)
     }
     func testDancaPontuaQuemImita() {
         func play(_ mode: Int) -> Float {

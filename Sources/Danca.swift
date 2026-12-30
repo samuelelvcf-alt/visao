@@ -115,7 +115,7 @@ final class DanceGame: SceneArena, Buttoned, PadArena {
     private(set) var stage = Phase.ready
     var playing: Bool { stage == .intro || stage == .wait || stage == .dance }
     /// Segundos da abertura cantada e os instantes de cada palavra.
-    static let opening: Float = 3.7, words: [Float] = [0, 0.73, 1.69, 2.06, 2.42]
+    static let opening: Float = 2.7, words: [Float] = [0.10, 0.60]
     private(set) var intro: Float = 0
     /// Parada, só para a foto de conferência.
     private var still = false
@@ -189,7 +189,7 @@ final class DanceGame: SceneArena, Buttoned, PadArena {
         if deck?.over == true { finish(early: false); return }
         guard !paused else { say("Pausado", 0.2); return }
         if stage == .intro {
-            // "Vision Dance, dance, dance, dance!" e só depois começa a música
+            // a logo aparece, as vozes dizem "Vision Dance!" e só depois começa a música
             if still { return }
             let was = intro; intro += dt; beat += dt * 124 / 60
             for (i, w) in Self.words.enumerated() where was <= w && intro > w { flash = 1; for k in 0..<10 { let a = Float(k) / 10 * 2 * .pi + Float(i); smoke.add(P3(cos(a) * 0.9, -floor + 2.2 + sin(a) * 0.35, -Self.far + 0.2), P3(cos(a) * 1.1, sin(a) * 0.9 + 0.3, 0.2), size: 0.05, grow: 0, life: 0.9, tint: Self.party[(i + k) % 3], alpha: 1) } }

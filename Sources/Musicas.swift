@@ -229,15 +229,14 @@ final class SongsPanel: Panel {
 /// O letreiro da abertura: cada palavra salta quando é cantada.
 final class LogoPanel: Panel {
     override var isChromeless: Bool { true }
-    private let big = [UILabel(), UILabel()], small = [UILabel(), UILabel(), UILabel()], ring = CAShapeLayer(), art = UIView()
+    private let big = [UILabel(), UILabel()], ring = CAShapeLayer(), art = UIView()
     init() {
-        super.init(appID: "danca-logo", title: "", size: CGSize(width: 1100, height: 620), width: 1.9)
-        isUserInteractionEnabled = false; art.frame = CGRect(x: 0, y: 0, width: 1100, height: 620); content.addSubview(art)
+        super.init(appID: "danca-logo", title: "", size: CGSize(width: 1100, height: 540), width: 1.9)
+        isUserInteractionEnabled = false; art.frame = CGRect(x: 0, y: 0, width: 1100, height: 540); content.addSubview(art)
         // olho do Vision, girando atrás do nome
         ring.path = UIBezierPath(ovalIn: CGRect(x: -250, y: -250, width: 500, height: 500)).cgPath; ring.position = CGPoint(x: 550, y: 250); ring.fillColor = nil; ring.lineWidth = 34; ring.lineDashPattern = [150, 46]; ring.lineCap = .round; ring.strokeColor = UIColor(red: 0.10, green: 0.75, blue: 0.95, alpha: 0.9).cgColor; art.layer.addSublayer(ring)
         let c = [UIColor(red: 1, green: 0.82, blue: 0.16, alpha: 1), UIColor(red: 1, green: 0.22, blue: 0.55, alpha: 1)]
         for (i, t) in ["VISION", "DANCE"].enumerated() { style(big[i], t, 178, c[i]); big[i].frame = CGRect(x: 0, y: 60 + CGFloat(i) * 176, width: 1100, height: 190) }
-        for i in 0..<3 { style(small[i], "dance", 84, [c[0], UIColor(red: 0.20, green: 0.85, blue: 1, alpha: 1), c[1]][i]); small[i].frame = CGRect(x: 110 + CGFloat(i) * 300, y: 462, width: 280, height: 110) }
         show(0)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -248,7 +247,7 @@ final class LogoPanel: Panel {
     /// t = segundos desde o começo.
     func show(_ t: Float) {
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        for (i, l) in (big + small).enumerated() {
+        for (i, l) in big.enumerated() {
             let u = CGFloat(t - DanceGame.words[i])
             // salta, passa um pouco do tamanho e assenta
             let k = u <= 0 ? 0.01 : 1 + 0.55 * exp(-u * 9) * cos(u * 22) - exp(-u * 26)
