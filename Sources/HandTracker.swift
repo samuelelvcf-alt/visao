@@ -12,6 +12,8 @@ struct HandSample {
     var points: [Joint: SIMD2<Float>]
     /// Mão direita? nil = não deu para saber.
     var right: Bool?
+    /// Medidas do LiDAR, quando o iPhone tem: mão, punho e nós dos dedos.
+    var lidar: Float? = nil, wristAt: Float? = nil, knuckleAt: Float? = nil
 
     static let palmBones: [(Joint, Joint, Float)] = [
         (.wrist, .indexMCP, 0.092), (.wrist, .middleMCP, 0.090),
@@ -94,7 +96,9 @@ struct HandSample {
     }
 
     /// Distância da mão até a câmera, em metros.
-    func depth(handScale: Float) -> Float? { pixelsPerMeter.map { intrinsics[0][0] / $0 * handScale } }
+    func depth(handScale: Float) -> Float? { lidar ?? bones.map { $0 * handScale } }
+    /// Distância calculada pelo tamanho da mão.
+    var bones: Float? { pixelsPerMeter.map { intrinsics[0][0] / $0 } }
 
     func world(_ px: SIMD2<Float>, depth z: Float) -> SIMD3<Float> {
         let k = intrinsics
@@ -225,6 +229,8 @@ struct SteadyDepth {
     mutating func reset() { depth = nil; points = [:] }
     mutating func update(_ h: HandSample, raw: Float) -> Float {
         defer { points = h.points; time = h.time }
+        // medida de verdade: só alisa de leve
+        if h.lidar != nil { if h.time == time, let d = depth { return d }; let d = depth.map { abs($0 - raw) < 0.25 ? $0 + (raw - $0) * 0.45 : raw } ?? raw; depth = d; return d }
         guard let d = depth, h.time > time, h.time - time < 0.25 else {
             if h.time == time, let d = depth { return d }
             depth = raw
@@ -277,7 +283,7 @@ final class HandTracker {
     var onResult: (([HandSample]) -> Void)?
 
     /// Chamar na thread principal.
-    func process(_ buffer: CVPixelBuffer, time: Double, camera: simd_float4x4, intrinsics: simd_float3x3) {
+    func process(_ buffer: CVPixelBuffer, time: Double, camera: simd_float4x4, intrinsics: simd_float3x3, depth: CVPixelBuffer? = nil, sure: CVPixelBuffer? = nil) {
         guard !busy, HandTracker.due(time, lastRun: lastRun, lastFound: lastFound, economy: Settings.shared.economy && !gripping) else { return }
         lastRun = time
         busy = true
@@ -286,6 +292,7 @@ final class HandTracker {
             var samples: [HandSample] = []
             let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up)
             let found = (try? handler.perform([self.request])) != nil ? self.request.results ?? [] : []
+            let map = found.isEmpty ? nil : depth.flatMap { DepthMap($0, sure: sure) }
             for hand in found {
                 guard let all = try? hand.recognizedPoints(.all) else { continue }
                 let w = Float(CVPixelBufferGetWidth(buffer)), h = Float(CVPixelBufferGetHeight(buffer))
@@ -293,7 +300,11 @@ final class HandTracker {
                 for (name, p) in all where p.confidence > (self.grip && Self.knuckles.contains(name) ? 0.12 : 0.3) {
                     pts[name] = SIMD2(Float(p.location.x) * w, (1 - Float(p.location.y)) * h)
                 }
-                if Self.enough(pts, grip: self.grip) { samples.append(HandSample(time: time, camera: camera, intrinsics: intrinsics, points: pts, right: hand.chirality == .unknown ? nil : hand.chirality == .right)) }
+                if Self.enough(pts, grip: self.grip) {
+                    var s = HandSample(time: time, camera: camera, intrinsics: intrinsics, points: pts, right: hand.chirality == .unknown ? nil : hand.chirality == .right)
+                    if let map { s.measure(map, width: w, height: h) }
+                    samples.append(s)
+                }
             }
             DispatchQueue.main.async {
                 self.busy = false

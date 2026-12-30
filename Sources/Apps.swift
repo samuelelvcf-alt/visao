@@ -258,8 +258,12 @@ final class Settings {
     func bump(_ i: Item, _ dir: Float) { d.set(min(i.range.upperBound, max(i.range.lowerBound, get(i.key) + dir * i.step)), forKey: i.key) }
     func reset() { items.forEach { d.removeObject(forKey: $0.key) } }
     /// Bateria: 0 = imagem no máximo, 1 = economia, 2 = economia máxima (recorta a mão sem a rede neural da Apple).
-    var saver: Int { get { d.object(forKey: "saver") as? Int ?? 2 } set { d.set(newValue, forKey: "saver") } }
-    var economy: Bool { saver > 0 }
+    var saver: Int { get { d.object(forKey: "saver") as? Int ?? (Lidar.here ? 0 : 2) } set { d.set(newValue, forKey: "saver") } }
+    var economy: Bool { saver > 0 || hot }
+    /// Esquentou demais: economiza sozinho até esfriar.
+    var hot = false
+    /// iPhone que mora no óculos: abre direto no modo óculos.
+    var direct: Bool { get { d.object(forKey: "direto") as? Bool ?? Lidar.here } set { d.set(newValue, forKey: "direto") } }
     /// Trava para carro em movimento.
     var car: Bool { get { d.bool(forKey: "car") } set { d.set(newValue, forKey: "car") } }
     /// Contorno branco da mão.

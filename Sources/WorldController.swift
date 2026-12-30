@@ -206,6 +206,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         view.addSubview(recDot)
         Recorder.shared.onSay = { [weak self] s, t in self?.hint(s, t) }
         Recorder.shared.onChange = { [weak self] in self?.recChanged() }
+        NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.watchHeat() }
         Pad.shared.onShare = { Recorder.shared.toggle() }
         // no óculos: segurar o dedo na tela volta ao modo na mão
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(holdTouch(_:)))
@@ -277,6 +278,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth), !(eco && sleeping), Settings.shared.saver < 2 || wantsMatte {
             c.frameSemantics.insert(.personSegmentationWithDepth)
         }
+        if Lidar.here, !(eco && sleeping), Settings.shared.saver < 2 {
+            let all = c.frameSemantics.union(.sceneDepth)
+            if ARWorldTrackingConfiguration.supportsFrameSemantics(all) { c.frameSemantics = all } else { c.frameSemantics = .sceneDepth }
+        }
         // 30 quadros só na mão: no óculos daria tontura
         if eco, !vr {
             let now = c.videoFormat
@@ -294,6 +299,14 @@ final class WorldController: UIViewController, ARSessionDelegate {
         session.run(configuration(), options: [.resetTracking, .removeExistingAnchors])
     }
     /// Reconfigura a câmera sem perder o quarto.
+    /// Dentro do óculos fechado o iPhone esquenta: economiza sozinho antes de travar.
+    private func watchHeat() {
+        let s = ProcessInfo.processInfo.thermalState, hot = s == .serious || s == .critical
+        guard hot != Settings.shared.hot else { return }
+        Settings.shared.hot = hot
+        renderer?.saving = Settings.shared.economy || sleeping
+        if hot { hint("O iPhone esquentou: baixei a qualidade até ele esfriar", 5) }
+    }
     private func tuneEnergy() {
         renderer?.saving = Settings.shared.economy || sleeping
         tracker.few = Settings.shared.saver == 2
@@ -1215,9 +1228,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
         guard let g = game as? RoomReader, let height = (game as? Arena)?.floor, g.wantsScan else { return }
         if planesAt == 0 { session.run(configuration()) } // passa a procurar paredes também
         guard g.floorSeen else { return }
-        if let c = game as? CleanGame { watchFloor(f, c); return }
+        let laser = f.sceneDepth != nil
+        if let c = game as? CleanGame { c.sees = laser; if !laser { watchFloor(f, c); return } }
         let frame = gameFrame, map = g.map, floor = gameFrame.origin.y - height
-        if f.timestamp - planesAt > 0.8 {
+        if !laser, f.timestamp - planesAt > 0.8 {
             planesAt = f.timestamp
             for case let p as ARPlaneAnchor in f.anchors {
                 // cada superfície vira pontinhos a cada 10 cm
@@ -1572,7 +1586,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         if world.isSleep || callPanel != nil || cinema != nil || car { still.reset() } else if placed, still.update(eye, -camera.columns.2.xyz, time: frame.timestamp) { rest(keep: true); return }
         tracker.gripping = Pad.shared.holding
-        tracker.process(frame.capturedImage, time: frame.timestamp, camera: camera, intrinsics: intrinsics)
+        tracker.few = Settings.shared.saver == 2 || Pad.shared.holding // só as duas mãos: sobra tempo para ler mais vezes
+        tracker.process(frame.capturedImage, time: frame.timestamp, camera: camera, intrinsics: intrinsics, depth: frame.sceneDepth?.depthMap, sure: frame.sceneDepth?.confidenceMap)
         if frame.timestamp - handSeen > 0.25 { lostHand() }
         scanRoom(frame)
         followTool(frame)
@@ -1711,7 +1726,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
         var shift: CGFloat = 0
         if vr {
             k *= CGFloat(s.get("zoom") / 100)
-            shift = CGFloat(s.get("lens")) * 6.04 * (i == 0 ? 1 : -1) // pontos por mm na tela do iPhone
+            // tela maior que a do iPhone Air: os centros se afastam, então traz de volta para as lentes
+            shift = (CGFloat(s.get("lens")) * 6.04 + max(0, b.width / 2 - 228)) * (i == 0 ? 1 : -1) // pontos por mm na tela do iPhone
         }
         let w = imageSize.width * k, h = imageSize.height * k
         return CGRect(x: b.midX - w / 2 + shift, y: b.midY - h / 2, width: w, height: h)
@@ -1842,7 +1858,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             g.pointing = h.isPointing
             // de que lado é a mão: o controle sabe; sem ele, vale o lugar na imagem
             g.side = Pad.shared.two && n < held.count ? held[n] : mine.count > 1 ? ((h.palm?.x ?? 0) < (mine[1 - min(n, 1)].hand.palm?.x ?? 0) ? 0 : 1) : (h.right == false ? 0 : 1)
-            if let a = h.points[.wrist], let b = h.knuckleRow ?? h.points[.middleMCP] { let d = gameFrame.local(h.world(b, depth: z)) - gameFrame.local(h.world(a, depth: z)), l = simd_length(d); if l > 0.01 { g.lean = d / l } }
+            if let a = h.points[.wrist], let b = h.knuckleRow ?? h.points[.middleMCP] { var za = z; if let w = h.wristAt, let k = h.knuckleAt { za = z + (w - k); g.deep = true }; let d = gameFrame.local(h.world(b, depth: z)) - gameFrame.local(h.world(a, depth: za)), l = simd_length(d); if l > 0.01 { g.lean = d / l } }
             if g.pointing, game is SceneArena, let t = h.points[.indexTip], pick(eye, simd_normalize(h.world(t, depth: z) - eye)) != nil { g.pointing = false }
             // a pinça só vale para o jogo se não pegou uma janela
             // nas cenas, a pinça segura até abrir bem os dedos

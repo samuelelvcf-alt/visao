@@ -25,7 +25,15 @@ final class DepthScanner {
         return (try? MLModel(contentsOf: u, configuration: c)).flatMap { try? VNCoreMLModel(for: $0) }
     }
     /// Um quadro. local = do mundo para o lugar do jogo; o resultado volta na fila principal.
+    /// Com LiDAR não precisa adivinhar: lê a sala direto do sensor.
+    private func measure(_ f: ARFrame, _ d: ARDepthData, local: (SIMD3<Float>) -> SIMD3<Float>, done: ([(p: SIMD3<Float>, color: SIMD3<Float>, w: Float)]) -> Void) {
+        guard f.timestamp - last > 0.12, case .normal = f.camera.trackingState, let m = DepthMap(d.depthMap, sure: d.confidenceMap) else { return }
+        last = f.timestamp; good += 1
+        let size = f.camera.imageResolution, t = f.camera.transform
+        done(m.points(f.camera.intrinsics, width: Float(size.width), height: Float(size.height)).filter { simd_length($0) > 0.75 }.map { (local((t * SIMD4($0, 1)).xyz), SIMD3(0.55, 0.62, 0.66), 1.2) })
+    }
     func read(_ f: ARFrame, floor: Float?, local: @escaping (SIMD3<Float>) -> SIMD3<Float>, done: @escaping ([(p: SIMD3<Float>, color: SIMD3<Float>, w: Float)]) -> Void) {
+        if let d = f.sceneDepth { measure(f, d, local: local, done: done); return }
         guard !busy, f.timestamp - last > 0.22, case .normal = f.camera.trackingState else { return }
         last = f.timestamp
         let cam = f.camera.transform, K = f.camera.intrinsics, image = f.capturedImage, cloud = f.rawFeaturePoints?.points ?? []

@@ -13,6 +13,8 @@ struct GameHand {
     /// De que lado é (0 = esquerda, 1 = direita) e para onde o punho aponta na imagem.
     var side = 1
     var lean = SIMD3<Float>(repeating: 0)
+    /// A inclinação foi medida em profundidade, não só na imagem.
+    var deep = false
 }
 
 protocol Game {

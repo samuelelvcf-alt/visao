@@ -907,6 +907,44 @@ final class VisaoTests: XCTestCase {
         let area = g.map.area; g.blocked = true; g.gaze = P3(2.6, -1.6, 1); for _ in 0..<60 { g.update(dt: 1 / 60, eye: .zero, hands: []) }; XCTAssertEqual(g.map.area, area, accuracy: 0.05)
         g.endScan(); g.useGaze(); g.go(); XCTAssertEqual(g.stage, .run); XCTAssertFalse(g.solids.contains { $0.hide }, "nada escondendo o chão")
     }
+    /// Mapa de distância de mentira: parede a 2,5 m e uma mão na frente.
+    private func fakeDepth(_ f: (Float, Float) -> Float) -> DepthMap {
+        var d: [Float] = []; for j in 0..<192 { for i in 0..<256 { d.append(f((Float(i) + 0.5) / 256, (Float(j) + 0.5) / 192)) } }
+        return DepthMap(w: 256, h: 192, far: d, sure: [UInt8](repeating: 2, count: d.count))
+    }
+    func testLidarMedeAMaoEAInclinacao() {
+        let f: Float = 1450, K = simd_float3x3(SIMD3(f, 0, 0), SIMD3(0, f, 0), SIMD3(960, 720, 1))
+        // mão a 45 cm, com o punho 5 cm mais perto que os nós dos dedos
+        let ppm = f / 0.45, c = SIMD2<Float>(960, 800)
+        var h = HandSample(time: 1, camera: matrix_identity_float4x4, intrinsics: K, points: [.wrist: c, .indexMCP: c + SIMD2(-0.03, -0.08) * ppm, .middleMCP: c + SIMD2(-0.01, -0.085) * ppm, .ringMCP: c + SIMD2(0.012, -0.08) * ppm, .littleMCP: c + SIMD2(0.03, -0.07) * ppm], right: true)
+        let near = fakeDepth { x, y in let q = SIMD2(x * 1920, y * 1440) - c; return abs(q.x) < 0.05 * ppm && q.y > -0.11 * ppm && q.y < 0.05 * ppm ? 0.45 - 0.012 + 0.05 * min(0, max(-1, 0)) - 0.05 * max(0, 1 + q.y / (0.08 * ppm)) : 2.5 }
+        h.measure(near, width: 1920, height: 1440)
+        XCTAssertEqual(h.lidar ?? 0, 0.45, accuracy: 0.02); XCTAssertEqual(h.depth(handScale: 1.4) ?? 0, h.lidar ?? 1, "a medida vale mais que o tamanho da mão")
+        XCTAssertEqual((h.knuckleAt ?? 0) - (h.wristAt ?? 0), 0.05, accuracy: 0.02, "sabe que o punho está mais perto")
+        // o sensor só viu a parede: volta para o cálculo pelo tamanho
+        var w = h; w.lidar = nil; w.wristAt = nil; w.knuckleAt = nil; w.measure(fakeDepth { _, _ in 2.5 }, width: 1920, height: 1440); XCTAssertNil(w.lidar); XCTAssertNotNil(w.depth(handScale: 1))
+    }
+    func testLidarLeOChaoEOsMoveisDaFaxina() {
+        // câmera a 1,5 m olhando 45 graus para baixo; uma caixa de 40 cm no chão
+        let K = simd_float3x3(SIMD3(1450, 0, 0), SIMD3(0, 1450, 0), SIMD3(960, 720, 1)), r = simd_quatf(angle: -.pi / 4, axis: SIMD3(1, 0, 0))
+        let m = fakeDepth { x, y in
+            let d = SIMD3<Float>((x * 1920 - 960) / 1450, -(y * 1440 - 720) / 1450, -1), g = r.act(d); var t: Float = g.y < -0.01 ? -1.5 / g.y : 9
+            let top: Float = g.y < -0.01 ? -1.1 / g.y : 9, q = g * top; if abs(q.x) < 0.25, q.z < -1.2, q.z > -1.7 { t = min(t, top) }; let s: Float = g.z < -0.01 ? -1.2 / g.z : 9, e = g * s; if abs(e.x) < 0.25, e.y > -1.5, e.y < -1.1 { t = min(t, s) }; return t }
+        let g = CleanGame(); g.floorSeen = true; g.sees = true; g.floor = 1.5
+        for i in 0..<30 { for p in m.points(K, width: 1920, height: 1440) { g.map.add(r.act(p), eye: .zero, color: .one, weight: 1.2) }; g.gaze = SIMD3(0, -1.5, -1.45); for _ in 0..<6 { g.update(dt: 1 / 60, eye: .zero, hands: []) }; _ = i }
+        g.map.refresh(); XCTAssertGreaterThan(g.map.area, 1)
+        let box = g.map.free.indices.filter { let c = RoomMap.center($0); return g.map.free[$0] && abs(c.x) < 0.2 && c.y < -1.25 && c.y > -1.6 }.count
+        XCTAssertEqual(box, 0, "a caixa não vira chão nem olhando para ela")
+        let side = g.map.free.indices.filter { let c = RoomMap.center($0); return g.map.free[$0] && c.x > 0.45 && c.x < 0.8 && c.y < -1.25 && c.y > -1.6 }.count; XCTAssertGreaterThan(side, 8, "o chão do lado aparece")
+    }
+    func testLaminaSegueOPunhoMedido() {
+        // com a inclinação medida, a lâmina aponta para onde o punho aponta
+        for want in [SIMD3<Float>(0, 0.3, -0.95), SIMD3(0.6, 0.2, -0.77), SIMD3(-0.4, 0.8, -0.45)] {
+            var w = WandPair(), h = fist(P3(0.05, -0.2, -0.45), 1, 0); h.deep = true; h.lean = simd_normalize(want)
+            for i in 0..<60 { h.time = Double(i) / 60; w.update([h], pad: PadState(), eye: .zero, dt: 1 / 60) }
+            XCTAssertGreaterThan(simd_dot(w.w[1].drawDir, simd_normalize(want)), 0.93)
+        }
+    }
     func testMaoFechadaNoJoyConNaoSome() {
         var p: [HandSample.Joint: SIMD2<Float>] = [.wrist: SIMD2(0, 0), .indexMCP: SIMD2(10, 80), .middleMCP: SIMD2(0, 84), .ringMCP: SIMD2(-10, 80)]
         XCTAssertTrue(HandTracker.enough(p, grip: true)); XCTAssertFalse(HandTracker.enough(p, grip: false)); p[.wrist] = nil; XCTAssertFalse(HandTracker.enough(p, grip: true))

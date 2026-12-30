@@ -24,7 +24,7 @@ struct SceneFrame {
 /// Desenha objetos 3D com luz, sombra e profundidade.
 final class SceneRenderer {
     private let device: MTLDevice, source: String
-    private var mesh: MTLRenderPipelineState?, soft: MTLRenderPipelineState?, back: MTLRenderPipelineState?, veil: MTLRenderPipelineState?, hide: MTLRenderPipelineState?, shadow: MTLRenderPipelineState?
+    private var mesh: MTLRenderPipelineState?, soft: MTLRenderPipelineState?, back: MTLRenderPipelineState?, veil: MTLRenderPipelineState?, hide: MTLRenderPipelineState?, shadow: MTLRenderPipelineState?, room: MTLRenderPipelineState?
     private var write: MTLDepthStencilState?, read: MTLDepthStencilState?, none: MTLDepthStencilState?
     private var models: MTLBuffer?, textures: MTLTexture?, shadowMap: MTLTexture?
     private var color: MTLTexture?, depth: MTLTexture?
@@ -38,6 +38,8 @@ final class SceneRenderer {
     }
     private var loading = false
     static let samples = 4
+    /// Jogos que ficam na sala. Os que atravessam a parede (fantasmas, lanternas, banda) não entram.
+    static let hidden: Set<Int> = [30, 31, 32, 33, 36, 37, 38, 39, 43, 44, 45, 46]
 
     init(device: MTLDevice, source: String) { self.device = device; self.source = source }
 
@@ -94,6 +96,17 @@ final class SceneRenderer {
         if (S[9].w > 0) { float a = dot(d, S[9].xyz); k *= mix(1.0, 0.035 + 1.15 * smoothstep(0.90, 0.985, a), S[9].w); k = mix(k, float3(0.55, 0.0, 0.02), S[10].x * 0.55); }
         return float4(k, 1);
     }
+    // a sala medida pelo LiDAR entra só na profundidade: o que está atrás do sofá some
+    struct RO { float4 c [[color(0)]]; float z [[depth(any)]]; };
+    fragment RO roomFrag(BO in [[stage_in]], texture2d<float> D [[texture(5)]]) {
+        RO o; o.c = float4(0); o.z = 1; if (outside(in.uv)) return o;
+        float2 s = float2(D.get_width(), D.get_height()), q = in.uv * s - 0.5, f = fract(q); int2 b = int2(floor(q)), m = int2(s) - 1;
+        float A = D.read(uint2(clamp(b, int2(0), m))).r, B = D.read(uint2(clamp(b + int2(1, 0), int2(0), m))).r, C = D.read(uint2(clamp(b + int2(0, 1), int2(0), m))).r, E = D.read(uint2(clamp(b + int2(1, 1), int2(0), m))).r;
+        float lo = min(min(A, B), min(C, E)), hi = max(max(A, B), max(C, E)); if (lo < 0.05) return o;
+        // na beira de um móvel escolhe um lado; no meio, mistura liso
+        float d = hi - lo < 0.12 * lo ? mix(mix(A, B, f.x), mix(C, E, f.x), f.y) : (f.y < 0.5 ? (f.x < 0.5 ? A : B) : (f.x < 0.5 ? C : E));
+        o.z = 1.0 - 0.04 / (d * 1.02 + 0.05); return o;
+    }
     fragment float4 veilFrag(BO in [[stage_in]], constant float4* S [[buffer(0)]], constant SU& u [[buffer(2)]], texture2d<float> y [[texture(2)]], texture2d<float> c [[texture(3)]]) {
         float3 d = rayDir(in.uv, u); float a = veil(d, d, u.veil);
         return outside(in.uv) ? float4(0) : float4(rgb(y, c, in.uv) * a, a);
@@ -131,6 +144,7 @@ final class SceneRenderer {
             mesh = try make("sceneVert", "sceneFrag", blend: false); soft = try make("sceneVert", "sceneFrag", blend: true)
             back = try make("backVert", "backFrag", blend: false); veil = try make("backVert", "veilFrag", blend: true)
             hide = try make("sceneVert", "sceneFrag", blend: false, hide: true)
+            room = try make("backVert", "roomFrag", blend: false, hide: true)
             shadow = try make("shadowVert", nil, blend: false, shadow: true)
         } catch { print("ERRO NA CENA: \(error)"); return false }
         func state(_ c: MTLCompareFunction, _ w: Bool) -> MTLDepthStencilState? { let d = MTLDepthStencilDescriptor(); d.depthCompareFunction = c; d.isDepthWriteEnabled = w; return device.makeDepthStencilState(descriptor: d) }
@@ -207,7 +221,7 @@ final class SceneRenderer {
         e.endEncoding()
     }
     /// camera = eixos e lugar deste olho no mundo; data = retângulo da vista e lente.
-    func render(_ cmd: MTLCommandBuffer, to target: MTLTexture, _ f: SceneFrame, view m: simd_float4x4, data: [SIMD4<Float>], y: MTLTexture, c: MTLTexture) {
+    func render(_ cmd: MTLCommandBuffer, to target: MTLTexture, _ f: SceneFrame, view m: simd_float4x4, data: [SIMD4<Float>], y: MTLTexture, c: MTLTexture, room far: MTLTexture? = nil) {
         guard ready, let mesh, let soft, let back, let veil, let textures, let shadowMap else { return }
         if color?.width != target.width || color?.height != target.height {
             func make(_ p: MTLPixelFormat) -> MTLTexture? {
@@ -236,6 +250,10 @@ final class SceneRenderer {
         e.setFragmentTexture(textures, index: 0); e.setFragmentTexture(shadowMap, index: 1); e.setFragmentTexture(y, index: 2); e.setFragmentTexture(c, index: 3); e.setFragmentTexture(photo ?? y, index: 4)
         e.setRenderPipelineState(back); e.setDepthStencilState(none)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        if let room, let far, f.look.kind < 1.5, Self.hidden.contains(Int(f.arena.id)) {
+            e.setRenderPipelineState(room); e.setDepthStencilState(write); e.setFragmentTexture(far, index: 5)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
         // os móveis lidos só entram na profundidade: escondem, mas não aparecem
         if let hide, f.solids.contains(where: \.hide) {
             e.setRenderPipelineState(hide); e.setDepthStencilState(write); e.setVertexBuffer(f.instances, offset: 0, index: 1)

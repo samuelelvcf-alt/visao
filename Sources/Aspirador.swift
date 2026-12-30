@@ -183,6 +183,8 @@ final class CleanGame: SceneArena, Buttoned, RoomReader {
     private(set) var byGaze = false
     /// Tem um móvel ou parede no caminho do olhar.
     var blocked = false
+    /// Tem LiDAR: o chão e os móveis vêm medidos, sem precisar pintar com o olhar.
+    var sees = false
     private var lastGaze: P3?
     private(set) var head: P3?
     private var headTime: Float = -9, hold: Float = 0, jump: (P3, Int)?, ring: P3?
@@ -278,7 +280,7 @@ final class CleanGame: SceneArena, Buttoned, RoomReader {
             if floorSeen {
                 map.walk(eye)
                 // pinta o chão com o olhar, como uma lanterna
-                if let q = gaze, !blocked, simd_length(SIMD2(q.x - eye.x, q.z - eye.z)) < 3.0 {
+                if !sees, let q = gaze, !blocked, simd_length(SIMD2(q.x - eye.x, q.z - eye.z)) < 3.0 {
                     let a = lastGaze.map { simd_length($0 - q) < 0.7 ? $0 : q } ?? q
                     map.brush(SIMD2(a.x, a.z), SIMD2(q.x, q.z), r: 0.38); lastGaze = q
                 } else { lastGaze = nil }

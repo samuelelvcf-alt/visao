@@ -322,11 +322,12 @@ final class CameraRenderer {
         let showHand = hands.count == 4 && (hands[1].y > 0.01 || hands[3].y > 0.01)
         guard let cmd = queue.makeCommandBuffer() else { return }
         let y: MTLTexture, c: MTLTexture
-        var keep: [CVMetalTexture] = []
+        var keep: [CVMetalTexture] = [], far: MTLTexture?
         if let img = frame?.capturedImage {
             guard let ty = texture(img, 0, .r8Unorm), let tc = texture(img, 1, .rg8Unorm),
                   let a = CVMetalTextureGetTexture(ty), let b = CVMetalTextureGetTexture(tc) else { return }
             y = a; c = b; keep = [ty, tc]
+            if eyes.first?.scene != nil, let m = frame?.sceneDepth?.depthMap, let t = texture(m, 0, .r32Float) { far = CVMetalTextureGetTexture(t); keep.append(t) }
         } else {
             guard let demo else { return }
             y = demo.y; c = demo.c
@@ -380,10 +381,10 @@ final class CameraRenderer {
         for v in eyes {
             let show = arenas[v.arena]
             if let s = v.scene {
-                let b = v.bg.bounds.size, k = min(sharp, 1.5 * quality), want = CGSize(width: (b.width * k).rounded(), height: (b.height * k).rounded())
+                let b = v.bg.bounds.size, k = min(sharp, (Lidar.here && !Settings.shared.economy ? 1.9 : 1.5) * quality), want = CGSize(width: (b.width * k).rounded(), height: (b.height * k).rounded())
                 if b.width > 0, b.height > 0 {
                     if v.bg.metal.drawableSize != want { v.bg.metal.drawableSize = want }
-                    if let dr = v.bg.metal.nextDrawable() { scene.render(cmd, to: dr.texture, s.frame, view: s.view, data: v.world, y: y, c: c); drawables.append(dr) }
+                    if let dr = v.bg.metal.nextDrawable() { scene.render(cmd, to: dr.texture, s.frame, view: s.view, data: v.world, y: y, c: c, room: far); drawables.append(dr) }
                 }
             } else { pass(v.bg, v.world.isEmpty ? background : (show?.full ?? world), v.camera, [y, c], v.world, v.world.isEmpty ? sharp : quality, meshes: v.meshes, line: show?.mesh) }
             if !pieces.isEmpty {

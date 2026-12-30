@@ -81,7 +81,7 @@ struct WandPair {
             w[i].lost = 0; w[i].since += dt
             guard h.time != w[i].time else { w[i].aim(after: w[i].since); continue }
             w[i].since = 0
-            let out = unit(h.position - eye), aim = unit(out * 0.62 + h.lean * 0.80 + P3(0, 0.12, 0)), gap = Float(h.time - w[i].time)
+            let out = unit(h.position - eye), aim = h.deep ? unit(h.lean * 0.95 + out * 0.32 + P3(0, 0.08, 0)) : unit(out * 0.62 + h.lean * 0.80 + P3(0, 0.12, 0)), gap = Float(h.time - w[i].time)
             let jump = !w[i].on || gap > 0.40 || simd_length(h.position - w[i].base) > 0.6
             w[i].take(h.position, aim, at: h.time, jump: jump, gap: gap); w[i].aim(after: 0)
             w[i].on = true; w[i].time = h.time; w[i].fresh = !jump; w[i].step = max(0.008, min(0.2, gap))
