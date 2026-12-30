@@ -117,6 +117,8 @@ final class DanceGame: SceneArena, Buttoned, PadArena {
     /// Segundos da abertura cantada e os instantes de cada palavra.
     static let opening: Float = 3.7, words: [Float] = [0, 0.73, 1.69, 2.06, 2.42]
     private(set) var intro: Float = 0
+    /// Parada, só para a foto de conferência.
+    private var still = false
     private(set) var clock: BeatClock, scene: Int, choreo: Choreo?
     private(set) var level = min(2, UserDefaults.standard.object(forKey: "danca.nivel") as? Int ?? 1), lead = UserDefaults.standard.integer(forKey: "danca.quem") % Cast.names.count
     private(set) var points = 0, combo = 0, best = 0, marks = [0, 0, 0, 0]
@@ -188,6 +190,7 @@ final class DanceGame: SceneArena, Buttoned, PadArena {
         guard !paused else { say("Pausado", 0.2); return }
         if stage == .intro {
             // "Vision Dance, dance, dance, dance!" e só depois começa a música
+            if still { return }
             let was = intro; intro += dt; beat += dt * 124 / 60
             for (i, w) in Self.words.enumerated() where was <= w && intro > w { flash = 1; for k in 0..<10 { let a = Float(k) / 10 * 2 * .pi + Float(i); smoke.add(P3(cos(a) * 0.9, -floor + 2.2 + sin(a) * 0.35, -Self.far + 0.2), P3(cos(a) * 1.1, sin(a) * 0.9 + 0.3, 0.2), size: 0.05, grow: 0, life: 0.9, tint: Self.party[(i + k) % 3], alpha: 1) } }
             if intro >= Self.opening { stage = .wait; beat = -8; deck?.play() }
@@ -281,7 +284,7 @@ final class DanceGame: SceneArena, Buttoned, PadArena {
         return o + smoke.items(eye: eye)
     }
     /// Para as fotos e os testes.
-    func open(at t: Float) { start(); intro = t; events = []; flash = 0.6 }
+    func open(at t: Float) { start(); intro = t; still = true; events = []; flash = 0.6 }
     func skip(to b: Float) { deck = nil; if stage != .dance { start(); clock.set(bpm: song.bpm, one: 0); renew(200); stage = .dance }; period = 60 / speed; now = Double(b) * period; started = 0; last = now; beat = b; mark = Int(b / 2); text = "" }
 }
 
