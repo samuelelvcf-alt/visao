@@ -45,7 +45,7 @@ enum Words {
         var used = "" // a palavra do corpo não conta de novo como detalhe
         if let b = best, !part, old == nil || any(main, ["vira", "transforma", "virar", "troca por", "cria", "quero um", "quero uma", "faz um", "faz uma"]) {
             let e = things[b.k]; i.body = e.body; if !e.colors.isEmpty { i.colors = e.colors }; i.stuff = e.stuff.isEmpty ? i.stuff : e.stuff; i.features = e.add; r.body = true
-            used = e.w.max { a, c in (pad.contains(" " + a) ? a.count : 0) < (pad.contains(" " + c) ? c.count : 0) } ?? ""; i.name = used.prefix(1).uppercased() + used.dropFirst()
+            used = e.w.max { a, c in (pad.contains(" " + a) ? a.count : 0) < (pad.contains(" " + c) ? c.count : 0) } ?? ""; let own = said.split(whereSeparator: { !$0.isLetter && $0 != "-" }).map(String.init).first { [used, used + "s"].contains(plain($0)) }?.lowercased() ?? used; i.name = own.prefix(1).uppercased() + own.dropFirst()
             i.size = ["carro", "casa", "castelo", "arvore", "barco", "aviao"].contains(i.body) ? 40 : i.body == "geladeira" ? 60 : 35
             if ["lagarto"].contains(used) { i.features = ["olhos"] }
         }
