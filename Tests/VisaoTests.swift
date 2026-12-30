@@ -284,7 +284,7 @@ final class VisaoTests: XCTestCase {
             for id in f.apps { press(AppInfo.named(id).name) }
             press("Voltar")
         }
-        XCTAssertEqual(Set(opened), Set(AppInfo.all.map(\.id))); XCTAssertEqual(opened.count, AppInfo.all.count)
+        XCTAssertEqual(Set(opened), Set(AppInfo.all.map(\.id))); XCTAssertEqual(opened.count, AppInfo.all.count + 1, "o Vision Dance está na tela e na pasta")
         press("Ambientes"); press("Praia"); XCTAssertEqual(went, [2])
         press("Pessoas"); press("Ana Souza"); XCTAssertEqual(p.tab, .people)
     }
