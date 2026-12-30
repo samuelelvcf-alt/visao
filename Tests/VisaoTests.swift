@@ -480,7 +480,7 @@ final class VisaoTests: XCTestCase {
             }
             XCTAssertEqual(went, items.map(\.id))
         }
-        XCTAssertEqual(Experience.all.count, 31)
+        XCTAssertEqual(Experience.all.count, 32)
     }
 
     // MARK: cenas com objetos
