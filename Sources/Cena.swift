@@ -25,10 +25,10 @@ protocol SceneArena: Arena {
     var solids: [Solid] { get }
     func items(eye: P3) -> [Item]
     /// Gente de verdade, com esqueleto.
-    var people: [Person] { get }
+    var people: [Folk] { get }
 }
 extension SceneArena {
-    var people: [Person] { [] }
+    var people: [Folk] { [] }
     var data: [SIMD4<Float>] { [] }
     var solids: [Solid] { [] }
     var root: Root { Root() }

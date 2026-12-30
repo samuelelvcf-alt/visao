@@ -240,9 +240,9 @@ final class DanceGame: SceneArena, Buttoned, PadArena {
     var solids: [Solid] { Stage.solids(scene, floor: floor, pulse: flash * flash, beat: beat) }
     /// 0 = esquerda, 1 = meio (quem você imita), 2 = direita.
     func place(_ i: Int) -> P3 { i == 1 ? P3(0, -floor + 0.02, -Self.far) : P3(i == 0 ? -1.18 : 1.18, -floor + 0.02, -Self.far - 0.55) }
-    var people: [Person] {
+    var people: [Folk] {
         guard let c = cast else { return [] }
-        let b = beat, trio = [(lead + 1) % 5, lead, (lead + 2) % 5]; var o: [Person] = []
+        let b = beat, trio = [(lead + 1) % 5, lead, (lead + 2) % 5]; var o: [Folk] = []
         for i in [1, 0, 2] {
             let lag: Float = i == 1 ? 0 : 0.04, body: Body
             if stage == .dance, let d = choreo { body = d.body(max(0, b - lag)) } else if stage == .done { let u = abs((b * 0.8 + Float(i) * 7).truncatingRemainder(dividingBy: 40)); body = c.body(10 + i, c.frame(10 + i, beat: 1 + (u > 20 ? 40 - u : u)), flip: false) } else { body = Choreo.idle(c, b + Float(i) * 5, flip: i == 0) }

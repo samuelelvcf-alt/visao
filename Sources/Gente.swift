@@ -17,7 +17,7 @@ struct Body {
 struct DancePose { var hand = [P3(-0.24, -0.42, 0.10), P3(0.24, -0.42, 0.10)], head = P3(0, 0, 0) }
 
 /// Uma pessoa pronta para desenhar.
-struct Person { var avatar: Int, bones: [SIMD4<Float>], ghost = SIMD4<Float>(0, 0, 0, 0) }
+struct Folk { var avatar: Int, bones: [SIMD4<Float>], ghost = SIMD4<Float>(0, 0, 0, 0) }
 
 /// Todo o elenco: malhas, esqueletos e danças.
 final class Cast {
@@ -89,14 +89,14 @@ final class Cast {
         return o
     }
     /// Matrizes para a placa de vídeo: três linhas por osso, já no lugar da cena.
-    func person(_ b: Body, _ who: Int, at place: P3, face: Float = 0, scale k: Float = 1, ghost: SIMD4<Float> = SIMD4(0, 0, 0, 0)) -> Person {
+    func person(_ b: Body, _ who: Int, at place: P3, face: Float = 0, scale k: Float = 1, ghost: SIMD4<Float> = SIMD4(0, 0, 0, 0)) -> Folk {
         let a = avatars[who], j = joints(b, who), root = simd_float3x3(simd_quatf(angle: face, axis: P3(0, 1, 0)))
         var o = [SIMD4<Float>](); o.reserveCapacity(bones * 3)
         for i in 0..<bones {
             let r = root * simd_float3x3(b.q[i]) * a.rest[i].transpose, t = place + (root * j[i]) * k - (r * a.at[i]) * k, m = r.transpose
             o.append(SIMD4(m[0] * k, t.x)); o.append(SIMD4(m[1] * k, t.y)); o.append(SIMD4(m[2] * k, t.z))
         }
-        return Person(avatar: who, bones: o, ghost: ghost)
+        return Folk(avatar: who, bones: o, ghost: ghost)
     }
     /// O que a pessoa tem que imitar.
     func pose(_ b: Body, _ who: Int = 0) -> DancePose {

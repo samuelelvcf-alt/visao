@@ -13,7 +13,7 @@ struct SceneFrame {
     typealias Piece = (buffer: MTLBuffer, count: Int, instance: Int, shadow: Bool, soft: Bool, hide: Bool)
     var groups: [Group] = []
     var solids: [Piece] = []
-    var people: [Person] = []
+    var people: [Folk] = []
     var look: SceneLook
     /// Do lugar da cena para o mundo, e o contrário.
     var place: simd_float4x4
