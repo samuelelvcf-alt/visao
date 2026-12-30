@@ -267,6 +267,8 @@ final class HandTracker {
     /// Segurando um Joy-Con os dedos somem atrás dele: bastam o punho e os nós dos dedos.
     var gripping = false { didSet { if gripping != oldValue { let g = gripping; queue.async { self.grip = g } } } }
     private var grip = false
+    /// Lê a mão em todos os quadros.
+    var fast = false
     static let knuckles: Set<HandSample.Joint> = [.wrist, .thumbCMC, .indexMCP, .middleMCP, .ringMCP, .littleMCP]
     static func enough(_ p: [HandSample.Joint: SIMD2<Float>], grip: Bool) -> Bool {
         p.count >= 12 || (grip && p[.wrist] != nil && p[.middleMCP] != nil && p.keys.filter { knuckles.contains($0) }.count >= 4)
@@ -284,7 +286,7 @@ final class HandTracker {
 
     /// Chamar na thread principal.
     func process(_ buffer: CVPixelBuffer, time: Double, camera: simd_float4x4, intrinsics: simd_float3x3, depth: CVPixelBuffer? = nil, sure: CVPixelBuffer? = nil) {
-        guard !busy, HandTracker.due(time, lastRun: lastRun, lastFound: lastFound, economy: Settings.shared.economy && !gripping) else { return }
+        guard !busy, HandTracker.due(time, lastRun: lastRun, lastFound: gripping ? time : lastFound, economy: !fast) else { return }
         lastRun = time
         busy = true
         queue.async { [weak self] in

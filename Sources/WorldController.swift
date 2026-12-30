@@ -70,7 +70,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     /// Clique de longe: raio da mão e onde ele bate.
     private var ray = HandRay(), rayHit: SIMD3<Float>?, palmSeen = -9.0
     /// Recorte da Apple: só fica ligado com a mão aparecendo, para poupar bateria.
-    private var wantsMatte = false, hasMatte = false, matteAt = -99.0
+    private var hasMatte = false, matteAt = -99.0, senses = Senses()
     // controle Bluetooth
     private var padAim = PadAim(), padRays = [HandRay(minCutoff: 0.8, beta: 7), HandRay(minCutoff: 0.8, beta: 7)], padSteady = [SteadyDepth(), SteadyDepth()], padRayAt = [-9.0, -9.0], padSpot: [SIMD2<Float>?] = [nil, nil], padNow = 1, padVote = 0, padAt = -999.0, padSeen = -999.0, padHand = false, padSide = false, padAsked = false, padOpen: Double?
     // trava de viagem
@@ -274,11 +274,11 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         let c = ARWorldTrackingConfiguration(), eco = Settings.shared.economy
         c.worldAlignment = .gravity
-        if wantsPlanes || Settings.shared.saver < 2 || game is RoomReader || game is PadArena { c.planeDetection = game is RoomReader || game is PadArena ? [.horizontal, .vertical] : [.horizontal] } // para achar a altura da cama
-        if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth), !(eco && sleeping), Settings.shared.saver < 2 || wantsMatte {
-            c.frameSemantics.insert(.personSegmentationWithDepth)
-        }
-        if Lidar.here, !(eco && sleeping), Settings.shared.saver < 2 {
+        if wantsPlanes || game is RoomReader || game is PadArena { c.planeDetection = game is RoomReader || game is PadArena ? [.horizontal, .vertical] : [.horizontal] } // para achar a altura da cama, a mesa e as paredes
+        // cada sensor só liga quando serve para alguma coisa: ligado à toa ele só esquenta
+        senses = Senses.now(sensing)
+        if senses.people, ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) { c.frameSemantics.insert(.personSegmentationWithDepth) }
+        if senses.laser {
             let all = c.frameSemantics.union(.sceneDepth)
             if ARWorldTrackingConfiguration.supportsFrameSemantics(all) { c.frameSemantics = all } else { c.frameSemantics = .sceneDepth }
         }
@@ -295,17 +295,20 @@ final class WorldController: UIViewController, ARSessionDelegate {
     /// Troca o jeito de seguir a cabeça: as janelas voltam para a frente no primeiro quadro.
     private func retrack() {
         guard demo == nil, resting == nil, session.currentFrame != nil else { return }
-        lastEye = nil; placed = false; asleepByStill = true; wantsMatte = false
+        lastEye = nil; placed = false; asleepByStill = true; matteAt = -999
         session.run(configuration(), options: [.resetTracking, .removeExistingAnchors])
     }
     /// Reconfigura a câmera sem perder o quarto.
     /// Dentro do óculos fechado o iPhone esquenta: economiza sozinho antes de travar.
     private func watchHeat() {
-        let s = ProcessInfo.processInfo.thermalState, hot = s == .serious || s == .critical
+        let s = ProcessInfo.processInfo.thermalState
+        // esquentando: corta primeiro o que não aparece; a imagem só cai no último caso
+        Settings.shared.warm = s == .serious || s == .critical
+        let hot = s == .critical
         guard hot != Settings.shared.hot else { return }
         Settings.shared.hot = hot
         renderer?.saving = Settings.shared.economy || sleeping
-        if hot { hint("O iPhone esquentou: baixei a qualidade até ele esfriar", 5) }
+        if hot { hint("O iPhone esquentou demais: baixei a imagem até ele esfriar", 5) }
     }
     private func tuneEnergy() {
         renderer?.saving = Settings.shared.economy || sleeping
@@ -1586,6 +1589,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         if world.isSleep || callPanel != nil || cinema != nil || car { still.reset() } else if placed, still.update(eye, -camera.columns.2.xyz, time: frame.timestamp) { rest(keep: true); return }
         tracker.gripping = Pad.shared.holding
+        // na lâmina cada quadro conta; no resto, 30 leituras por segundo dão na mesma
+        tracker.fast = Settings.shared.saver == 0 && !Settings.shared.warm && (game is LanternGame || game is JuiceGame)
         tracker.few = Settings.shared.saver == 2 || Pad.shared.holding // só as duas mãos: sobra tempo para ler mais vezes
         tracker.process(frame.capturedImage, time: frame.timestamp, camera: camera, intrinsics: intrinsics, depth: frame.sceneDepth?.depthMap, sure: frame.sceneDepth?.confidenceMap)
         if frame.timestamp - handSeen > 0.25 { lostHand() }
@@ -1639,13 +1644,16 @@ final class WorldController: UIViewController, ARSessionDelegate {
 
     /// Fora do quarto a mão é desenhada, lisa e escura; no quarto é a sua de verdade.
     private var ghostHand: Bool { Settings.shared.skeleton && (world.isImmersed || (game as? SceneArena)?.look.kind ?? 0 > 1.5) }
-    /// Liga o recorte da Apple quando a mão aparece e desliga depois de um tempo sem ela.
+    private var sensing: Senses.Why {
+        Senses.Why(room: placed && !turnOnly && !sleeping && !world.isImmersed && cinema == nil && (game as? SceneArena)?.look.kind ?? 0 < 1.5,
+                   hand: lastTime - matteAt < (game == nil ? 30 : 300), skeleton: Settings.shared.skeleton, saver: Settings.shared.saver, warm: Settings.shared.warm,
+                   lidar: Lidar.here, game: (game as? Arena).map { Int($0.id) }, reads: game is RoomReader || game is PadArena)
+    }
+    /// Liga e desliga os sensores conforme o que está aberto e se há mão na frente.
     private func watchMatte() {
-        guard !turnOnly, Settings.shared.saver == 2, placed else { return }
-        let need = Settings.shared.skeleton && !world.isImmersed && game == nil && !sleeping
-        if need, hand != nil { matteAt = lastTime }
-        let on = need && lastTime - matteAt < 30
-        if on != wantsMatte { wantsMatte = on; tuneEnergy() }
+        guard !turnOnly, placed else { return }
+        if hand != nil { matteAt = lastTime }
+        if Senses.now(sensing) != senses { tuneEnergy() }
     }
 
     /// Os pedaços das mãos, do jeito que a placa de vídeo lê.

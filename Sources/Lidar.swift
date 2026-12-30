@@ -59,3 +59,15 @@ extension HandSample {
         if let q = look(points[.wrist]).map({ $0 + 0.012 }), abs(q - near) < 0.11 { wristAt = q }
     }
 }
+
+/// Quais sensores pesados ligar agora.
+struct Senses: Equatable {
+    /// Recorte de pessoas da Apple e distância do LiDAR.
+    var people = false, laser = false
+    struct Why { var room: Bool, hand: Bool, skeleton: Bool, saver: Int, warm: Bool, lidar: Bool, game: Int?, reads: Bool }
+    static func now(_ w: Why) -> Senses {
+        guard w.room else { return Senses() }
+        return Senses(people: w.skeleton && w.hand && !w.warm && (w.saver < 2 || w.game == nil),
+                      laser: w.lidar && w.saver < 2 && (w.reads || (!w.warm && w.game.map { SceneRenderer.hidden.contains($0) } ?? false)))
+    }
+}

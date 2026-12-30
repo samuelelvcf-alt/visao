@@ -262,6 +262,8 @@ final class Settings {
     var economy: Bool { saver > 0 || hot }
     /// Esquentou demais: economiza sozinho até esfriar.
     var hot = false
+    /// Começou a esquentar: desliga o que não aparece.
+    var warm = false
     /// iPhone que mora no óculos: abre direto no modo óculos.
     var direct: Bool { get { d.object(forKey: "direto") as? Bool ?? Lidar.here } set { d.set(newValue, forKey: "direto") } }
     /// Trava para carro em movimento.
@@ -307,6 +309,6 @@ final class SettingsPanel: Panel {
     private func refresh() {
         let s = Settings.shared
         for (l, i) in zip(values, s.items) { l.text = i.show(s.get(i.key)) }
-        saver?.label.text = ["Economia de bateria: desligada", "Economia de bateria: ligada", "Economia de bateria: máxima"][max(0, min(2, s.saver))]
+        saver?.label.text = ["Economia de bateria: desligada", "Economia de bateria: ligada", "Economia de bateria: máxima"][max(0, min(2, s.saver))] + ["", " · morno", " · quente", " · muito quente"][max(0, min(3, ProcessInfo.processInfo.thermalState.rawValue))]
     }
 }

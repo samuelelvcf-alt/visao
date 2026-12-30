@@ -945,6 +945,15 @@ final class VisaoTests: XCTestCase {
             XCTAssertGreaterThan(simd_dot(w.w[1].drawDir, simd_normalize(want)), 0.93)
         }
     }
+    func testSensoresSoLigamQuandoServem() {
+        var w = Senses.Why(room: true, hand: false, skeleton: true, saver: 0, warm: false, lidar: true, game: nil, reads: false)
+        XCTAssertEqual(Senses.now(w), Senses(), "janelas sem mão: tudo desligado")
+        w.hand = true; XCTAssertEqual(Senses.now(w), Senses(people: true, laser: false), "mão nas janelas: só o recorte")
+        w.game = 42; w.reads = true; XCTAssertEqual(Senses.now(w), Senses(people: true, laser: true), "jogo de controle: tudo")
+        w.warm = true; XCTAssertEqual(Senses.now(w), Senses(people: false, laser: true), "esquentando, o controle continua medido")
+        w.room = false; XCTAssertEqual(Senses.now(w), Senses(), "filme e mundos: tudo desligado")
+        w = Senses.Why(room: true, hand: true, skeleton: true, saver: 0, warm: false, lidar: false, game: 42, reads: true); XCTAssertFalse(Senses.now(w).laser, "sem LiDAR, sem LiDAR")
+    }
     func testMaoFechadaNoJoyConNaoSome() {
         var p: [HandSample.Joint: SIMD2<Float>] = [.wrist: SIMD2(0, 0), .indexMCP: SIMD2(10, 80), .middleMCP: SIMD2(0, 84), .ringMCP: SIMD2(-10, 80)]
         XCTAssertTrue(HandTracker.enough(p, grip: true)); XCTAssertFalse(HandTracker.enough(p, grip: false)); p[.wrist] = nil; XCTAssertFalse(HandTracker.enough(p, grip: true))

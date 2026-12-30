@@ -381,7 +381,7 @@ final class CameraRenderer {
         for v in eyes {
             let show = arenas[v.arena]
             if let s = v.scene {
-                let b = v.bg.bounds.size, k = min(sharp, (Lidar.here && !Settings.shared.economy ? 1.9 : 1.5) * quality), want = CGSize(width: (b.width * k).rounded(), height: (b.height * k).rounded())
+                let b = v.bg.bounds.size, k = min(sharp, (Lidar.here && !Settings.shared.economy ? 1.9 : 1.5) * min(1, quality)), want = CGSize(width: (b.width * k).rounded(), height: (b.height * k).rounded())
                 if b.width > 0, b.height > 0 {
                     if v.bg.metal.drawableSize != want { v.bg.metal.drawableSize = want }
                     if let dr = v.bg.metal.nextDrawable() { scene.render(cmd, to: dr.texture, s.frame, view: s.view, data: v.world, y: y, c: c, room: far); drawables.append(dr) }
