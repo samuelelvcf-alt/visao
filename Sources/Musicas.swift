@@ -229,31 +229,56 @@ final class SongsPanel: Panel {
 /// O letreiro da abertura: cada palavra salta quando é cantada.
 final class LogoPanel: Panel {
     override var isChromeless: Bool { true }
-    private let big = [UILabel(), UILabel()], ring = CAShapeLayer(), art = UIView()
-    init() {
-        super.init(appID: "danca-logo", title: "", size: CGSize(width: 1100, height: 540), width: 1.9)
-        isUserInteractionEnabled = false; art.frame = CGRect(x: 0, y: 0, width: 1100, height: 540); content.addSubview(art)
-        // olho do Vision, girando atrás do nome
-        ring.path = UIBezierPath(ovalIn: CGRect(x: -250, y: -250, width: 500, height: 500)).cgPath; ring.position = CGPoint(x: 550, y: 250); ring.fillColor = nil; ring.lineWidth = 34; ring.lineDashPattern = [150, 46]; ring.lineCap = .round; ring.strokeColor = UIColor(red: 0.10, green: 0.75, blue: 0.95, alpha: 0.9).cgColor; art.layer.addSublayer(ring)
-        let c = [UIColor(red: 1, green: 0.82, blue: 0.16, alpha: 1), UIColor(red: 1, green: 0.22, blue: 0.55, alpha: 1)]
-        for (i, t) in ["VISION", "DANCE"].enumerated() { style(big[i], t, 178, c[i]); big[i].frame = CGRect(x: 0, y: 60 + CGFloat(i) * 176, width: 1100, height: 190) }
+    private static let count = 18, paper = UIColor(red: 0.95, green: 0.95, blue: 0.99, alpha: 1)
+    private var strips: [CAShapeLayer] = [], holes: [CAShapeLayer] = []
+    private let white = UIView(), color = UIView(), tag = UIView(), ring = CAShapeLayer(), turn = CAShapeLayer()
+    /// Faixas na diagonal tomam a vista, com o nome aparecendo dentro delas; a tela clareia, a logo fica, e as faixas saem mostrando o palco.
+    init(song: Song? = nil) {
+        super.init(appID: "danca-logo", title: "", size: CGSize(width: 1600, height: 1000), width: 7)
+        isUserInteractionEnabled = false; let all = CGRect(x: 0, y: 0, width: 1600, height: 1000), n = Self.count
+        func strip(_ i: Int, _ c: UIColor) -> CAShapeLayer {
+            let l = CAShapeLayer(), p = UIBezierPath(), w: CGFloat = 1830 / CGFloat(n), x = -220 + CGFloat(i) * w
+            p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x + w + 1.5, y: 0)); p.addLine(to: CGPoint(x: x + w + 213.5, y: 1000)); p.addLine(to: CGPoint(x: x + 212, y: 1000)); p.close()
+            l.path = p.cgPath; l.fillColor = c.cgColor; l.opacity = 0; return l
+        }
+        for i in 0..<n { let l = strip(i, Self.paper); strips.append(l); content.layer.addSublayer(l) }
+        let mask = CALayer(); mask.frame = all; for i in 0..<n { let l = strip(i, .black); holes.append(l); mask.addSublayer(l) }
+        let ink = [UIColor(red: 0.29, green: 0.15, blue: 0.86, alpha: 1), UIColor(red: 1, green: 0.16, blue: 0.48, alpha: 1)]
+        for (v, r) in [(white, ring), (color, turn)] {
+            v.frame = all; v.isOpaque = false; content.addSubview(v); let own = v === color
+            // olho do Vision, girando atrás do nome
+            r.path = UIBezierPath(ovalIn: CGRect(x: -168, y: -168, width: 336, height: 336)).cgPath; r.position = CGPoint(x: 800, y: 440); r.fillColor = nil; r.lineWidth = 20; r.lineDashPattern = [104, 38]; r.lineCap = .round
+            r.strokeColor = (own ? UIColor(red: 0.10, green: 0.76, blue: 0.95, alpha: 1) : UIColor(white: 1, alpha: 0.7)).cgColor; v.layer.addSublayer(r)
+            let art = UIView(frame: CGRect(x: 500, y: 300, width: 600, height: 280)); v.addSubview(art)
+            for (i, t) in ["VISION", "DANCE"].enumerated() {
+                let l = UILabel(frame: CGRect(x: 0, y: CGFloat(i) * 128, width: 600, height: 150)); l.textAlignment = .center
+                l.attributedText = NSAttributedString(string: t, attributes: [.font: Style.font(140, .black), .foregroundColor: own ? ink[i] : .white, .strokeColor: own ? Self.paper : .white, .strokeWidth: -5]); art.addSubview(l)
+            }
+            art.transform = CGAffineTransform(rotationAngle: -0.07)
+        }
+        white.layer.mask = mask
+        tag.frame = CGRect(x: 560, y: 640, width: 520, height: 70); content.addSubview(tag)
+        if let song {
+            let bar = UIView(frame: CGRect(x: 0, y: 4, width: 6, height: 58)); bar.backgroundColor = ink[1]; bar.layer.cornerRadius = 3; tag.addSubview(bar)
+            for (t, y, s, w) in [(song.name, CGFloat(0), CGFloat(30), UIFont.Weight.heavy), (song.by, 38, 21, .medium)] { let l = UILabel(frame: CGRect(x: 20, y: y, width: 500, height: s * 1.25)); l.text = t; l.font = Style.font(s, w); l.textColor = UIColor(red: 0.10, green: 0.07, blue: 0.24, alpha: 1); l.adjustsFontSizeToFitWidth = true; l.minimumScaleFactor = 0.6; tag.addSubview(l) }
+        }
         show(0)
     }
     required init?(coder: NSCoder) { fatalError() }
-    private func style(_ l: UILabel, _ t: String, _ s: CGFloat, _ c: UIColor) {
-        l.textAlignment = .center; l.attributedText = NSAttributedString(string: t, attributes: [.font: Style.font(s, .black), .foregroundColor: c, .strokeColor: UIColor.white, .strokeWidth: -4])
-        l.layer.shadowColor = UIColor(red: 0.18, green: 0.04, blue: 0.36, alpha: 1).cgColor; l.layer.shadowOpacity = 1; l.layer.shadowRadius = 2; l.layer.shadowOffset = CGSize(width: 0, height: s * 0.07); art.addSubview(l)
+    static func ramp(_ t: Float, _ a: Float, _ b: Float) -> Float { let k = min(1, max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k) }
+    /// Quanto a faixa i já cobre a vista, de 0 a 1.
+    static func cover(_ i: Int, _ t: Float) -> Float {
+        let f = Float(i) / Float(count - 1), j = Float((i * 7 + 3) % count) / Float(count - 1), a = 0.26 + 0.60 * (0.55 * f + 0.45 * j), z = 2.86 + 0.40 * f + 0.12 * j
+        return (0.5 * ramp(t, a, a + 0.08) + 0.5 * ramp(t, a + 0.24, a + 0.36)) * (1 - ramp(t, z, z + 0.12))
     }
     /// t = segundos desde o começo.
     func show(_ t: Float) {
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        for (i, l) in big.enumerated() {
-            let u = CGFloat(t - DanceGame.words[i])
-            // salta, passa um pouco do tamanho e assenta
-            let k = u <= 0 ? 0.01 : 1 + 0.55 * exp(-u * 9) * cos(u * 22) - exp(-u * 26)
-            l.alpha = u <= 0 ? 0 : 1; l.transform = CGAffineTransform(rotationAngle: (i % 2 == 0 ? -0.05 : 0.04)).scaledBy(x: max(0.01, k), y: max(0.01, k))
-        }
-        ring.transform = CATransform3DMakeRotation(CGFloat(t) * 2.2, 0, 0, 1); let end = CGFloat(DanceGame.opening - t); art.alpha = min(1, max(0, end / 0.35)); ring.opacity = Float(min(1, CGFloat(t) * 5))
+        for i in 0..<Self.count { let c = Self.cover(i, t); strips[i].opacity = c; holes[i].opacity = c > 0.02 ? 1 : 0 }
+        let out = 1 - Self.ramp(t, 2.95, 3.22), k = CGFloat(1 + 0.10 * exp(-max(0, t - 0.45) * 5)) + CGFloat(max(0, t - 1)) * 0.012
+        white.alpha = CGFloat(Self.ramp(t, 0.42, 0.55) * (1 - Self.ramp(t, 1.1, 1.35))); color.alpha = CGFloat(Self.ramp(t, 0.95, 1.25) * out); tag.alpha = CGFloat(Self.ramp(t, 0.9, 1.2) * out)
+        for v in [white, color] { v.subviews.first?.transform = CGAffineTransform(rotationAngle: -0.07).scaledBy(x: k, y: k) }
+        for r in [ring, turn] { r.transform = CATransform3DMakeRotation(CGFloat(t) * 1.6, 0, 0, 1) }
         CATransaction.commit()
     }
 }

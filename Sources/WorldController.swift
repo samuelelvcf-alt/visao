@@ -1344,8 +1344,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
         // no estádio, a janela vira o telão lá em cima
         if let g = game as? FootballGame, g.stadium != wasInside { wasInside = g.stadium; if let a = arenaPanel { if wasInside { place(a, 1.5, pitch: 0.34) } else { place(a, 1.1, pitch: 0.16) } } }
         if let d = game as? DanceGame, d.stage == .intro {
-            let l = danceLogo ?? LogoPanel(); if danceLogo == nil { danceLogo = l; add(l) }
-            l.show(d.intro); l.pose = .facing(eye, at: gameFrame.world(SIMD3(0, 0.30, -2.35)))
+            let l = danceLogo ?? LogoPanel(song: d.song); if danceLogo == nil { danceLogo = l; add(l) }
+            l.show(d.intro); l.pose = .facing(eye, at: gameFrame.world(SIMD3(0, 0.05, -2.35)))
         } else if let l = danceLogo { close(l); danceLogo = nil }
         if let d = game as? DanceGame, let s = d.sign {
             let n = nameTag ?? TagPanel(); if nameTag == nil { nameTag = n; add(n) }
