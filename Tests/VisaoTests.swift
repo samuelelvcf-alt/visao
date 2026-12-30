@@ -284,7 +284,7 @@ final class VisaoTests: XCTestCase {
             for id in f.apps { press(AppInfo.named(id).name) }
             press("Voltar")
         }
-        XCTAssertEqual(Set(opened), Set(AppInfo.all.map(\.id))); XCTAssertEqual(opened.count, AppInfo.all.count + 1, "o Vision Dance está na tela e na pasta")
+        XCTAssertEqual(Set(opened), Set(AppInfo.all.map(\.id))); XCTAssertEqual(opened.count, AppInfo.all.count, "cada aplicativo aparece uma vez só")
         press("Ambientes"); press("Praia"); XCTAssertEqual(went, [2])
         press("Pessoas"); press("Ana Souza"); XCTAssertEqual(p.tab, .people)
     }
@@ -480,7 +480,7 @@ final class VisaoTests: XCTestCase {
             }
             XCTAssertEqual(went, items.map(\.id))
         }
-        XCTAssertEqual(Experience.all.count, 32)
+        XCTAssertEqual(Experience.all.count, 33)
     }
 
     // MARK: cenas com objetos
@@ -953,6 +953,16 @@ final class VisaoTests: XCTestCase {
         } } }
         // o espelho troca as mãos de lado
         let b = c.body(0, 300, flip: false), m = c.body(0, 300, flip: true), p = c.pose(b), q = c.pose(m); XCTAssertEqual(p.hand[0].x, -q.hand[1].x, accuracy: 0.02); XCTAssertEqual(p.hand[0].y, q.hand[1].y, accuracy: 0.02)
+    }
+    func testInventeCriaMudaEObedece() {
+        let g = CreatorGame(); g.sync = true; g.hear("um gato com asas que me segue"); XCTAssertEqual(g.things.count, 1); let t = g.things[0]
+        XCTAssertEqual(t.inv.body, "bicho"); XCTAssertTrue(t.inv.features.contains("asas")); XCTAssertEqual(t.inv.motion, "segue"); XCTAssertGreaterThan(t.parts[0].mesh.count, 3000)
+        g.hear("faz ele azul"); XCTAssertEqual(g.things.count, 1); XCTAssertEqual(t.inv.colors[0], "2F6FED"); let s = t.inv.size; g.hear("maior"); XCTAssertGreaterThan(t.inv.size, s)
+        g.hear("quando eu tocar ele explode"); XCTAssertEqual(t.inv.rules.last?.act, "explode")
+        for _ in 0..<60 { g.update(dt: 1 / 60, eye: P3(0, 0, 0), hands: []) }; var h = GameHand(position: t.middle, time: 0, open: true); h.tip = t.middle; h.side = 1; for i in 0..<20 { h.time = Double(i) / 60; h.position = t.middle; h.tip = t.middle; g.update(dt: 1 / 60, eye: P3(0, 0, 0), hands: [h]) }
+        XCTAssertGreaterThan(t.gone, 0, "tocou, tem que explodir"); g.hear("desfaz"); g.hear("um robô gigante"); XCTAssertEqual(g.things.count, 2); g.hear("apaga tudo"); XCTAssertEqual(g.things.count, 0)
+        for b in Invention.bodies { var i = Invention(); i.body = b; i.features = ["olhos", "pernas", "asas"]; let m = Thing.make(i); XCTAssertGreaterThan(m.1[0].mesh.count, 900, b); XCTAssertFalse(m.1.contains { $0.mesh.contains { !$0.p.x.isFinite || !$0.n.y.isFinite } }, b) }
+        for d in Invention.details { var i = Invention(); i.features = [d]; XCTAssertGreaterThan(Mold.build(i).prims.count + Mold.build(i).limbs.count + Mold.build(i).eyes.count, 1, d) }
     }
     func testAberturaVemAntesDaMusica() {
         let g = DanceGame(song: Song(name: "Teste", by: "x", bpm: 116, kind: .tune(1))); g.start(); XCTAssertEqual(g.stage, .intro); XCTAssertEqual(g.events, ["abertura"]); XCTAssertNil(g.sign)

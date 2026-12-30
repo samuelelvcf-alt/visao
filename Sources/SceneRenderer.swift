@@ -43,7 +43,7 @@ final class SceneRenderer {
     private var loading = false
     static let samples = 4
     /// Jogos que ficam na sala. Os que atravessam a parede (fantasmas, lanternas, banda) não entram.
-    static let hidden: Set<Int> = [30, 31, 32, 33, 36, 37, 38, 39, 43, 44, 45, 46]
+    static let hidden: Set<Int> = [30, 31, 32, 33, 36, 37, 38, 39, 43, 44, 45, 46, 48]
 
     init(device: MTLDevice, source: String) { self.device = device; self.source = source }
 
@@ -56,6 +56,7 @@ final class SceneRenderer {
     static float3 bend(SV v, SI i, constant float4* S) {
         float4 q = float4(v.p.xyz, 1);
         if (v.u.z > 15.5 && v.u.z < 16.5) { float t = S[2].w; float k = q.y * q.y; q.x += k * 0.16 * sin(t * 0.9 + i.a.w * 1.7 + q.y * 2.2); q.z += k * 0.12 * cos(t * 0.7 + i.d.w * 1.3 + q.y * 1.8); }
+        if (v.u.z > 27.5 && v.u.z < 28.5) { float t = S[2].w, m = i.ex.x, y = max(q.y, 0.0), a = atan2(q.z, q.x), d = 0.75 + 0.35 * sin(a * 3.0 + i.ex.z) + 0.2 * sin(a * 7.0 + i.ex.z * 2.0); q.xz *= 1.0 + m * (1.15 * d) * exp(-y * 2.2); q.y *= 1.0 - m * (0.80 - 0.10 * d); q.x += i.ex.y * y * y * sin(t * 6.0 + y * 3.0 + i.ex.z); q.z += i.ex.y * y * y * 0.6 * cos(t * 5.0 + y * 2.0 + i.ex.z); }
         if (v.u.z > 3.5 && v.u.z < 4.5) { float w = q.z + 0.5; q.x += 0.085 * w * w * sin(i.ti.w - w * 3.4); }
         return float3(dot(i.a, q), dot(i.b, q), dot(i.d, q));
     }
@@ -242,6 +243,8 @@ final class SceneRenderer {
             guard let c = cache[s.key] else { continue }
             solids.append((c.buffer, c.count, list.count, s.shadow, s.soft, s.hide)); list.append(Inst(Item(shape: .box, p: P3(0, 0, 0), tint: s.tint, ext: s.ext), s.place ?? root))
         }
+        // criação apagada não fica ocupando memória
+        if g is CreatorGame, cache.count > 80 { let live = Set(g.solids.map(\.key)); for k in cache.keys where k.hasPrefix("cria") && !live.contains(k) { cache[k] = nil } }
         if list.isEmpty { list.append(Inst(Item(shape: .box, p: P3(0, -99, 0)), Root())) }
         guard let b = device.makeBuffer(bytes: list, length: list.count * MemoryLayout<Inst>.stride) else { return nil }
         return SceneFrame(arena: g, instances: b, groups: groups, solids: solids, people: dressed ? g.people : [], look: g.look, place: place)

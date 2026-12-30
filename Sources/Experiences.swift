@@ -64,6 +64,7 @@ struct Experience {
         Experience(id: 46, name: "Controle Remoto", symbol: "car.side.fill", top: 0x2E7BE8, bottom: 0x0E2A55, help: "Olhe para o chão, uns passos à frente. Dirija pela alavanca e pegue os cristais"),
         Experience(id: 47, name: "Vision Dance", symbol: "figure.dance", top: 0xE0359A, bottom: 0x3A1470, help: "Imite quem está no meio, como num espelho. Afaste os móveis e tenha espaço em volta"),
         Experience(id: 35, name: "Banda no ar", symbol: "pianokeys", top: 0x8A3FD6, bottom: 0x1E1038, help: "Bata nos tambores e aperte as teclas com a ponta do dedo")
+        , Experience(id: 48, name: "Invente", symbol: "wand.and.stars", top: 0x7B4DFF, bottom: 0x1B1048, help: "Aperte Falar e peça qualquer coisa. Ela nasce na sua frente")
     ]
     static let all = room + hands + beasts + rides + real
     static func make(_ id: Int) -> Arena {
@@ -94,6 +95,7 @@ struct Experience {
         case 45: return PaintGame()
         case 46: return RemoteGame()
         case 47: return DanceGame()
+        case 48: return CreatorGame()
         default: return RideGame(kind: id - 20)
         }
     }

@@ -5,7 +5,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "10.4"
+    MARKETING_VERSION: "11.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     GENERATE_INFOPLIST_FILE: "NO"
@@ -35,6 +35,7 @@ targets:
         NSLocalNetworkUsageDescription: Para o seu computador mandar objetos e outro celular mandar fotos para o Vision.
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
         NSMicrophoneUsageDescription: Para gravar a sua voz junto com o vídeo da tela, achar a batida da música na dança (nada é guardado) e para sites que usam o microfone.
+        NSSpeechRecognitionUsageDescription: Para entender o que você pede no aplicativo Invente.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         NSPhotoLibraryAddUsageDescription: Para guardar os vídeos gravados no app Fotos.

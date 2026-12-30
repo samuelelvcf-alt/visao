@@ -14,6 +14,9 @@ jobs:
       - name: Rede neural de distância (site da Apple)
         run: |
           mkdir -p Sources/Modelo && curl -fsSL --retry 4 -o m.zip https://ml-assets.apple.com/coreml/models/Image/DepthEstimation/DepthAnything/DepthAnythingV2SmallF16P6.mlpackage.zip && unzip -qo m.zip -d Sources/Modelo && rm -rf m.zip Sources/Modelo/__MACOSX; find Sources/Modelo -maxdepth 2
+      - name: Xcode mais novo da máquina
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1); sudo xcode-select -s "$X"; xcodebuild -version; xcrun --sdk iphoneos --show-sdk-version
       - run: brew install xcodegen && xcodegen generate && xcodebuild -version
       - name: Montar para o iPhone (sem assinatura)
         run: |

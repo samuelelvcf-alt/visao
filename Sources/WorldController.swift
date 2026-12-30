@@ -413,7 +413,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         panels.removeAll { $0 === p }
         if p === score { score = nil; game = nil }
         if p === arenaPanel {
-            (game as? PadArena)?.leave(); if game is DanceGame { stopDance() }
+            (game as? PadArena)?.leave(); if game is DanceGame { stopDance() }; if game is CreatorGame { Listener.shared.cancel(); Voice.shared.stop() }
             arenaPanel = nil; game = nil; experience = nil; trackBuffer = nil
             wantsPlanes = false
             Music.shared.stop(); PCServer.shared.stop(); OpenUpGame.address = nil
@@ -1057,6 +1057,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         if g is RoomReader { if g is LavaRunGame { scanner.prepare() }; planesAt = 0; pin = nil }
         if let f = g as? PhotoSpace { startPhoto(f) }
+        if let c = g as? CreatorGame { startCreator(c) }
         FootballGame.onWatch = { [weak self] m in DispatchQueue.main.async { self?.watchMatch(m) } }
         FootballGame.onList = { [weak self] in DispatchQueue.main.async { guard let self else { return }; if let a = self.arenaPanel { self.close(a) }; self.open(AppInfo.named("futebol")) } }
         if g is OpenUpGame { startPC() }
@@ -1068,7 +1069,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
                                       mirror: { [weak self] in change { $0.mirror.toggle() }; let on = (self?.game as? SculptGame)?.mirror ?? false; self?.hint(on ? "Espelho ligado: desenha dos dois lados" : "Espelho desligado", 2); return on },
                                       undo: { Sculpture.shared.undo() }, clear: { Sculpture.shared.clear() })
         }
-        let once = g is LavaRunGame || g is CleanGame || g is PhotoSpace || g is FootballGame || g is OpenUpGame || g is TrackGame || g is CityGame || g is BlockGame || g is BandGame
+        let once = g is LavaRunGame || g is CleanGame || g is PhotoSpace || g is FootballGame || g is OpenUpGame || g is TrackGame || g is CityGame || g is BlockGame || g is BandGame || g is CreatorGame
         let p = (g as? Buttoned).map { b in ArenaPanel(title: e.name, game: b, again: once ? nil : { [weak self] in DispatchQueue.main.async { self?.startExperience(id, restart: true) } }) } ?? ArenaPanel(title: e.name, again: g is SculptGame ? nil : { [weak self] in DispatchQueue.main.async { self?.startExperience(id, restart: true) } }, sculpt: tools)
         arenaPanel = p
         add(p)
@@ -1076,6 +1077,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         p.pose = .facing(eye, at: (g is SculptGame ? here : gameFrame).world(at))
         if g is SceneArena { place(p, g is GhostGame ? 1.5 : 1.0, pitch: g is GhostGame ? 0.24 : (g is BandGame ? 0.16 : 0.12)); if g is GhostGame { p.metersPerPoint *= 0.95 } } else if g is RideGame { p.metersPerPoint *= 0.72 } else if !vr { p.metersPerPoint *= g is SculptGame ? 0.8 : 0.85 }
         if g is PhotoSpace { place(p, 0.95, yaw: 0.52, pitch: 0.0); p.metersPerPoint *= 0.8 } // ao lado, para não tampar a foto
+        if g is CreatorGame { place(p, 0.95, yaw: 0.55, pitch: 0.0); p.metersPerPoint *= 0.85 } // ao lado, para a criação nascer na frente
         if g is OpenUpGame { place(p, 1.35, yaw: 0.36, pitch: 0.02); p.metersPerPoint *= 0.95 } // ao lado do objeto
         if !restart, !e.help.isEmpty { hint(e.help, 6) }
         wantsPlanes = true
@@ -1107,6 +1109,22 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         return nil
     }
+    // MARK: invente
+
+    /// Liga o microfone, a inteligência do iPhone e a voz no aplicativo de criar.
+    private func startCreator(_ c: CreatorGame) {
+        guard demo == nil else { return }
+        Genius.warm(); if let m = Genius.missing { c.say(m, 9) }
+        c.think = { s, old, done in Genius.think(s, old, done) }
+        c.speak = { t, loud in Voice.shared.say(t, loud: loud) }
+        c.onTalk = { [weak c] on in
+            guard let c else { return }
+            guard on else { Listener.shared.stop(); return }
+            Voice.shared.stop(); c.ear = .on; c.heard = ""
+            Listener.shared.start(partial: { [weak c] t in c?.heard = t }, end: { [weak c] t, why in guard let c else { return }; c.ear = .off; if let why { c.say(why, 7) } else { c.hear(t ?? "") } })
+        }
+    }
+
     // MARK: dança
 
     private func startDance(_ d: DanceGame) {
@@ -1351,6 +1369,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
             let n = nameTag ?? TagPanel(); if nameTag == nil { nameTag = n; add(n) }
             n.show(s.text); n.metersPerPoint = 0.0021; n.pose = .facing(eye, at: gameFrame.world(s.at)); return
         }
+        if let c = game as? CreatorGame, let s = c.sign {
+            let n = nameTag ?? TagPanel(); if nameTag == nil { nameTag = n; add(n) }
+            let w = gameFrame.world(s.at); n.show(s.text); n.metersPerPoint = 0.00085 * max(0.7, simd_length(w - eye)); n.pose = .facing(eye, at: w); return
+        }
         guard let t = (game as? FootballGame)?.tag else { if let n = nameTag { nameTag = nil; close(n) }; return }
         let n = nameTag ?? TagPanel()
         if nameTag == nil { nameTag = n; add(n) }
@@ -1532,6 +1554,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             measureRoom()
             g = game ?? g
             if let p = g as? Placeable { findSpot(p) }
+            (g as? CreatorGame)?.forward = gameFrame.localDir(-camera.columns.2.xyz)
             (g as? GhostGame)?.forward = gameFrame.localDir(-camera.columns.2.xyz)
             keepPanel(g)
         }
@@ -2423,6 +2446,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if let g = game as? OpenUpGame { g.demo(Int(t) % 5, open: t >= 5 ? 1 : 0) }
         if let g = game as? GhostGame { g.add(at: -0.1, kind: 0) }
         if game is TrackGame { let l = TrackLine.shared; l.clear(); for i in 0...330 { let a = Float(i) / 330 * 6.2; let p = SIMD3<Float>(0.45 * cos(a), -0.30 + 0.14 * sin(a * 2), -1.0 + 0.30 * sin(a)); if i == 0 { l.begin(at: p) } else { l.extend(to: p) } }; l.finish(); (game as? TrackGame)?.start() }
+        if let c = game as? CreatorGame {
+            let l = [["um relógio que derrete", "um gato com asas", "um hambúrguer com olhos e bigode"], ["um dragão vermelho pegando fogo", "um monstro peludo roxo com chifres e um olho só", "um polvo de ouro com cartola"]]
+            c.demo(l[Int(t) % 2]); for _ in 0..<150 { c.update(dt: 1 / 60, eye: .zero, hands: []); c.events = [] }; showTag(); return
+        }
         if let k = game as? PadArena, var g = game {
             func two(_ q: Float) -> [GameHand] { (0..<2).map { s in var h = GameHand(position: SIMD3((s == 0 ? -0.17 : 0.17) + 0.05 * sin(q * 9), -0.16 + 0.05 * cos(q * 7), -0.45), time: Double(q), open: false); h.side = s; h.lean = simd_normalize(SIMD3(s == 0 ? -0.2 : 0.2, 1, 0)); return h } }
             if let d = g as? DanceGame { if t >= 1000 { d.open(at: t - 1000); game = d; showTag(); return }; let k = Int(t) / 100; for _ in 0..<k { d.buttons.last?.act() }; d.skip(to: t.truncatingRemainder(dividingBy: 100)); d.update(dt: 1 / 60, eye: .zero, hands: two(9)); d.events = []; gameHands = two(99); return }
