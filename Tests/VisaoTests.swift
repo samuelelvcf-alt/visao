@@ -986,8 +986,10 @@ final class VisaoTests: XCTestCase {
         XCTAssertEqual(s.tiles.reduce(0) { $0 + $1.part.width * $1.part.height }, 1, accuracy: 0.001)
         s.turn(); XCTAssertEqual(s.sheet.x / s.sheet.y, 1 / 0.75, accuracy: 0.02); XCTAssertTrue(s.takesDrag); s.locked = true; XCTAssertFalse(s.takesDrag)
         // contorno: fundo transparente, traço aparece
-        let t = SketchPanel.trace(SketchPanel.upright(i))!; let v = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 800)).image { _ in UIImage(cgImage: t).draw(at: .zero) }.cgImage!, d = v.dataProvider!.data! as Data, bpr = v.bytesPerRow, bpp = v.bitsPerPixel / 8
-        func alpha(_ x: Int, _ y: Int) -> Int { Int(d[y * bpr * v.height / 800 + x * bpp * v.width / 600 + 3]) }
+        let t = SketchPanel.trace(SketchPanel.upright(i))!; var px = [UInt8](repeating: 0, count: 600 * 800 * 4)
+        let g2 = CGContext(data: &px, width: 600, height: 800, bitsPerComponent: 8, bytesPerRow: 2400, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        g2.draw(t, in: CGRect(x: 0, y: 0, width: 600, height: 800)); g2.flush()
+        func alpha(_ x: Int, _ y: Int) -> Int { Int(px[(y * 600 + x) * 4 + 3]) }
         XCTAssertLessThan(alpha(300, 400), 20); XCTAssertLessThan(alpha(40, 40), 20); XCTAssertGreaterThan((140...162).map { alpha($0, 400) }.max()!, 90)
     }
     func testInventeCriaMudaEObedece() {

@@ -104,7 +104,7 @@ final class SketchPanel: Panel {
     func scale(by k: Float) { scale(to: k, from: sheet, zoom: zoom) }
     func turn() { turns = (turns + 1) % 4; if kind == .wall { sheet = SIMD2(sheet.y, sheet.x) } else if !snapped { let p = pose; let z = zoom; setKind(kind); pose = p; zoom = z }; draw(); fit() }
     func mirror() { flipped.toggle(); draw() }
-    func setLook(_ l: Look) { if l == .lines, look == .lines { ink = (ink + 1) % Self.inks.count }; look = l; draw() }
+    func setLook(_ l: Look) { if l == .lines, look == .lines { ink = (ink + 1) % Self.inks.count }; if (l == .lines) != (look == .lines) { opacity = l == .lines ? 0.95 : 0.5 }; look = l; draw() } // linha fina precisa aparecer bem
     var lookText: String { look == .color ? "Colorido" : look == .gray ? "Sem cor" : "Contorno, linha \(Self.inks[ink].0)" }
 
     /// Moldura do tamanho da folha, com alças nos cantos e nos lados.
@@ -154,9 +154,9 @@ final class SketchPanel: Panel {
     /// Só as linhas, sobre fundo transparente.
     static func trace(_ c: CGImage) -> CGImage? {
         let i = CIImage(cgImage: c), e = i.extent, g = CIFilter.colorControls(); g.inputImage = i; g.saturation = 0; guard let m = g.outputImage else { return nil }
-        let r = Float(max(e.width, e.height)) / 260
+        let r = Float(max(e.width, e.height)) / 95
         // compara cada ponto com a vizinhança: onde escurece de repente, é traço
-        let soft = CIFilter.gaussianBlur(); soft.inputImage = m.clampedToExtent(); soft.radius = max(0.8, r * 0.22)
+        let soft = CIFilter.gaussianBlur(); soft.inputImage = m.clampedToExtent(); soft.radius = max(0.8, r * 0.075)
         let wide = CIFilter.gaussianBlur(); wide.inputImage = m.clampedToExtent(); wide.radius = max(2, r)
         guard let a = soft.outputImage?.cropped(to: e), let b = wide.outputImage?.cropped(to: e) else { return nil }
         let d = CIFilter.subtractBlendMode(); d.inputImage = a; d.backgroundImage = b; guard let x = d.outputImage else { return nil }

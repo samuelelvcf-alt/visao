@@ -1412,7 +1412,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             case .spin(let r): let q = simd_quatf(angle: r * (s.kind == .wall ? 1 : 0.5) * .pi / 180, axis: s.pose.normal); s.pose.right = q.act(s.pose.right); s.pose.up = q.act(s.pose.up); s.snapped = false; self.pinSketch()
             }
         }
-        sketchTools = t; add(t); place(t, 0.80, yaw: -0.62, pitch: s.kind == .wall ? 0 : 0.25)
+        sketchTools = t; add(t); place(t, 0.80, yaw: -0.50, pitch: s.kind == .wall ? 0 : 0.10)
     }
     private func lockSketch(_ on: Bool) {
         guard let s = sketch else { return }
@@ -1420,7 +1420,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if on {
             if let t = sketchTools { close(t) }
             let b = SketchBar(s, unlock: { [weak self] in self?.lockSketch(false) }, find: { [weak self] in self?.seekSheet() })
-            sketchBar = b; add(b); place(b, 0.80, pitch: s.kind == .wall ? 0.42 : 0.55)
+            sketchBar = b; add(b); place(b, 0.80, pitch: 0.36)
         } else { if let b = sketchBar { close(b) }; showSketchTools() }
         sketchSwap = false; Sound.shared.play("clique")
     }
