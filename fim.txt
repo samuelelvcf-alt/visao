@@ -1,0 +1,25 @@
+2026-12-31 03:14:05.684947+0000 Visao[99710:325127] [assertion] Error acquiring assertion: <Error Domain=RBSServiceErrorDomain Code=1 "((target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.rendering AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.networking AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.webcontent))" UserInfo={NSLocalizedFailureReason=((target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.rendering AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.networking AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.webcontent))}>
+2026-12-31 03:14:05.685445+0000 Visao[99710:325127] [ProcessSuspension] 0x12f138600 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=37120, error: (null)
+2026-12-31 03:14:05.732397+0000 Visao[99710:243142] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x600000dc3db0 {Error Domain=RBSRequestErrorDomain Code=4 "Target process has a higher termination resistance than the termination context" UserInfo={NSLocalizedFailureReason=Target process has a higher termination resistance than the termination context}}}
+2026-12-31 03:14:05.733052+0000 Visao[99710:243142] [Process] 0x12f1001e0 - GPUProcessProxy::gpuProcessExited: reason=IdleExit
+2026-12-31 03:14:05.733359+0000 Visao[99710:243142] [Process] 0x12f0ac0c0 - [PID=0] WebProcessProxy::gpuProcessExited: reason=IdleExit
+2026-12-31 03:14:05.753373+0000 Visao[99710:243142] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x600000d36100 {Error Domain=RBSRequestErrorDomain Code=4 "Target process has a higher termination resistance than the termination context" UserInfo={NSLocalizedFailureReason=Target process has a higher termination resistance than the termination context}}}
+2026-12-31 03:14:05.863585+0000 Visao[99710:243142] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x600000cbd200 {Error Domain=RBSRequestErrorDomain Code=4 "Target process has a higher termination resistance than the termination context" UserInfo={NSLocalizedFailureReason=Target process has a higher termination resistance than the termination context}}}
+2026-12-31 03:14:06.881349+0000 Visao[99710:243142] [Process] WebContent process (0x12f0ac0c0) took 1.763529 seconds to launch
+2026-12-31 03:14:08.109153+0000 Visao[99710:243142] [Process] GPU process (0x12f1001e0) took 1.062542 seconds to launch
+2026-12-31 03:14:08.957706+0000 Visao[99710:243142] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x600000daa7f0 {Error Domain=RBSRequestErrorDomain Code=3 "No such process found" UserInfo={NSLocalizedFailureReason=No such process found}}}
+ERRO? YouTube: 70 elementos, título YouTube
+Test Case '-[VisaoTests.VisaoTests testYouTubeCarrega]' passed (4.495 seconds).
+Test Suite 'VisaoTests' failed at 2026-12-31 03:14:09.590.
+	 Executed 108 tests, with 1 test skipped and 1 failure (0 unexpected) in 798.549 (798.801) seconds
+Test Suite 'VisaoTests.xctest' failed at 2026-12-31 03:14:09.591.
+	 Executed 108 tests, with 1 test skipped and 1 failure (0 unexpected) in 798.549 (798.803) seconds
+Test Suite 'All tests' failed at 2026-12-31 03:14:09.592.
+	 Executed 108 tests, with 1 test skipped and 1 failure (0 unexpected) in 798.549 (798.806) seconds
+2026-12-31 03:14:09.617845+0000 Visao[99710:258843] [ProcessSuspension] WebContent[37467] 0x10f048150 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-31 03:14:09.642777+0000 Visao[99710:326235] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 37467 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 37467 does not exist}>
+2026-12-31 03:14:09.643223+0000 Visao[99710:326235] [ProcessSuspension] 0x12f1386c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=37467, error: (null)
+2026-12-31 03:14:09.655712+0000 Visao[99710:326235] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 37467 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 37467 does not exist}>
+2026-12-31 03:14:09.656144+0000 Visao[99710:326235] [ProcessSuspension] 0x12f138780 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=37467, error: (null)
+** BUILD INTERRUPTED **
+TESTES: falhou ou demorou demais
