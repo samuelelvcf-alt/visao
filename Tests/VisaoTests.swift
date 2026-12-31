@@ -957,12 +957,23 @@ final class VisaoTests: XCTestCase {
     func testRascunhoEncaixaNaFolha() {
         // uma A4 de verdade na mesa, meio torta: os cantos têm que devolver o mesmo lugar
         let eye = SIMD3<Float>(0.1, 1.3, 0.2), c = SIMD3<Float>(0.18, 0.82, -0.25), q = simd_quatf(angle: 0.3, axis: SIMD3(0, 1, 0)), up = q.act(SIMD3(0, 0, -1)), r = q.act(SIMD3(1, 0, 0))
-        for turn in 0..<4 { for (w, h) in [(Float(0.21), Float(0.297)), (0.297, 0.21)] {
-            var k = [c - r * w / 2 + up * h / 2, c + r * w / 2 + up * h / 2, c + r * w / 2 - up * h / 2, c - r * w / 2 - up * h / 2].map { simd_normalize($0 - eye) }; k = Array(k[turn...] + k[..<turn])
-            let s = Sheet.solve(k, eye: eye, away: SIMD3(0, 0, -1), short: 0.21, long: 0.297); XCTAssertNotNil(s); guard let s else { continue }
-            XCTAssertLessThan(simd_length(s.center - c), 0.001); XCTAssertGreaterThan(simd_dot(s.up, up), 0.9999); XCTAssertEqual(s.size.x, w, accuracy: 0.0001); XCTAssertLessThan(s.error, 0.001); XCTAssertGreaterThan(simd_dot(s.pose.right, r), 0.9999) } }
+        func corners(_ w: Float, _ h: Float) -> [SIMD3<Float>] {
+            let x: SIMD3<Float> = r * (w / 2), y: SIMD3<Float> = up * (h / 2)
+            let l: [SIMD3<Float>] = [c - x + y, c + x + y, c + x - y, c - x - y]
+            return l.map { (p: SIMD3<Float>) -> SIMD3<Float> in simd_normalize(p - eye) }
+        }
+        let away = SIMD3<Float>(0, 0, -1), sizes: [SIMD2<Float>] = [SIMD2(0.21, 0.297), SIMD2(0.297, 0.21)]
+        for turn in 0..<4 {
+            for z in sizes {
+                let k = corners(z.x, z.y), k2 = Array(k[turn...]) + Array(k[..<turn])
+                guard let s = Sheet.solve(k2, eye: eye, away: away, short: 0.21, long: 0.297) else { XCTFail("não achou"); continue }
+                XCTAssertLessThan(simd_length(s.center - c), 0.001); XCTAssertGreaterThan(simd_dot(s.up, up), 0.9999); XCTAssertEqual(s.size.x, z.x, accuracy: 0.0001)
+                XCTAssertLessThan(s.error, 0.001); XCTAssertGreaterThan(simd_dot(s.pose.right, r), 0.9999)
+            }
+        }
         // um quadrado não é folha
-        let bad = [c - r * 0.1 + up * 0.1, c + r * 0.1 + up * 0.1, c + r * 0.1 - up * 0.1, c - r * 0.1 - up * 0.1].map { simd_normalize($0 - eye) }; XCTAssertGreaterThan(Sheet.solve(bad, eye: eye, away: SIMD3(0, 0, -1), short: 0.21, long: 0.297)?.error ?? 1, 0.14)
+        let square = Sheet.solve(corners(0.2, 0.2), eye: eye, away: away, short: 0.21, long: 0.297)
+        XCTAssertGreaterThan(square?.error ?? 1, 0.14)
     }
     func testRascunhoEsticaGiraETrava() {
         let i = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 800)).image { x in UIColor.white.setFill(); x.fill(CGRect(x: 0, y: 0, width: 600, height: 800)); UIColor.black.setStroke(); let p = UIBezierPath(ovalIn: CGRect(x: 150, y: 200, width: 300, height: 400)); p.lineWidth = 12; p.stroke() }
