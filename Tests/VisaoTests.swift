@@ -954,6 +954,31 @@ final class VisaoTests: XCTestCase {
         // o espelho troca as mãos de lado
         let b = c.body(0, 300, flip: false), m = c.body(0, 300, flip: true), p = c.pose(b), q = c.pose(m); XCTAssertEqual(p.hand[0].x, -q.hand[1].x, accuracy: 0.02); XCTAssertEqual(p.hand[0].y, q.hand[1].y, accuracy: 0.02)
     }
+    func testRascunhoEncaixaNaFolha() {
+        // uma A4 de verdade na mesa, meio torta: os cantos têm que devolver o mesmo lugar
+        let eye = SIMD3<Float>(0.1, 1.3, 0.2), c = SIMD3<Float>(0.18, 0.82, -0.25), q = simd_quatf(angle: 0.3, axis: SIMD3(0, 1, 0)), up = q.act(SIMD3(0, 0, -1)), r = q.act(SIMD3(1, 0, 0))
+        for turn in 0..<4 { for (w, h) in [(Float(0.21), Float(0.297)), (0.297, 0.21)] {
+            var k = [c - r * w / 2 + up * h / 2, c + r * w / 2 + up * h / 2, c + r * w / 2 - up * h / 2, c - r * w / 2 - up * h / 2].map { simd_normalize($0 - eye) }; k = Array(k[turn...] + k[..<turn])
+            let s = Sheet.solve(k, eye: eye, away: SIMD3(0, 0, -1), short: 0.21, long: 0.297); XCTAssertNotNil(s); guard let s else { continue }
+            XCTAssertLessThan(simd_length(s.center - c), 0.001); XCTAssertGreaterThan(simd_dot(s.up, up), 0.9999); XCTAssertEqual(s.size.x, w, accuracy: 0.0001); XCTAssertLessThan(s.error, 0.001); XCTAssertGreaterThan(simd_dot(s.pose.right, r), 0.9999) } }
+        // um quadrado não é folha
+        let bad = [c - r * 0.1 + up * 0.1, c + r * 0.1 + up * 0.1, c + r * 0.1 - up * 0.1, c - r * 0.1 - up * 0.1].map { simd_normalize($0 - eye) }; XCTAssertGreaterThan(Sheet.solve(bad, eye: eye, away: SIMD3(0, 0, -1), short: 0.21, long: 0.297)?.error ?? 1, 0.14)
+    }
+    func testRascunhoEsticaGiraETrava() {
+        let i = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 800)).image { x in UIColor.white.setFill(); x.fill(CGRect(x: 0, y: 0, width: 600, height: 800)); UIColor.black.setStroke(); let p = UIBezierPath(ovalIn: CGRect(x: 150, y: 200, width: 300, height: 400)); p.lineWidth = 12; p.stroke() }
+        let s = SketchPanel(i); XCTAssertEqual(s.sheet.x, 0.21); XCTAssertEqual(s.sheet.y, 0.297); XCTAssertEqual(Float(s.box.width) * s.metersPerPoint, 0.21, accuracy: 0.0005); XCTAssertLessThanOrEqual(s.art.x, 0.2101); XCTAssertLessThanOrEqual(s.art.y, 0.2971); XCTAssertEqual(s.tiles.count, 1)
+        s.setKind(.wall); s.pose = Pose(position: SIMD3(0, 0, -2), right: SIMD3(1, 0, 0), up: SIMD3(0, 1, 0), normal: SIMD3(0, 0, 1)); let a = s.sheet; XCTAssertGreaterThan(s.tiles.count, 8); XCTAssertEqual(a.x / a.y, 0.75, accuracy: 0.01)
+        // puxa a beirada direita até o dobro: cresce para todos os lados
+        let g = SketchGrab(s, .zero, simd_normalize(SIMD3(a.x / 2, 0, -2)))!; XCTAssertTrue(g.edge); g.move(s, .zero, simd_normalize(SIMD3(a.x, 0, -2))); XCTAssertEqual(s.sheet.x, a.x * 2, accuracy: 0.01); XCTAssertEqual(s.sheet.y, a.y * 2, accuracy: 0.01); XCTAssertLessThan(simd_length(s.pose.position - SIMD3(0, 0, -2)), 0.001)
+        let m = SketchGrab(s, .zero, SIMD3(0, 0, -1))!; XCTAssertFalse(m.edge); m.move(s, .zero, simd_normalize(SIMD3(0.5, 0.2, -2))); XCTAssertEqual(s.pose.position.x, 0.5, accuracy: 0.001); XCTAssertEqual(s.pose.position.y, 0.2, accuracy: 0.001)
+        // os pedaços juntos cobrem o desenho inteiro
+        XCTAssertEqual(s.tiles.reduce(0) { $0 + $1.part.width * $1.part.height }, 1, accuracy: 0.001)
+        s.turn(); XCTAssertEqual(s.sheet.x / s.sheet.y, 1 / 0.75, accuracy: 0.02); XCTAssertTrue(s.takesDrag); s.locked = true; XCTAssertFalse(s.takesDrag)
+        // contorno: fundo transparente, traço aparece
+        let t = SketchPanel.trace(SketchPanel.upright(i))!; let v = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 800)).image { _ in UIImage(cgImage: t).draw(at: .zero) }.cgImage!, d = v.dataProvider!.data! as Data, bpr = v.bytesPerRow, bpp = v.bitsPerPixel / 8
+        func alpha(_ x: Int, _ y: Int) -> Int { Int(d[y * bpr * v.height / 800 + x * bpp * v.width / 600 + 3]) }
+        XCTAssertLessThan(alpha(300, 400), 20); XCTAssertLessThan(alpha(40, 40), 20); XCTAssertGreaterThan((140...162).map { alpha($0, 400) }.max()!, 90)
+    }
     func testInventeCriaMudaEObedece() {
         let g = CreatorGame(); g.sync = true; g.hear("um gato com asas que me segue"); XCTAssertEqual(g.things.count, 1); let t = g.things[0]
         XCTAssertEqual(t.inv.body, "bicho"); XCTAssertTrue(t.inv.features.contains("asas")); XCTAssertEqual(t.inv.motion, "segue"); XCTAssertGreaterThan(t.parts[0].mesh.count, 3000)

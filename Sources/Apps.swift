@@ -53,6 +53,7 @@ struct AppInfo {
         AppInfo(id: "luta", name: "Luta", symbol: "figure.boxing", color: c(0xB02A37)),
         AppInfo(id: "jogos", name: "Jogos", symbol: "gamecontroller.fill", color: c(0x6C47E0), url: "https://poki.com/br"),
         AppInfo(id: "fotos", name: "Fotos", symbol: "photo.fill", color: c(0xF08A24)),
+        AppInfo(id: "rascunhos", name: "Rascunhos", symbol: "scribble.variable", color: c(0x0F9D8A)),
         AppInfo(id: "web", name: "Navegador", symbol: "globe", color: c(0x2673E8), url: "https://www.google.com.br"),
         AppInfo(id: "bolsa", name: "Bolsa", symbol: "chart.xyaxis.line", color: c(0x0E7F63), url: "https://br.tradingview.com/chart/?symbol=BMFBOVESPA%3AIBOV"),
         AppInfo(id: "mapa", name: "Mapa", symbol: "map.fill", color: c(0x3E9C46), url: "https://www.google.com/maps/@-21.5514,-45.4303,14z"),
@@ -79,7 +80,7 @@ struct Folder {
         Folder(name: "Jogos com Controle", apps: ["danca", "lanternas", "sucos", "arco", "tinta", "remoto"])
     ]
     /// Tela inicial: aplicativo solto ou pasta (número).
-    static let home: [(app: String?, folder: Int)] = [("youtube", 0), ("cinema", 0), ("multiverso", 0), ("futebol", 0), ("invente", 0), (nil, 0), (nil, 1), (nil, 2), (nil, 3), ("fotos", 0), ("foto3d", 0), ("sono", 0), (nil, 5), ("gravar", 0), (nil, 4), ("ajustes", 0)]
+    static let home: [(app: String?, folder: Int)] = [("youtube", 0), ("cinema", 0), ("multiverso", 0), ("futebol", 0), ("invente", 0), (nil, 0), (nil, 1), (nil, 2), (nil, 3), ("rascunhos", 0), ("fotos", 0), ("foto3d", 0), ("sono", 0), (nil, 5), ("gravar", 0), (nil, 4), ("ajustes", 0)]
 }
 
 enum Clock {
@@ -126,10 +127,10 @@ final class PhotosPanel: Panel {
     private var nav: [VButton] = []
     private let side: CGFloat = 232
 
-    private let films: Bool
-    init(films: Bool = false) {
-        self.films = films
-        super.init(appID: films ? "f-meus" : "fotos", title: films ? "Meus vídeos" : "Fotos", size: CGSize(width: 1010, height: 780), width: 0.6)
+    private let films: Bool, pick: ((UIImage) -> Void)?
+    init(films: Bool = false, pick: ((UIImage) -> Void)? = nil) {
+        self.films = films; self.pick = pick
+        super.init(appID: films ? "f-meus" : pick != nil ? "rascunhos" : "fotos", title: films ? "Meus vídeos" : pick != nil ? "Rascunhos: escolha a foto" : "Fotos", size: CGSize(width: 1010, height: 780), width: 0.6)
         scroll.frame = content.bounds
         content.addSubview(scroll)
         big.frame = content.bounds
@@ -166,8 +167,8 @@ final class PhotosPanel: Panel {
                 }
                 let o = PHFetchOptions()
                 o.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-                o.fetchLimit = self.films ? 120 : 60
-                if self.films { o.predicate = NSPredicate(format: "mediaType = %d", PHAssetMediaType.video.rawValue) }
+                o.fetchLimit = self.films ? 120 : self.pick != nil ? 300 : 60
+                if self.films { o.predicate = NSPredicate(format: "mediaType = %d", PHAssetMediaType.video.rawValue) } else if self.pick != nil { o.predicate = NSPredicate(format: "mediaType = %d", PHAssetMediaType.image.rawValue) }
                 PHAsset.fetchAssets(with: o).enumerateObjects { a, _, _ in self.assets.append(a) }
                 self.info.text = self.assets.isEmpty ? self.films ? "Nenhum vídeo no app Fotos deste iPhone." : "Nenhuma foto encontrada." : nil
                 for (i, a) in self.assets.enumerated() {
@@ -176,7 +177,7 @@ final class PhotosPanel: Panel {
                     b.clipsToBounds = true
                     b.icon.contentMode = .scaleAspectFill
                     self.scroll.addSubview(b)
-                    PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: 500, height: 500), contentMode: .aspectFill, options: self.net()) { im, _ in b.icon.image = im }
+                    PHImageManager.default().requestImage(for: a, targetSize: self.pick != nil ? CGSize(width: 240, height: 240) : CGSize(width: 500, height: 500), contentMode: .aspectFill, options: self.net()) { im, _ in b.icon.image = im }
                     if a.mediaType == .video {
                         let p = UIImageView(image: UIImage(systemName: "play.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 54)))
                         p.tintColor = .white
@@ -195,7 +196,14 @@ final class PhotosPanel: Panel {
     private func showGrid() { stop(); big.isHidden = true; nav.forEach { $0.isHidden = true }; scroll.isHidden = false }
     private func step(_ d: Int) { if !assets.isEmpty { show((index + d + assets.count) % assets.count) } }
 
+    private var choosing = false
     private func show(_ i: Int) {
+        if let pick {
+            guard !choosing else { return }; choosing = true; info.text = "Abrindo a foto…"; info.backgroundColor = UIColor(white: 0, alpha: 0.6)
+            let o = net(); o.deliveryMode = .highQualityFormat; o.resizeMode = .exact
+            PHImageManager.default().requestImage(for: assets[i], targetSize: CGSize(width: 2800, height: 2800), contentMode: .aspectFit, options: o) { [weak self] im, _ in DispatchQueue.main.async { guard let self else { return }; self.choosing = false; self.info.backgroundColor = nil; if let im { self.info.text = nil; pick(im) } else { self.info.text = "Não consegui abrir esta foto. Escolha outra." } } }
+            return
+        }
         stop()
         index = i
         scroll.isHidden = true

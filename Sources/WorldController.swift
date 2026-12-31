@@ -98,6 +98,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
     // clima da casa e menu da mão
     private var weather = Weather(), orbs: [OrbPanel] = [], orbTime: Float = 0, houseFloor: Float = -1.35, houseAt = 0.0
     private var brightness: Float = 1, loud: Float = 1
+    // rascunho na folha ou na parede
+    private var sketch: SketchPanel?, sketchTools: SketchTools?, sketchBar: SketchBar?, sketchPin: ARAnchor?, sketchSwap = false
+    private var seekUntil = 0.0, seekAt = 0.0, seekBusy = false, seekHits: [Sheet.Spot] = []
+    private let seekQueue = DispatchQueue(label: "folha", qos: .userInitiated)
     // teclado na mesa
     private var table: TablePanel?, setup: TableSetupPanel?
     private weak var setupFor: WebPanel?
@@ -116,6 +120,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private enum Grab {
         case move(Panel, dir: SIMD3<Float>, dist: Float, handDist: Float)
         case scroll(Panel, at: CGPoint, last: CGPoint, start: CGPoint)
+        case sketch(SketchGrab)
         case nothing
     }
     private var grab: Grab?
@@ -274,7 +279,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         }
         let c = ARWorldTrackingConfiguration(), eco = Settings.shared.economy
         c.worldAlignment = .gravity
-        if wantsPlanes || game is RoomReader || game is PadArena { c.planeDetection = game is RoomReader || game is PadArena ? [.horizontal, .vertical] : [.horizontal] } // para achar a altura da cama, a mesa e as paredes
+        if wantsPlanes || game is RoomReader || game is PadArena || sketch != nil { c.planeDetection = game is RoomReader || game is PadArena || sketch != nil ? [.horizontal, .vertical] : [.horizontal] } // para achar a altura da cama, a mesa e as paredes
         // cada sensor só liga quando serve para alguma coisa: ligado à toa ele só esquenta
         senses = Senses.now(sensing)
         if senses.people, ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) { c.frameSemantics.insert(.personSegmentationWithDepth) }
@@ -422,6 +427,9 @@ final class WorldController: UIViewController, ARSessionDelegate {
             Sound.shared.ambience(world.env)
         }
         if p === keyboard { keyboard = nil }
+        if p === sketch { sketch = nil; if let a = sketchPin { session.remove(anchor: a); sketchPin = nil }; for q in [sketchTools, sketchBar].compactMap({ $0 as Panel? }) { close(q) }; tuneEnergy() }
+        if p === sketchTools { sketchTools = nil; if !sketchSwap, let s = sketch { close(s) } }
+        if p === sketchBar { sketchBar = nil; if !sketchSwap, let s = sketch { close(s) } }
         if p === cinema?.panel { cinema = nil; if let b = cineBar { close(b) }; if world.isCinema { world.leave() } }
         if p === cineBar { cineBar = nil }
         if p.appID == "whatsapp", let a = panels.first(where: { $0.appID == "whatsajuda" }) { close(a) }
@@ -432,7 +440,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     }
 
     private func front(_ p: Panel) {
-        guard panels.last !== p else { return }
+        guard panels.last !== p, !(p is SketchPanel) else { return } // o rascunho nunca cobre os botões
         panels.removeAll { $0 === p }
         panels.append(p)
         left.windows.bringSubviewToFront(p)
@@ -487,6 +495,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if let old = panels.first(where: { $0.appID == a.id }) { p = old; front(p) } else {
             switch a.id {
             case "fotos": p = PhotosPanel()
+            case "rascunhos": p = PhotosPanel(pick: { [weak self] i in DispatchQueue.main.async { self?.startSketch(i) } })
             case "multiverso": p = PlacesPanel { [weak self] in self?.travel($0) }
             case "quarto", "maos", "feras", "russa":
                 guard let h = HubPanel.make(a.id, go: { [weak self] in self?.startExperience($0) }) else { return }
@@ -1382,6 +1391,109 @@ final class WorldController: UIViewController, ARSessionDelegate {
         n.pose = .facing(eye, at: w)
     }
 
+    // MARK: rascunhos
+
+    private func startSketch(_ i: UIImage) {
+        panels.filter { $0.appID == "rascunhos" }.forEach { close($0) }
+        if let s = sketch { s.setImage(i); pinSketch(); if sketchTools == nil { showSketchTools() }; return }
+        let s = SketchPanel(i); sketch = s; add(s); tuneEnergy()
+        laySketch(); showSketchTools()
+        hint("Olhe para a folha e aperte Achar a folha sozinho. Ou pegue o desenho e encaixe", 6, pitch: 0.28)
+    }
+    private func showSketchTools() {
+        guard let s = sketch else { return }
+        let t = SketchTools(s) { [weak self] a in guard let self, let s = self.sketch else { return }
+            switch a {
+            case .kind(let k): s.setKind(k); self.laySketch(); self.hint(k == .wall ? "Olhe para a parede e aperte Colocar onde estou olhando. Puxe as beiradas para aumentar" : "Olhe para a folha e aperte Achar a folha sozinho", 6, pitch: 0.28)
+            case .find: if s.kind == .wall { self.laySketch() } else { self.seekSheet() }
+            case .photo: self.open(AppInfo.named("rascunhos"))
+            case .lock: self.lockSketch(true)
+            case .nudge(let x, let y): let k: Float = s.kind == .wall ? 0.01 : 0.001; s.pose.position += s.pose.right * x * k + s.pose.up * y * k; s.snapped = false; self.pinSketch()
+            case .spin(let r): let q = simd_quatf(angle: r * (s.kind == .wall ? 1 : 0.5) * .pi / 180, axis: s.pose.normal); s.pose.right = q.act(s.pose.right); s.pose.up = q.act(s.pose.up); s.snapped = false; self.pinSketch()
+            }
+        }
+        sketchTools = t; add(t); place(t, 0.80, yaw: -0.62, pitch: s.kind == .wall ? 0 : 0.25)
+    }
+    private func lockSketch(_ on: Bool) {
+        guard let s = sketch else { return }
+        s.locked = on; pinSketch(); sketchSwap = true
+        if on {
+            if let t = sketchTools { close(t) }
+            let b = SketchBar(s, unlock: { [weak self] in self?.lockSketch(false) }, find: { [weak self] in self?.seekSheet() })
+            sketchBar = b; add(b); place(b, 0.80, pitch: s.kind == .wall ? 0.42 : 0.55)
+        } else { if let b = sketchBar { close(b) }; showSketchTools() }
+        sketchSwap = false; Sound.shared.play("clique")
+    }
+    /// Põe na mesa ou na parede para onde a pessoa olha.
+    private func laySketch() {
+        guard let s = sketch else { return }
+        let f = -camera.columns.2.xyz, wall = s.kind == .wall
+        func hit(_ d: SIMD3<Float>) -> (SIMD3<Float>, SIMD3<Float>)? {
+            guard demo == nil else { return nil }
+            for t in [ARRaycastQuery.Target.existingPlaneGeometry, .estimatedPlane] { if let h = session.raycast(ARRaycastQuery(origin: eye, direction: d, allowing: t, alignment: wall ? .vertical : .horizontal)).first { let p = h.worldTransform.columns.3.xyz; if simd_length(p - eye) < 6 { return (p, simd_normalize(h.worldTransform.columns.1.xyz)) } } }
+            return nil
+        }
+        var a = SIMD3<Float>(f.x, 0, f.z); if simd_length(a) < 0.3 { let u = camera.columns.1.xyz; a = SIMD3(u.x, 0, u.z) }; a = simd_normalize(a)
+        if wall {
+            let h = hit(f); var n = h.map { SIMD3<Float>($0.1.x, 0, $0.1.z) } ?? -a; n = simd_length(n) < 0.2 ? -a : simd_normalize(n); if simd_dot(n, f) > 0 { n = -n }
+            let up = SIMD3<Float>(0, 1, 0); s.pose = Pose(position: h?.0 ?? eye + a * 1.8, right: simd_normalize(simd_cross(up, n)), up: up, normal: n)
+            if h == nil, demo == nil { hint("Não achei a parede. Chegue mais perto, olhe para ela e aperte Colocar onde estou olhando", 5, pitch: 0.28) }
+        } else { let p = hit(f)?.0 ?? eye + a * 0.42 - SIMD3(0, 0.40, 0); s.pose = Sheet.Spot(center: p, up: a, size: s.sheet, error: 0).pose }
+        s.snapped = false; pinSketch()
+    }
+    /// Prende num ponto do quarto: quando o iPhone corrige o mapa, o rascunho corrige junto.
+    private func pinSketch() {
+        guard demo == nil, let s = sketch else { return }
+        if let a = sketchPin { session.remove(anchor: a) }
+        let p = s.pose, a = ARAnchor(name: "rascunho", transform: simd_float4x4(SIMD4(p.right, 0), SIMD4(p.up, 0), SIMD4(p.normal, 0), SIMD4(p.position, 1))); sketchPin = a; session.add(anchor: a)
+    }
+    private func seekSheet() { guard sketch != nil else { return }; seekHits = []; seekUntil = lastTime + 7; seekAt = 0; hint("Procurando a folha… deixe os quatro cantos aparecendo", 3, pitch: 0.28) }
+    private func followSketch(_ f: ARFrame) {
+        guard let s = sketch else { return }
+        var busy = false; if case .sketch? = grab { busy = true }
+        if !busy, let id = sketchPin?.identifier, let a = f.anchors.first(where: { $0.identifier == id }) { let t = a.transform; s.pose = Pose(position: t.columns.3.xyz, right: t.columns.0.xyz, up: t.columns.1.xyz, normal: t.columns.2.xyz) }
+        let seeking = f.timestamp < seekUntil
+        if seekUntil > 0, !seeking { seekUntil = 0; hint("Não achei a folha. Tire o que estiver por cima, use uma mesa mais escura, ou encaixe com a mão", 5, pitch: 0.28) }
+        guard !busy, !seekBusy, seeking || s.snapped, s.kind != .wall, f.timestamp - seekAt > (seeking ? 0.10 : Settings.shared.warm ? 1.2 : 0.5), case .normal = f.camera.trackingState else { return }
+        seekAt = f.timestamp; seekBusy = true
+        let b = f.capturedImage, cam = f.camera.transform, K = f.camera.intrinsics, size = f.camera.imageResolution, kind = s.kind
+        seekQueue.async { [weak self] in
+            let q = Sheet.find(b), o = cam.columns.3.xyz, g = -cam.columns.2.xyz, u = cam.columns.1.xyz; var a = SIMD3<Float>(g.x, 0, g.z); if simd_length(a) < 0.3 { a = SIMD3(u.x, 0, u.z) }; a = simd_normalize(a)
+            let l = q.compactMap { p -> Sheet.Spot? in
+                let r = p.map { c -> SIMD3<Float> in simd_normalize((cam * SIMD4((Float(c.x * size.width) - K[2][0]) / K[0][0], -(Float(c.y * size.height) - K[2][1]) / K[1][1], -1, 0)).xyz) }
+                return Sheet.solve(r, eye: o, away: a, short: kind.short, long: kind.long) }.filter { $0.error < 0.14 }
+            DispatchQueue.main.async { self?.sheetSeen(l, o, simd_normalize(g)) }
+        }
+    }
+    private func sheetSeen(_ l: [Sheet.Spot], _ o: SIMD3<Float>, _ g: SIMD3<Float>) {
+        seekBusy = false; guard let s = sketch, s.kind != .wall else { return }
+        if seekUntil > 0 {
+            // a folha mais certinha e mais perto do meio do olhar
+            guard let b = l.min(by: { $0.error - simd_dot(simd_normalize($0.center - o), g) < $1.error - simd_dot(simd_normalize($1.center - o), g) }) else { return }
+            if let q = seekHits.last, simd_length(q.center - b.center) > 0.02 || simd_dot(q.up, b.up) < 0.995 { seekHits = [] }
+            seekHits.append(b); guard seekHits.count >= 4 else { return }
+            var m = b; let n = Float(seekHits.count); m.center = seekHits.reduce(SIMD3<Float>(0, 0, 0)) { $0 + $1.center } / n; m.up = simd_normalize(seekHits.reduce(SIMD3<Float>(0, 0, 0)) { $0 + $1.up })
+            seekUntil = 0; seekHits = []; s.snap(m); pinSketch(); Sound.shared.play("sino"); UINotificationFeedbackGenerator().notificationOccurred(.success); hint("Encaixado na folha. Agora é só travar e desenhar", 3, pitch: 0.28)
+        } else if s.snapped, let b = l.filter({ simd_length($0.center - s.pose.position) < 0.03 && simd_dot($0.up, s.pose.up) > 0.995 && $0.error < 0.07 && $0.size == s.sheet }).min(by: { $0.error < $1.error }) {
+            // a folha escorregou um pouco: vai atrás, devagar. Diferença mínima é só tremor
+            let d = b.center - s.pose.position; guard simd_length(d) > 0.0025 || simd_dot(b.up, s.pose.up) < 0.99995 else { return }
+            var m = b; m.center = s.pose.position + d * 0.35; m.up = simd_normalize(s.pose.up + (b.up - s.pose.up) * 0.35); s.pose = m.pose; pinSketch()
+        }
+    }
+    private func onSketch(_ w: SIMD3<Float>) -> Bool { guard let s = sketch, !s.locked else { return false }; return abs(s.pose.distance(to: w)) < 0.002 }
+    /// Colado na imagem da câmera, igual nos dois olhos: só assim ele bate com a folha de verdade.
+    private func drawSketch(_ s: SketchPanel, _ e: EyeView, _ i: Int) {
+        let r = imageRect(e, i), k = Float(r.width / imageSize.width), l = EyeLens(f: intrinsics[0][0] * k, cx: Float(r.minX) + intrinsics[2][0] * k, cy: Float(r.minY) + intrinsics[2][1] * k)
+        for t in s.tiles {
+            let v = t.views[i]; if v.superview !== e.windows { e.windows.insertSubview(v, at: 0) }
+            let (p, m) = s.spot(t)
+            if let x = simd_dot(eye - p.position, p.normal) > 0.01 ? Projection.transform(pose: p, metersPerPoint: m, size: v.bounds.size, camera: camera, eyeOffset: 0, lens: l) : nil { v.layer.transform = x; v.alpha = CGFloat(s.opacity) } else { v.alpha = 0 }
+        }
+        guard let v = i == 0 ? s : mirrors[ObjectIdentifier(s)] else { return }
+        if i == 1, v.bounds.size != s.bounds.size { v.bounds = s.bounds }
+        if let x = Projection.transform(pose: s.pose, metersPerPoint: s.metersPerPoint, size: s.bounds.size, camera: camera, eyeOffset: 0, lens: l) { v.layer.transform = x; v.alpha = 1 } else { v.alpha = 0 }
+    }
+
     // MARK: aspirador
 
     /// Ponto do quarto → parte da imagem (0 a 1).
@@ -1665,7 +1777,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             if asleepByStill, !panels.isEmpty || game != nil { gather() } else { showMenu() }
             asleepByStill = false
         }
-        if world.isSleep || callPanel != nil || cinema != nil || car { still.reset() } else if placed, still.update(eye, -camera.columns.2.xyz, time: frame.timestamp) { rest(keep: true); return }
+        if world.isSleep || callPanel != nil || cinema != nil || car || sketch != nil { still.reset() } else if placed, still.update(eye, -camera.columns.2.xyz, time: frame.timestamp) { rest(keep: true); return }
         tracker.gripping = Pad.shared.holding
         // na lâmina cada quadro conta; no resto, 30 leituras por segundo dão na mesma
         tracker.fast = Settings.shared.saver == 0 && !Settings.shared.warm && (game is LanternGame || game is JuiceGame)
@@ -1674,6 +1786,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if frame.timestamp - handSeen > 0.25 { lostHand() }
         scanRoom(frame)
         followTool(frame)
+        followSketch(frame)
         watchPhone(frame)
         // quando o ARKit se corrige, tudo dá um pulo junto: leva o mundo com ele
         // andar durante um tranco não é pulo: só vale o que passa da velocidade de uma pessoa
@@ -1703,7 +1816,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     }
 
     private func shiftWorld(_ d: SIMD3<Float>) {
-        for p in panels { p.pose.position += d }
+        for p in panels where p !== sketch { p.pose.position += d } // o rascunho fica na parede de verdade
         world.frame.origin += d
         bed.frame.origin += d
         // jogo no chão de verdade fica preso no chão, não vai junto
@@ -1717,7 +1830,8 @@ final class WorldController: UIViewController, ARSessionDelegate {
         world.frame = here
         if game != nil { gameFrame = here }
         if cinema != nil { layoutCinema(); if let b = cineBar { place(b, 0.85, pitch: 0.0) } }
-        for (i, p) in panels.filter({ $0 !== cinema?.panel && $0 !== cineBar }).enumerated() { place(p, 0.86, yaw: [0, 0.9, -0.9, 1.7, -1.7][i % 5]) }
+        if sketch != nil { sketchPin = nil; laySketch() }
+        for (i, p) in panels.filter({ $0 !== cinema?.panel && $0 !== cineBar && $0 !== sketch }).enumerated() { place(p, 0.86, yaw: [0, 0.9, -0.9, 1.7, -1.7][i % 5]) }
     }
 
     /// Fora do quarto a mão é desenhada, lisa e escura; no quarto é a sua de verdade.
@@ -1831,7 +1945,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         for (i, e) in [left, right].enumerated() where i == 0 || vr {
             guard e.bounds.width > 0 else { continue }
             let (l, off) = lens(e, i)
-            for p in panels {
+            for p in panels where p !== sketch {
                 guard let v = i == 0 ? p : mirrors[ObjectIdentifier(p)] else { continue }
                 if let m = Projection.transform(pose: p.pose, metersPerPoint: p.metersPerPoint, size: p.bounds.size, camera: camera, eyeOffset: off, lens: l) {
                     // a janela nasce crescendo, rapidinho
@@ -1840,6 +1954,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
                     v.alpha = k
                 } else { v.alpha = 0 }
             }
+            if let s = sketch { drawSketch(s, e, i) }
             drawMarks(e, handRect(e, i), i)
         }
     }
@@ -1851,7 +1966,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         var ring: CGPath?, dot: CGPath?
         e.ring.strokeColor = UIColor.white.cgColor
         e.dot.fillColor = Style.accent.cgColor
-        if let w = rayHit, let c = projectLens(w, e, i) {
+        if let w = rayHit, let c = onSketch(w) ? project(w, imageRect(e, i)) : projectLens(w, e, i) {
             let from = (padOn ? padSpot[padNow] : hand?.pinchPoint) ?? hand?.points[.indexMCP]
             // um risquinho dos dedos até a bolinha
             let down = grab != nil, rad: CGFloat = down ? 7 : 11
@@ -2114,13 +2229,14 @@ final class WorldController: UIViewController, ARSessionDelegate {
     }
     private func padBack() {
         if grab != nil { return }
+        if sketch?.locked == true { lockSketch(false); return }
         if let k = keyboard { close(k); return }
         if let b = cineBar { close(b); return }
         if let c = cinema {
             if let w = c.panel as? WebPanel, w.filled { cineByHand = true; w.cineFill(false) } else if let w = c.panel as? WebPanel, w.web.canGoBack { w.web.goBack() } else { leaveCinema() }
             return
         }
-        let mine = panels.filter { $0.appID != "recado" && $0 !== score && $0 !== arenaPanel && $0 !== table }
+        let mine = panels.filter { $0.appID != "recado" && $0 !== score && $0 !== arenaPanel && $0 !== table && $0 !== sketch }
         guard let p = pick(eye, padAim.direction).map({ $0.0 }).flatMap({ p in mine.contains { $0 === p } ? p : nil }) ?? mine.last else { showMenu(); return }
         if let w = p as? WebPanel, w.web.canGoBack { w.web.goBack(); return }
         close(p)
@@ -2183,6 +2299,10 @@ final class WorldController: UIViewController, ARSessionDelegate {
         let far = game == nil, facing = s.palmFacing
         rayHit = nil
         if far, let k = s.pinchPoint { ray.update(fingers: s.world(k, depth: z), eye: o, up: s.camera.columns.1.xyz, at: s.time) }
+        // desenhando: segurar o lápis parece pinça. Só vale se apontar para um botão
+        if sketch?.locked == true, grab == nil, pick(ray.origin, ray.direction) == nil {
+            cursor = nil; hot = nil; tap = nil; progress = 0; locked = nil; openSince = nil; openProgress = 0; push.reset(); pinchFilter.reset(); return
+        }
         // palma virada para o rosto e pinça: menu, como no botão dos óculos
         if s.isOpen, facing == true { palmSeen = s.time }
         if far, !Pad.shared.holding, grab == nil, facing != false, gap < 0.022, s.time - palmSeen < 0.45, orbs.isEmpty, setup == nil, !world.wantsHand {
@@ -2280,6 +2400,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
 
     /// Onde a reta encontra a janela mais próxima da pessoa.
     private func rayEnd(_ o: SIMD3<Float>, _ d: SIMD3<Float>) -> SIMD3<Float>? {
+        if case .sketch? = grab, let s = sketch, let m = s.pose.hit(origin: o, direction: d) { return s.pose.position + s.pose.right * m.x + s.pose.up * m.y }
         if case .move(let p, _, _, _) = grab { return p.pose.position - p.pose.up * (Float(p.bounds.height) / 2 - 26) * p.metersPerPoint }
         guard let (p, m, _) = pick(o, d) else { return nil }
         return p.pose.position + p.pose.right * m.x + p.pose.up * m.y
@@ -2294,6 +2415,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         switch grab {
         case nil:
             guard let (p, _, q) = pick(o, dir), !p.isChromeless || p.takesDrag else { grab = .nothing; sleepTouch(); return }
+            if let s = p as? SketchPanel { grab = SketchGrab(s, o, dir).map { .sketch($0) } ?? .nothing; return }
             front(p)
             if p.isGrip(q) {
                 p.gripHot = true
@@ -2308,6 +2430,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
             let q = p.point(at: m)
             p.dragged(from: last, to: q, start: at)
             grab = .scroll(p, at: at, last: q, start: start)
+        case .sketch(let g): if let s = sketch { g.move(s, o, dir) }
         case .nothing: break
         }
     }
@@ -2315,6 +2438,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
     private func endGrab() {
         switch grab {
         case .move(let p, _, _, _): p.gripHot = false
+        case .sketch: pinSketch()
         case .scroll(let p, _, let last, let start):
             let dx = last.x - start.x
             if abs(dx) > 90, abs(dx) > abs(last.y - start.y) * 1.5 { p.swipe(dx) }
@@ -2382,6 +2506,12 @@ final class WorldController: UIViewController, ARSessionDelegate {
             if demo == "maoescura" { travel(2); world.jump(crack: nil) }
             showMenu(); fakeHand()
         case "gravar": open(AppInfo.named("gravar"))
+        case let d? where d.hasPrefix("rascunho"):
+            // desenho de teste, feito aqui mesmo
+            let t = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 1200)).image { x in UIColor.white.setFill(); x.fill(CGRect(x: 0, y: 0, width: 900, height: 1200))
+                for (n, c) in [UIColor.systemPink, .systemTeal, .systemYellow, .systemPurple].enumerated() { c.setFill(); UIColor.black.setStroke(); let p = UIBezierPath(ovalIn: CGRect(x: 120 + CGFloat(n % 2) * 260, y: 200 + CGFloat(n / 2) * 330, width: 400, height: 460)); p.lineWidth = 16; p.fill(); p.stroke() } }
+            camera = simd_float4x4(simd_quatf(angle: d.contains("parede") ? 0 : -0.62, axis: SIMD3(1, 0, 0))); startSketch(t)
+            if d.contains("parede") { sketch?.setKind(.wall); laySketch() }; if d.contains("linha") { sketch?.setLook(.lines); lockSketch(true) }
         case "controle": showPad()
         case "joycon": Pad.shared.kind = .pair; showPad()
         case "alavanca": showMenu(); padAt = CACurrentMediaTime() + 60; padSeen = padAt; padAim.point(at: simd_normalize(SIMD3(0.10, 0.06, -0.86)))
@@ -2409,7 +2539,7 @@ final class WorldController: UIViewController, ARSessionDelegate {
         if demo == "teclado", let w = panels.last as? WebPanel { showKeyboard(w) }
         // cabeça um pouco virada, para conferir a perspectiva
         let a: Float = 0.16
-        camera = simd_float4x4(simd_quatf(angle: a, axis: SIMD3(0, 1, 0)) * simd_quatf(angle: demo == "teclado" ? -0.16 : (demo?.hasPrefix("exp36") == true || demo?.hasPrefix("exp39") == true ? -0.62 : (demo?.hasPrefix("exp38-4") == true || demo?.hasPrefix("exp38-9") == true ? -0.42 : (demo == "mesa" ? -0.32 : 0))), axis: SIMD3(1, 0, 0)))
+        camera = simd_float4x4(simd_quatf(angle: a, axis: SIMD3(0, 1, 0)) * simd_quatf(angle: demo?.hasPrefix("rascunho") == true && demo?.contains("parede") == false ? -0.62 : demo == "teclado" ? -0.16 : (demo?.hasPrefix("exp36") == true || demo?.hasPrefix("exp39") == true ? -0.62 : (demo?.hasPrefix("exp38-4") == true || demo?.hasPrefix("exp38-9") == true ? -0.42 : (demo == "mesa" ? -0.32 : 0))), axis: SIMD3(1, 0, 0)))
         camera.columns.3 = SIMD4(0.05, 0.02, 0, 1)
         link = CADisplayLink(target: self, selector: #selector(demoTick))
         link?.add(to: .main, forMode: .common)

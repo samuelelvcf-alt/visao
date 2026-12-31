@@ -201,7 +201,7 @@ final class HomePanel: Panel {
         pages = 1
         func spots(_ n: Int) -> [CGPoint] {
             // fileiras desencontradas, como colmeia
-            let rows = n > 9 ? [n / 3, n - n / 3 * 2, n / 3] : (n > 5 ? [n / 2, n - n / 2] : [n]), top = 110 + CGFloat(3 - rows.count) * 107
+            let rows = n == 17 ? [6, 5, 6] : n > 9 ? [n / 3, n - n / 3 * 2, n / 3] : (n > 5 ? [n / 2, n - n / 2] : [n]), top = 110 + CGFloat(3 - rows.count) * 107
             return rows.enumerated().flatMap { r, k in (0..<k).map { CGPoint(x: 530 + (CGFloat($0) - CGFloat(k - 1) / 2) * (n > 15 ? 184 : 206), y: top + CGFloat(r) * 214) } }
         }
         if let f = folder {
