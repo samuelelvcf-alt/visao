@@ -1,0 +1,150 @@
+	 Executed 108 tests, with 1 test skipped and 1 failure (0 unexpected) in 798.549 (798.801) seconds
+	 Executed 108 tests, with 1 test skipped and 1 failure (0 unexpected) in 798.549 (798.803) seconds
+	 Executed 108 tests, with 1 test skipped and 1 failure (0 unexpected) in 798.549 (798.806) seconds
+    /usr/bin/sandbox-exec -D SCRIPT_OUTPUT_FILE_0\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build/DerivedSources/CoreMLGenerated/DepthAnythingV2SmallF16P6/DepthAnythingV2SmallF16P6.swift -D SCRIPT_INPUT_FILE_0\=/Users/runner/work/visao/visao/Sources/Modelo/DepthAnythingV2SmallF16P6.mlpackage -D SCRIPT_INPUT_ANCESTOR_0\=/ -D SCRIPT_INPUT_ANCESTOR_1\=/Users -D SCRIPT_INPUT_ANCESTOR_2\=/Users/runner -D SCRIPT_INPUT_ANCESTOR_3\=/Users/runner/work -D SCRIPT_INPUT_ANCESTOR_4\=/Users/runner/work/visao -D SCRIPT_INPUT_ANCESTOR_5\=/Users/runner/work/visao/visao -D SCRIPT_INPUT_ANCESTOR_6\=/Users/runner/work/visao/visao/Sources -D SCRIPT_INPUT_ANCESTOR_7\=/Users/runner/work/visao/visao/Sources/Modelo -D SCRIPT_OUTPUT_ANCESTOR_0\=/ -D SCRIPT_OUTPUT_ANCESTOR_1\=/Users -D SCRIPT_OUTPUT_ANCESTOR_2\=/Users/runner -D SCRIPT_OUTPUT_ANCESTOR_3\=/Users/runner/work -D SCRIPT_OUTPUT_ANCESTOR_4\=/Users/runner/work/visao -D SCRIPT_OUTPUT_ANCESTOR_5\=/Users/runner/work/visao/visao -D SCRIPT_OUTPUT_ANCESTOR_6\=/Users/runner/work/visao/visao/buildsim -D SCRIPT_OUTPUT_ANCESTOR_7\=/Users/runner/work/visao/visao/buildsim/Build -D SCRIPT_OUTPUT_ANCESTOR_8\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex -D SCRIPT_OUTPUT_ANCESTOR_9\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build -D SCRIPT_OUTPUT_ANCESTOR_10\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator -D SCRIPT_OUTPUT_ANCESTOR_11\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build -D SCRIPT_OUTPUT_ANCESTOR_12\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build/DerivedSources -D SCRIPT_OUTPUT_ANCESTOR_13\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build/DerivedSources/CoreMLGenerated -D SCRIPT_OUTPUT_ANCESTOR_14\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build/DerivedSources/CoreMLGenerated/DepthAnythingV2SmallF16P6 -D SRCROOT\=/Users/runner/work/visao/visao -D PROJECT_DIR\=/Users/runner/work/visao/visao -D OBJROOT\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex -D SYMROOT\=/Users/runner/work/visao/visao/buildsim/Build/Products -D DSTROOT\=/tmp/Visao.dst -D SHARED_PRECOMPS_DIR\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/PrecompiledHeaders -D CACHE_ROOT\=/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/C/com.apple.DeveloperTools/16.4-16F6/Xcode -D CONFIGURATION_BUILD_DIR\=/Users/runner/work/visao/visao/buildsim/Build/Products/Debug-iphonesimulator -D CONFIGURATION_TEMP_DIR\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator -D LOCROOT\=/Users/runner/work/visao/visao -D LOCSYMROOT\=/Users/runner/work/visao/visao -D INDEX_PRECOMPS_DIR\=/Users/runner/work/visao/visao/buildsim/Index.noindex/PrecompiledHeaders -D INDEX_DATA_STORE_DIR\=/Users/runner/work/visao/visao/buildsim/Index.noindex/DataStore -D TEMP_DIR\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build -D TARGET_TEMP_DIR\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build -D DERIVED_FILE_DIR\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build/DerivedSources -f /Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build/b72698f41511769cd48e6214e2124020.sb /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/coremlc generate /Users/runner/work/visao/visao/Sources/Modelo/DepthAnythingV2SmallF16P6.mlpackage /Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build/DerivedSources/CoreMLGenerated/DepthAnythingV2SmallF16P6 --deployment-target 17.0 --sdkroot /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator18.5.sdk --platform ios --output-partial-info-plist /Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build/DepthAnythingV2SmallF16P6-CoreMLPartialInfo.plist --container bundle-resources --language Swift --swift-version 5.0
+    /usr/bin/sandbox-exec -D SCRIPT_OUTPUT_FILE_0\=/Users/runner/work/visao/visao/buildsim/Build/Products/Debug-iphonesimulator/Visao.app/DepthAnythingV2SmallF16P6.mlmodelc -D SCRIPT_OUTPUT_FILE_1\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build/DepthAnythingV2SmallF16P6-CoreMLPartialInfo.plist -D SCRIPT_INPUT_FILE_0\=/Users/runner/work/visao/visao/Sources/Modelo/DepthAnythingV2SmallF16P6.mlpackage -D SCRIPT_INPUT_FILE_1\=/Users/runner/work/visao/visao/Sources/Modelo/DepthAnythingV2SmallF16P6.mlpackage -D SCRIPT_INPUT_ANCESTOR_0\=/ -D SCRIPT_INPUT_ANCESTOR_1\=/Users -D SCRIPT_INPUT_ANCESTOR_2\=/Users/runner -D SCRIPT_INPUT_ANCESTOR_3\=/Users/runner/work -D SCRIPT_INPUT_ANCESTOR_4\=/Users/runner/work/visao -D SCRIPT_INPUT_ANCESTOR_5\=/Users/runner/work/visao/visao -D SCRIPT_INPUT_ANCESTOR_6\=/Users/runner/work/visao/visao/Sources -D SCRIPT_INPUT_ANCESTOR_7\=/Users/runner/work/visao/visao/Sources/Modelo -D SCRIPT_OUTPUT_ANCESTOR_0\=/ -D SCRIPT_OUTPUT_ANCESTOR_1\=/Users -D SCRIPT_OUTPUT_ANCESTOR_2\=/Users/runner -D SCRIPT_OUTPUT_ANCESTOR_3\=/Users/runner/work -D SCRIPT_OUTPUT_ANCESTOR_4\=/Users/runner/work/visao -D SCRIPT_OUTPUT_ANCESTOR_5\=/Users/runner/work/visao/visao -D SCRIPT_OUTPUT_ANCESTOR_6\=/Users/runner/work/visao/visao/buildsim -D SCRIPT_OUTPUT_ANCESTOR_7\=/Users/runner/work/visao/visao/buildsim/Build -D SCRIPT_OUTPUT_ANCESTOR_8\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex -D SCRIPT_OUTPUT_ANCESTOR_9\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build -D SCRIPT_OUTPUT_ANCESTOR_10\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator -D SCRIPT_OUTPUT_ANCESTOR_11\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build -D SCRIPT_OUTPUT_ANCESTOR_12\=/Users/runner/work/visao/visao/buildsim/Build/Products -D SCRIPT_OUTPUT_ANCESTOR_13\=/Users/runner/work/visao/visao/buildsim/Build/Products/Debug-iphonesimulator -D SCRIPT_OUTPUT_ANCESTOR_14\=/Users/runner/work/visao/visao/buildsim/Build/Products/Debug-iphonesimulator/Visao.app -D SRCROOT\=/Users/runner/work/visao/visao -D PROJECT_DIR\=/Users/runner/work/visao/visao -D OBJROOT\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex -D SYMROOT\=/Users/runner/work/visao/visao/buildsim/Build/Products -D DSTROOT\=/tmp/Visao.dst -D SHARED_PRECOMPS_DIR\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/PrecompiledHeaders -D CACHE_ROOT\=/var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/C/com.apple.DeveloperTools/16.4-16F6/Xcode -D CONFIGURATION_BUILD_DIR\=/Users/runner/work/visao/visao/buildsim/Build/Products/Debug-iphonesimulator -D CONFIGURATION_TEMP_DIR\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator -D LOCROOT\=/Users/runner/work/visao/visao -D LOCSYMROOT\=/Users/runner/work/visao/visao -D INDEX_PRECOMPS_DIR\=/Users/runner/work/visao/visao/buildsim/Index.noindex/PrecompiledHeaders -D INDEX_DATA_STORE_DIR\=/Users/runner/work/visao/visao/buildsim/Index.noindex/DataStore -D TEMP_DIR\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build -D TARGET_TEMP_DIR\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build -D DERIVED_FILE_DIR\=/Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build/DerivedSources -f /Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build/2659ad90d7d3f1b5f020b8383699214c.sb /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/coremlc compile /Users/runner/work/visao/visao/Sources/Modelo/DepthAnythingV2SmallF16P6.mlpackage /Users/runner/work/visao/visao/buildsim/Build/Products/Debug-iphonesimulator/Visao.app/ --deployment-target 17.0 --sdkroot /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator18.5.sdk --platform ios --output-partial-info-plist /Users/runner/work/visao/visao/buildsim/Build/Intermediates.noindex/Visao.build/Debug-iphonesimulator/Visao.build/DepthAnythingV2SmallF16P6-CoreMLPartialInfo.plist --container bundle-resources
+** BUILD INTERRUPTED **
+** TEST BUILD SUCCEEDED **
+/Users/runner/work/visao/visao/Tests/VisaoTests.swift:830: error: -[VisaoTests.VisaoTests testGravaUmOlhoSoComAVozJunto] : XCTAssertGreaterThan failed: ("20") is not greater than ("40")
+2026-12-31 03:03:15.466547+0000 Visao[99710:258565] [ProcessSuspension] 0x12f138840 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=7292, error: (null)
+2026-12-31 03:09:37.991911+0000 Visao[99710:299280] [ProcessSuspension] 0x12f1386c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=25348, error: (null)
+2026-12-31 03:13:39.061473+0000 Visao[99710:310058] [ProcessSuspension] 0x12f1383c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=37092, error: (null)
+2026-12-31 03:13:51.263457+0000 Visao[99710:258843] [com.apple.WebKit.WebContent] WebContent[37120] makeImagePlus:3798: *** ERROR: 'WEBP'-_reader->initImage[0] failed err=-50
+2026-12-31 03:13:52.838264+0000 Visao[99710:258843] [com.apple.WebKit.WebContent] WebContent[37120] makeImagePlus:3798: *** ERROR: 'WEBP'-_reader->initImage[0] failed err=-50
+2026-12-31 03:14:05.685445+0000 Visao[99710:325127] [ProcessSuspension] 0x12f138600 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=37120, error: (null)
+2026-12-31 03:14:09.643223+0000 Visao[99710:326235] [ProcessSuspension] 0x12f1386c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=37467, error: (null)
+2026-12-31 03:14:09.656144+0000 Visao[99710:326235] [ProcessSuspension] 0x12f138780 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=37467, error: (null)
+ERRO? aspirador (215, 128, 128): pior 1.3674755 de 160, perdeu 0
+ERRO? aspirador (28, 128, 128): pior 1.3674755 de 160, perdeu 0
+ERRO? aspirador (70, 90, 190): pior 1.3674755 de 160, perdeu 0
+ERRO? banda drums: 4 toques em 4 batidas
+ERRO? banda piano: 4 toques em 4 batidas
+ERRO? carro: curva (worst: 0.29806995, end: 0.002325654), serra (worst: 0.38262123, end: 0.27148998), retorno (worst: 0.6320907, end: 0.0023298264), reta (worst: 0.004693379, end: 0.0023277916)
+ERRO? cidade: pegou 12 de 12
+ERRO? danca imitando 0.54903847 parado 0.017307691
+ERRO? dominós: 84 de 84, 245% do tempo
+ERRO? filme protegido no simulador: true
+ERRO? gravou 20 quadros, 3.0 s, cor SIMD3<Float>(0.0, 0.81960785, 0.0) SIMD3<Float>(0.0, 0.81960785, 0.0)
+ERRO? lanternas modo 0: 56 de 56
+ERRO? lanternas modo 1: 0 de 56
+ERRO? lanternas modo 2: 0 de 56
+ERRO? mesa: 175 de 175 teclas, 0 sem querer
+ERRO? mira: até 0.022359397 m dos dedos, tremor 0.008263802
+ERRO? peças certas: 52 de 52
+ERRO? toque antigo 40/40 e 0 sem querer; novo 40/40 e 0 sem querer
+ERRO? tremor 11: antigo 39/40 e 0 sem querer; novo 37/40 e 2 sem querer
+ERRO? tremor 5: antigo 40/40 e 0 sem querer; novo 40/40 e 0 sem querer
+ERRO? tremor 8: antigo 40/40 e 0 sem querer; novo 39/40 e 0 sem querer
+ERRO? trilho 0: 70 s, Chegou! Máxima: 56 km/h, giro por quadro 0.019943299
+ERRO? trilho 1: 71 s, Chegou! Máxima: 61 km/h, giro por quadro 0.041748267
+ERRO? trilho 2: 67 s, Chegou! Máxima: 64 km/h, giro por quadro 0.023146424
+ERRO? trilho 3: 74 s, Chegou! Máxima: 68 km/h, giro por quadro 0.04694724
+ERRO? trilho 4: 74 s, Chegou! Máxima: 51 km/h, giro por quadro 0.01933856
+ERRO? trilho 5: 82 s, Chegou! Máxima: 42 km/h, giro por quadro 0.008910301
+ERRO? WhatsApp clicou no numero: true
+ERRO? WhatsApp depois: Download WhatsApp for Mac Make calls and get a faster experience when you download the Mac app. Download Scan to log in Link with phone number instead. 1 Scan the QR code with your phone's camera 2 Tap the link to open WhatsApp 3 Scan the QR code again to link
+ERRO? WhatsApp pediu ajuda: true. Tela: Download WhatsApp for Mac Make calls and get a faster experience when you download the Mac app. Download Scan to log in Link with phone number instead. 1 Scan the QR code with your phone's camera 2 Tap the link to open WhatsApp 3 Scan the QR code again to link
+ERRO? YouTube: 70 elementos, título YouTube
+Test Case '-[VisaoTests.VisaoTests testAbaSonoTemTudoEChuvaPergunta]' passed (0.683 seconds).
+Test Case '-[VisaoTests.VisaoTests testAberturaVemAntesDaMusica]' passed (0.299 seconds).
+Test Case '-[VisaoTests.VisaoTests testAfundarClicaUmaVez]' passed (0.005 seconds).
+Test Case '-[VisaoTests.VisaoTests testAjustesAbreETrocaAEconomia]' passed (0.093 seconds).
+Test Case '-[VisaoTests.VisaoTests testAlavancaMoveABolinhaSemGrudarNoRosto]' passed (0.004 seconds).
+Test Case '-[VisaoTests.VisaoTests testAplicativosNovosTemTudoDentro]' passed (0.276 seconds).
+Test Case '-[VisaoTests.VisaoTests testAtrasDaPessoaSome]' passed (0.029 seconds).
+Test Case '-[VisaoTests.VisaoTests testBandaCadaBatidaTocaUmaVez]' passed (1.766 seconds).
+Test Case '-[VisaoTests.VisaoTests testBatidaAcompanhaMudanca]' passed (24.942 seconds).
+Test Case '-[VisaoTests.VisaoTests testBlocosFicamEmPeEDominoCai]' passed (38.498 seconds).
+Test Case '-[VisaoTests.VisaoTests testBolasDeClimaEMenuDaMao]' passed (0.255 seconds).
+Test Case '-[VisaoTests.VisaoTests testBotaoDeGirar]' passed (0.015 seconds).
+Test Case '-[VisaoTests.VisaoTests testBotaoSocaParaOndeAPessoaOlha]' passed (0.008 seconds).
+Test Case '-[VisaoTests.VisaoTests testBuracoNegroRachaEChegaNoEspaco]' passed (0.008 seconds).
+Test Case '-[VisaoTests.VisaoTests testCamaDecolaDevagarESemTranco]' passed (0.015 seconds).
+Test Case '-[VisaoTests.VisaoTests testCameraSegueAPontaDoAspirador]' passed (32.161 seconds).
+Test Case '-[VisaoTests.VisaoTests testCantoVaiEVolta]' passed (0.003 seconds).
+Test Case '-[VisaoTests.VisaoTests testCatalogoGrande]' passed (3.678 seconds).
+Test Case '-[VisaoTests.VisaoTests testCenasCompilamEDesenham]' passed (21.377 seconds).
+Test Case '-[VisaoTests.VisaoTests testChefaoEscudoSeguraORaio]' passed (0.015 seconds).
+Test Case '-[VisaoTests.VisaoTests testCidadePegaCarroEDestroi]' passed (7.267 seconds).
+Test Case '-[VisaoTests.VisaoTests testCinemaPoltronasETela]' passed (0.316 seconds).
+Test Case '-[VisaoTests.VisaoTests testClicarNoCampoAbreSoOTecladoFlutuanteEDigita]' passed (9.376 seconds).
+Test Case '-[VisaoTests.VisaoTests testCodigoDoWhatsApp]' passed (2.747 seconds).
+Test Case '-[VisaoTests.VisaoTests testControleQueFingeSerTeclado]' passed (0.085 seconds).
+Test Case '-[VisaoTests.VisaoTests testControleQueSoMandaMusicaEVolume]' passed (2.779 seconds).
+Test Case '-[VisaoTests.VisaoTests testDancaPontuaQuemImita]' passed (10.896 seconds).
+Test Case '-[VisaoTests.VisaoTests testDesenhoCompila]' passed (0.044 seconds).
+Test Case '-[VisaoTests.VisaoTests testDesenhosDasExperienciasCompilam]' passed (35.254 seconds).
+Test Case '-[VisaoTests.VisaoTests testDesligaSoQuandoLargadoNaMesa]' passed (0.008 seconds).
+Test Case '-[VisaoTests.VisaoTests testDeslizarNaoClica]' passed (0.005 seconds).
+Test Case '-[VisaoTests.VisaoTests testDesviarEvitaOSoco]' passed (0.006 seconds).
+Test Case '-[VisaoTests.VisaoTests testDoisCliques]' passed (0.004 seconds).
+Test Case '-[VisaoTests.VisaoTests testDoisJoyConsUmEmCadaMao]' passed (1.283 seconds).
+Test Case '-[VisaoTests.VisaoTests testDragaoPousaNaMaoECome]' passed (0.011 seconds).
+Test Case '-[VisaoTests.VisaoTests testEconomiaProcuraAMaoMenosVezes]' passed (0.002 seconds).
+Test Case '-[VisaoTests.VisaoTests testElencoDaDanca]' passed (0.095 seconds).
+Test Case '-[VisaoTests.VisaoTests testEnsinarOControleBotaoPorBotao]' passed (0.026 seconds).
+Test Case '-[VisaoTests.VisaoTests testEscultorGuardaEDesfaz]' passed (0.009 seconds).
+Test Case '-[VisaoTests.VisaoTests testFantasmaNaLuzECapturado]' passed (0.024 seconds).
+Test Case '-[VisaoTests.VisaoTests testFaxinaLeOChaoComOOlharSemBuracos]' passed (10.947 seconds).
+Test Case '-[VisaoTests.VisaoTests testFaxinaLimpaContaEPremia]' passed (0.774 seconds).
+Test Case '-[VisaoTests.VisaoTests testFilmeOcupaATelaEVolta]' passed (5.196 seconds).
+Test Case '-[VisaoTests.VisaoTests testFogueteMontaEChegaNaLua]' passed (0.153 seconds).
+Test Case '-[VisaoTests.VisaoTests testForaDaPedraQueima]' passed (2.042 seconds).
+Test Case '-[VisaoTests.VisaoTests testGastoDaBateria]' passed (0.031 seconds).
+Test Case '-[VisaoTests.VisaoTests testGravaUmOlhoSoComAVozJunto]' failed (7.956 seconds).
+Test Case '-[VisaoTests.VisaoTests testImaDoBotao]' passed (0.009 seconds).
+Test Case '-[VisaoTests.VisaoTests testInvasaoAtiraESoma]' passed (0.005 seconds).
+Test Case '-[VisaoTests.VisaoTests testInventeCriaMudaEObedece]' passed (235.398 seconds).
+Test Case '-[VisaoTests.VisaoTests testJanelaFicaParadaQuandoACabecaVira]' passed (0.013 seconds).
+Test Case '-[VisaoTests.VisaoTests testJanelaNaFrenteDeQuemEstaDeitado]' passed (0.011 seconds).
+Test Case '-[VisaoTests.VisaoTests testJanelaNoCentroETamanhoCerto]' passed (0.010 seconds).
+Test Case '-[VisaoTests.VisaoTests testLaminaNaoTremeComAMaoParada]' passed (0.021 seconds).
+Test Case '-[VisaoTests.VisaoTests testLaminaSegueOPunhoMedido]' passed (0.012 seconds).
+Test Case '-[VisaoTests.VisaoTests testLanternasCortamNoRitmo]' passed (0.833 seconds).
+Test Case '-[VisaoTests.VisaoTests testLavaDesviarSalva]' passed (0.016 seconds).
+Test Case '-[VisaoTests.VisaoTests testLevantarAMaoNaoClica]' passed (0.016 seconds).
+Test Case '-[VisaoTests.VisaoTests testLidarLeOChaoEOsMoveisDaFaxina]' passed (4.637 seconds).
+Test Case '-[VisaoTests.VisaoTests testLidarMedeAMaoEAInclinacao]' passed (0.059 seconds).
+Test Case '-[VisaoTests.VisaoTests testListaELancesDoFutebol]' passed (0.066 seconds).
+Test Case '-[VisaoTests.VisaoTests testMaoDeQuemEstaLongeNaoConta]' passed (0.009 seconds).
+Test Case '-[VisaoTests.VisaoTests testMaoFechadaNoJoyConNaoSome]' passed (0.016 seconds).
+Test Case '-[VisaoTests.VisaoTests testMaoLisaNaoTreme]' passed (0.008 seconds).
+Test Case '-[VisaoTests.VisaoTests testMaoPenduradaDeQuemPassaNaoEntra]' passed (0.007 seconds).
+Test Case '-[VisaoTests.VisaoTests testMaoRapidaContinuaSendoMinha]' passed (0.006 seconds).
+Test Case '-[VisaoTests.VisaoTests testMaoRapidaCortaEDevagarNao]' passed (0.010 seconds).
+Test Case '-[VisaoTests.VisaoTests testMedidaDaDistancia]' passed (0.008 seconds).
+Test Case '-[VisaoTests.VisaoTests testMinhaMaoContinuaMesmoSeOutraPassaNaFrente]' passed (0.006 seconds).
+Test Case '-[VisaoTests.VisaoTests testMiraAcertaOPonto]' passed (0.005 seconds).
+Test Case '-[VisaoTests.VisaoTests testMontanhasRussasChegamAoFim]' passed (1.884 seconds).
+Test Case '-[VisaoTests.VisaoTests testMusicasDasLanternasSaoTocaveis]' passed (9.551 seconds).
+Test Case '-[VisaoTests.VisaoTests testNoiteApagaSozinha]' passed (0.007 seconds).
+Test Case '-[VisaoTests.VisaoTests testNumeroDe16Bits]' passed (0.004 seconds).
+Test Case '-[VisaoTests.VisaoTests testNumeroParaOWhatsApp]' passed (0.004 seconds).
+Test Case '-[VisaoTests.VisaoTests testObjetoAbreComAMaoEPegaPeca]' passed (2.603 seconds).
+Test Case '-[VisaoTests.VisaoTests testPalmaOuCostasDaMao]' passed (0.006 seconds).
+Test Case '-[VisaoTests.VisaoTests testParadoNaoClica]' passed (0.011 seconds).
+Test Case '-[VisaoTests.VisaoTests testPartidaNaoInventaGolENaoErraOLugar]' passed (7.917 seconds).
+Test Case '-[VisaoTests.VisaoTests testPegarFotoDeOutroCelular]' passed (2.604 seconds).
+Test Case '-[VisaoTests.VisaoTests testPesDaCamaDeitadoOuSentado]' passed (0.010 seconds).
+Test Case '-[VisaoTests.VisaoTests testPincaClicaNaFrenteDosDedos]' passed (0.042 seconds).
+Test Case '-[VisaoTests.VisaoTests testPortalComCirculoNoAr]' passed (0.100 seconds).
+Test Case '-[VisaoTests.VisaoTests testRaquetePerfeitaMantemABola]' passed (0.030 seconds).
+Test Case '-[VisaoTests.VisaoTests testRascunhoEncaixaNaFolha]' passed (0.022 seconds).
+Test Case '-[VisaoTests.VisaoTests testRascunhoEsticaGiraETrava]' passed (3.970 seconds).
+Test Case '-[VisaoTests.VisaoTests testSalaLidaSoPoePedraNoChaoLivre]' passed (9.061 seconds).
+Test Case '-[VisaoTests.VisaoTests testSegurandoOJoyConAMaoNaoFazGesto]' passed (0.009 seconds).
+Test Case '-[VisaoTests.VisaoTests testSemApontarNaoClica]' passed (0.003 seconds).
+Test Case '-[VisaoTests.VisaoTests testSemRaquetePerdePonto]' passed (0.004 seconds).
+Test Case '-[VisaoTests.VisaoTests testSensoresSoLigamQuandoServem]' passed (0.004 seconds).
+Test Case '-[VisaoTests.VisaoTests testSiteDoComputadorRecebeObjeto]' passed (0.414 seconds).
+Test Case '-[VisaoTests.VisaoTests testSiteNaoAbreOTecladoDoIPhone]' passed (0.056 seconds).
+Test Case '-[VisaoTests.VisaoTests testSocoTiraVidaEMaoParadaNao]' passed (0.006 seconds).
+Test Case '-[VisaoTests.VisaoTests testSucosArcoTintaERemoto]' passed (0.052 seconds).
+Test Case '-[VisaoTests.VisaoTests testTecladoDaMesaEscreveNasNotas]' passed (5.488 seconds).
+Test Case '-[VisaoTests.VisaoTests testTecladoNaMesaAcertaAsTeclas]' passed (1.950 seconds).
+Test Case '-[VisaoTests.VisaoTests testTeclasEAcentos]' passed (0.018 seconds).
+Test Case '-[VisaoTests.VisaoTests testTelaInicialTemTodosOsAplicativosEAbas]' passed (3.754 seconds).
+Test Case '-[VisaoTests.VisaoTests testTempestadeTemRaioETrovaoSemPiscarRapido]' passed (0.016 seconds).
+Test Case '-[VisaoTests.VisaoTests testTodasAsExperienciasRodamECabemNosDados]' passed (227.556 seconds).
+Test Case '-[VisaoTests.VisaoTests testToqueComTremorAcertaMais]' passed (7.307 seconds).
+Test Case '-[VisaoTests.VisaoTests testTrilhoFechaECarrinhoDaVoltas]' passed (0.070 seconds).
